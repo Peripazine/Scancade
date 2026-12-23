@@ -68,8 +68,9 @@ class ScreensTest {
         missing: Set<String> = emptySet(),
         confirm: Confirm? = null,
         notice: Notice? = null,
+        showing: Boolean = false,
     ) = shoot(name) {
-        ReceiveScreen(status, activity, received, prefs, ReceiveActions(), now, exists = { it.fileName.toString() !in missing })
+        ReceiveScreen(status, activity, received, prefs, ReceiveActions(), now, exists = { it.fileName.toString() !in missing }, startShowing = showing)
         confirm?.let { ConfirmDialog(it, received.size, recycle = true, onConfirm = {}, onCancel = {}) }
         notice?.let { NoticeBar(it) }
     }
@@ -91,9 +92,11 @@ class ScreensTest {
 
     @Test
     fun waitingForThePhone() {
-        val image = receive("1-waiting")
+        val image = receive("1-waiting", showing = true)
         // The phone must be able to read the code as drawn.
         assertNotNull(PairingInfo.fromJson(ScreenRender.readQr(image)))
+        val hidden = receive("1-waiting-hidden")
+        assertTrue("until it is asked for, nobody can read it", runCatching { ScreenRender.readQr(hidden) }.isFailure)
     }
 
     @Test

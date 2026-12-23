@@ -3,6 +3,7 @@ package com.scancade.scanner.desktop
 import com.scancade.scanner.export.CardSize
 import com.scancade.scanner.export.PageLayout
 import com.scancade.scanner.export.PaperSize
+import com.scancade.scanner.export.Placement
 import com.scancade.scanner.idphoto.SheetPlan
 import java.io.IOException
 import java.nio.file.Files
@@ -19,8 +20,10 @@ data class Prefs(
     /** The paper chosen for the last PDF saved in the editor. */
     val paper: PaperSize = PaperSize.A4,
     /** How the last ID was laid out, and how large it was. */
-    val idLayout: PageLayout = PageLayout.ID_ONE_PAGE,
+    val idLayout: PageLayout = PageLayout.ID_STACKED,
     val card: CardSize = CardSize.CARD,
+    /** Where the last ID went that was placed by hand. */
+    val idPlacement: Placement? = null,
     /** What was chosen for the last sheet of ID photos. */
     val sheet: SheetPlan = SheetPlan(),
     /** The camera used last, as Windows knows it. */
@@ -48,6 +51,7 @@ class SettingsStore(private val file: Path) {
             paper = PaperSize.of(props.getProperty("paper")),
             idLayout = PageLayout.ofId(props.getProperty("idLayout")),
             card = CardSize.of(props.getProperty("card")),
+            idPlacement = Placement.parse(props.getProperty("idPlacement")),
             sheet = SheetPlan.parse(props.getProperty("sheet")),
             camera = props.getProperty("camera"),
             showCorners = props.getProperty("showCorners") != "false",
@@ -70,6 +74,7 @@ class SettingsStore(private val file: Path) {
         props["paper"] = prefs.paper.name
         props["idLayout"] = prefs.idLayout.name
         props["card"] = prefs.card.name
+        prefs.idPlacement?.let { props["idPlacement"] = it.asText() }
         props["sheet"] = prefs.sheet.asText()
         prefs.camera?.let { props["camera"] = it }
         props["showCorners"] = prefs.showCorners.toString()

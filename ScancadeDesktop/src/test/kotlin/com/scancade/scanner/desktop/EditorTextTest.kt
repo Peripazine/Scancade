@@ -78,7 +78,7 @@ class EditorTextTest {
     fun withoutAReaderEverythingButTextStillWorks() {
         val editor = editor(null, jpg(1))
         assertFalse(editor.canRead)
-        assertNull(editor.nameFromText())
+        assertNull(editor.readFirstPages()?.name)
         assertEquals(1, editor.save(out, "Plain", SaveFormat.PDF).size)
         assertFailsWith<IOException> { editor.save(out, "Plain", SaveFormat.TEXT) }
         assertFailsWith<IOException> { editor.save(out, "Plain", SaveFormat.PDF, SaveOptions(redact = SensitiveType.entries.toSet())) }
@@ -136,7 +136,7 @@ class EditorTextTest {
     @Test
     fun bothSidesOfAnIdAreOnOnePageInTheirRealSize() {
         val editor = editor(reading("Sample Card"), jpg(1, 1011, 638), jpg(2, 1011, 638), isId = true)
-        val one = textOf(editor.save(out, "Card", SaveFormat.PDF, SaveOptions(PaperSize.A4, PageLayout.ID_ONE_PAGE, CardSize.CARD)).single())
+        val one = textOf(editor.save(out, "Card", SaveFormat.PDF, SaveOptions(PaperSize.A4, PageLayout.ID_STACKED, CardSize.CARD)).single())
         assertEquals(1, Regex("/MediaBox").findAll(one).count())
         assertEquals(2, Regex("/Subtype /Image").findAll(one).count())
         // 85.6 mm are 242.65 points.
@@ -147,13 +147,12 @@ class EditorTextTest {
 
     @Test
     fun aNameComesFromThePages() {
-        val receipt = editor(reading("SAMPLE CORNER STORE", "Official Receipt", "Date 03/14/2026", "Total 120.00"), jpg(1)).nameFromText()
-        assertTrue(receipt != null && "·" !in receipt && "/" !in receipt, "$receipt")
-        println("receipt: $receipt")
-        val id = editor(reading("REPUBLIC OF SAMPLE", "Name JUAN SAMPLE"), jpg(1), isId = true).nameFromText()
-        println("id: $id")
-        assertTrue(id == null || "/" !in id, "$id")
-        assertNull(editor(PageReader { emptyList() }, jpg(1)).nameFromText())
+        val receipt = editor(reading("SAMPLE CORNER STORE", "Official Receipt", "Date 03/14/2026", "Total 120.00"), jpg(1)).readFirstPages()!!
+        assertTrue(receipt.name != null && "·" !in receipt.name!! && "/" !in receipt.name!! && !receipt.isId, "${receipt.name}")
+        val id = editor(reading("REPUBLIC OF SAMPLE", "Name JUAN SAMPLE"), jpg(1), isId = true).readFirstPages()!!
+        assertTrue(id.isId && (id.name == null || "/" !in id.name!!), "${id.name}")
+        assertTrue(editor(reading("Republic of Sample", "Driver's License", "License No. N01-23-456789", "Date of Birth 1990/01/02"), jpg(1)).readFirstPages()!!.isId, "seen from the text")
+        assertNull(editor(PageReader { emptyList() }, jpg(1)).readFirstPages())
     }
 
     @Test

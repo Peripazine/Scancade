@@ -1,3 +1,11 @@
+0.12.1
+- Imported pictures stay whole: nothing is cropped or flattened by itself. Find page, under Crop, still looks for the page.
+- The QR code is hidden until you click the eye beside it.
+- Import pictures, Camera and IDs have moved below the code.
+- IDs are now placed in the middle of the page: side by side, or one above the other.
+- Custom layout: drag, resize and turn your scans on the page until it looks right.
+- Documents that aren't IDs get layouts of their own: with margins, or two per page.
+
 0.12.0
 - Camera: scan pages with the camera of your computer or a USB camera.
 - ID photos: a sheet of 1×1, 1.5×1.5, 2×2, passport or wallet photos, with an outline to fit your face.

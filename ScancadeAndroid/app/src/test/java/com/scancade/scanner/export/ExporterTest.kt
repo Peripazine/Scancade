@@ -63,7 +63,9 @@ class ExporterTest {
         val number = """(-?[\d.]+)"""
         val sizes = listOf(600 to 400, 600 to 400)
         for (layout in PageLayout.entries) for (paper in PaperSize.entries) {
-            val options = ExportOptions(paper = paper, layout = layout, searchablePdf = false)
+            // By hand: the second one smaller, on the first page and near a corner.
+            val custom = Placement.of(sizes, PageLayout.MARGINS, paper, CardSize.CARD).moved(1, 0).let { it.with(it.find(1)!!.scaled(0.5f).copy(x = 20f, y = 30f)) }
+            val options = ExportOptions(paper = paper, layout = layout, custom = custom.takeIf { layout == PageLayout.CUSTOM }, searchablePdf = false)
             val name = "$layout, $paper"
             val pdf = export(options, 600, 400).files.single().readText(Charsets.ISO_8859_1)
             val preview = PreviewPages.of(sizes, options)
@@ -73,12 +75,12 @@ class ExporterTest {
                 assertEquals(name, box[0], page.width, 0.01f)
                 assertEquals(name, box[1], page.height, 0.01f)
             }
-            assertEquals(name, listOf(0, 1), preview.flatMap { it.pictures }.map { it.scan })
-            val places = preview.flatMap { page -> page.pictures.map { listOf(it.x, page.height - it.y - it.height) } }
-            val real = (if (layout == PageLayout.FULL) Regex("""q $number 0 0 $number $number $number cm""") else Regex("""q ($number) 0 0 1 $number $number cm"""))
-                .findAll(pdf).map { it.groupValues.takeLast(2).map(String::toFloat) }.toList()
+            assertEquals(name, listOf(0, 1), preview.flatMap { it.scans }.map { it.scan })
+            val places = preview.flatMap { page -> page.scans.map { if (layout.isForId) listOf(1f, 1f, it.x, page.height - it.bottom) else listOf(it.width, it.height, it.x, page.height - it.bottom) } }
+            val real = Regex("""q $number 0 0 $number $number $number cm""").findAll(pdf).map { it.groupValues.drop(1).map(String::toFloat) }.toList()
             assertEquals(name, 2, real.size)
-            places.zip(real).forEach { (a, b) -> for (i in 0..1) assertEquals("$name: $places, $real", b[i], a[i], 0.02f) }
+            places.zip(real).forEach { (a, b) -> for (i in a.indices) assertEquals("$name: $places, $real", b[i], a[i], 0.02f) }
+            if (layout == PageLayout.CUSTOM) assertEquals(name, 1 to 20f, preview.size to preview[0].scans[1].x)
         }
         assertEquals("pictures have no paper around them", listOf(600f to 400f, 600f to 400f), PreviewPages.of(sizes, ExportOptions(ExportFormat.JPEG)).map { it.width to it.height })
         assertTrue(PreviewPages.of(sizes, ExportOptions(ExportFormat.TEXT)).isEmpty())
@@ -125,18 +127,18 @@ class ExporterTest {
     @Test
     fun idsArePrintedInTheirRealSize() {
         val number = """(-?[\d.]+)"""
-        for (layout in PageLayout.entries.filter { it.isId }) {
+        for (layout in PageLayout.entries.filter { it.isForId }) {
             val made = export(ExportOptions(layout = layout), 1600, 1000).files.single()
             System.getenv("SCANCADE_SHOTS")?.let { made.copyTo(java.io.File(it, "id-$layout.pdf"), overwrite = true) }
             val pdf = made.readText(Charsets.ISO_8859_1)
-            val pages = CardPages.of(List(2) { 1600 to 1000 }, CardSize.CARD, layout, PaperSize.A4)
+            val pages = PageLayouts.of(List(2) { 1600 to 1000 }, layout, PaperSize.A4)
             val boxes = Regex("""/MediaBox \[0 0 $number $number]""").findAll(pdf).map { it.groupValues[1].toFloat() to it.groupValues[2].toFloat() }.toList()
             assertEquals(pages.map { it.width to it.height }, boxes)
             val places = Regex("""q 1 0 0 1 $number $number cm""").findAll(pdf).map { it.groupValues[1].toFloat() to it.groupValues[2].toFloat() }.toList()
             assertEquals(2, places.size)
-            pages.flatMap { page -> page.sides.map { page to it } }.zip(places).forEach { (at, place) ->
+            pages.flatMap { page -> page.scans.map { page to it } }.zip(places).forEach { (at, place) ->
                 assertEquals(at.second.x, place.first, 0.01f)
-                assertEquals(at.first.height - at.second.y - at.second.height, place.second, 0.01f)
+                assertEquals(at.first.height - at.second.bottom, place.second, 0.01f)
             }
             val sizes = Regex("""$number 0 0 $number $number $number cm /Im""").findAll(pdf).map { it.groupValues.drop(1).map(String::toFloat) }.toList()
             for ((w, h, x, y) in sizes) assertEquals(listOf(242.65f, 153.07f, 0f, 0f), listOf(w, h, x, y))
@@ -145,7 +147,7 @@ class ExporterTest {
             assertEquals(1000 / 20f / 1600, wordX / 242.65f, 0.01f)
             assertEquals(1 - 1.7f / 20, wordY / 153.07f, 0.02f)
         }
-        val hidden = export(ExportOptions(layout = PageLayout.ID_ONE_PAGE, redact = setOf(SensitiveType.EMAIL)), 1600, 1000)
+        val hidden = export(ExportOptions(layout = PageLayout.ID_STACKED, redact = setOf(SensitiveType.EMAIL)), 1600, 1000)
         assertEquals(2, hidden.redactedCount)
         assertFalse("juan" in hidden.files.single().readText(Charsets.ISO_8859_1))
     }

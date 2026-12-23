@@ -56,7 +56,10 @@ private fun drive(out: File, inbox: File, home: File) = runBlocking {
     }
     delay(2_500)
 
-    // 1. What the phone's camera sees.
+    // 1. What the phone's camera sees, once the code is shown: a click where it is hidden.
+    val scale = window.graphicsConfiguration.defaultTransform.scaleX
+    click(window, Spot((190 * scale).toInt(), (230 * scale).toInt()))
+    delay(500)
     val waiting = shoot(window, out, "1-waiting")
     val payload = ScreenRender.readQr(waiting)
     val info = PairingInfo.fromJson(payload) ?: error("the phone can't read the code on screen: $payload")

@@ -41,7 +41,7 @@ fun main(args: Array<String>) {
     val pictures = (1..photos).map { n ->
         folder.resolve("Sample photo $n.jpg").also { if (!Files.exists(it)) makePhoto(n, it) }
     }
-    SettingsStore(home.resolve("settings.properties")).save(Prefs("MEMORY-CHECK-PC", inbox, remember = false), null, null)
+    SettingsStore(home.resolve("settings.properties")).save(Prefs("MEMORY-PC", inbox, remember = false), null, null)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val model = ReceiverModel(
         SettingsStore(home.resolve("settings.properties")), HistoryStore(home.resolve("history.json")), scope, loopbackOnly = true,
@@ -86,7 +86,12 @@ private fun drive(window: java.awt.Frame, inbox: Path, photos: Int, asked: () ->
     meter.phase("waiting for the phone")
     if (photos == 0) return
 
-    click(window, 670, 38) // Import pictures
+    // Import pictures; on a screen that shows everything larger, the lines above it are shorter.
+    for (y in listOf(449, 496)) {
+        click(window, 192, y)
+        Thread.sleep(400)
+        if (asked()) break
+    }
     Thread.sleep(7_000)
     check(asked()) { "the pictures weren't opened: has the button moved?" }
     meter.phase("$photos photos opened")
@@ -102,7 +107,7 @@ private fun drive(window: java.awt.Frame, inbox: Path, photos: Int, asked: () ->
     click(window, 1018, 30) // Save
     Thread.sleep(1_200)
     System.getProperty("scancade.shot")?.let { shoot(window, File(it)) }
-    for (y in listOf(685, 697, 673, 709)) {
+    for (y in listOf(737, 725, 685, 697, 673, 709)) {
         click(window, 770, y)
         Thread.sleep(400)
         if (saved(inbox) || inbox.toFile().list().orEmpty().isNotEmpty()) break

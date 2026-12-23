@@ -2,6 +2,7 @@ package com.scancade.scanner.desktop
 
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.isEnabled
@@ -21,6 +22,7 @@ import com.scancade.scanner.desktop.edit.PdfPages
 import com.scancade.scanner.desktop.ui.ScancadeApp
 import com.scancade.scanner.desktop.windows.FaceFinder
 import com.scancade.scanner.desktop.windows.PageReader
+import com.scancade.scanner.export.PageLayout
 import com.scancade.scanner.idphoto.PhotoSize
 import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.smart.Box
@@ -150,11 +152,46 @@ class IdFlowTest {
         click("Save")
         waitFor("Save 2 pages")
         onNodeWithText("Size of the ID").assertExists()
-        onNodeWithText("Front and back in their real size on one page, with room below to sign.").assertExists()
+        // The pretend cards are upright.
+        waitFor("Front and back beside each other, in their real size and in the middle of the page.")
+        onNodeWithText("Two per page").assertDoesNotExist()
         assertEquals("ID card.pdf", save())
         val pdf = Files.readString(inbox.resolve("ID card.pdf"), Charsets.ISO_8859_1)
         assertEquals("both on one page", 1, Regex("/MediaBox").findAll(pdf).count())
         until(10) { leftOver() == 0L }
+    }
+
+    /** Chosen pictures stay whole, the switch brings the layouts for IDs, and what was placed by hand is used again. */
+    @Test
+    fun anIdFromPicturesIsPlacedByHand() = runComposeUiTest {
+        val sides = listOf(1, 2).map { n -> inbox.resolve("side $n.jpg").also { Files.write(it, MadeUpScans.pageJpeg(n, 1011, 638)) } }
+        open(Cameras.None, choose = sides)
+        click("Import pictures")
+        waitFor("Page 1 of 2")
+        onAllNodesWithText("Looking for the page…").assertCountEquals(0)
+        click("Save")
+        waitFor("Save 2 pages")
+        onNodeWithText("Two per page").assertExists()
+        onNodeWithText("Back to back").assertDoesNotExist()
+        onNodeWithText("This is an ID").performClick()
+        waitFor("Back to back")
+        onNodeWithText("Two per page").assertDoesNotExist()
+        until(20) { onAllNodesWithText("The front above the back, in their real size and in the middle of the page.").fetchSemanticsNodes().isNotEmpty() }
+        until(20) { onAllNodesWithContentDescription("Preview of page 1 of 1").fetchSemanticsNodes().isNotEmpty() }
+        click("Custom")
+        waitFor("Start over")
+        click("To a new page")
+        waitFor("Page 2 of 2")
+        click("Done")
+        until(20) { onAllNodesWithText("Start over").fetchSemanticsNodes().isEmpty() }
+        waitFor("Placed by you: move and resize everything as you like.")
+        until(20) { onAllNodesWithContentDescription("Preview of page 2 of 2").fetchSemanticsNodes().isNotEmpty() }
+        val name = save()
+        val pdf = Files.readString(inbox.resolve(name), Charsets.ISO_8859_1)
+        assertEquals(2, Regex("/MediaBox").findAll(pdf).count())
+        val kept = SettingsStore(home.resolve("settings.properties")).load().prefs
+        assertEquals(PageLayout.CUSTOM, kept.idLayout)
+        assertEquals(2, kept.idPlacement!!.pages.size)
     }
 
     @Test

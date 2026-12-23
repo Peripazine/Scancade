@@ -16,7 +16,6 @@ import com.scancade.scanner.desktop.ui.EditorScreen
 import com.scancade.scanner.desktop.ui.ReceiveActions
 import com.scancade.scanner.desktop.ui.ReceiveScreen
 import com.scancade.scanner.desktop.ui.Saving
-import com.scancade.scanner.export.JpegPdfWriter
 import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.ui.theme.ScancadeTheme
 import org.junit.After
@@ -47,22 +46,18 @@ class EditorScreensTest {
 
     private fun write(name: String, bytes: ByteArray): Path = root.resolve(name).also { Files.write(it, bytes) }
 
-    private fun imported(): Editor {
+    private fun imported(fromCamera: Boolean = true): Editor {
         val photos = listOf(
             write("Sample receipt photo.jpg", MadeUpPhotos.pageOnTable(seed = 2, degrees = 7.0).jpeg()),
             write("Sample letter photo.jpg", MadeUpPhotos.pageOnTable(seed = 4, degrees = -5.0).jpeg()),
             write("Sample note.png", ByteArrayOutputStream().also { ImageIO.write(MadeUpPhotos.flatPage(6), "png", it) }.toByteArray()),
         )
-        val opened = Opening.pictures(photos, root.resolve("work"))
+        val opened = if (fromCamera) Opening.taken(photos, root.resolve("work")) else Opening.pictures(photos, root.resolve("work"))
         return ready(Editor("Imported pictures", Opening.suggestedName(photos, edited = false), opened.pages))
     }
 
     private fun receivedPdf(): Editor {
-        val pdf = ByteArrayOutputStream().also { bytes ->
-            JpegPdfWriter(bytes).use { writer ->
-                for (seed in listOf(31, 32)) writer.addPage(MadeUpScans.pageJpeg(seed, 620, 877), 620, 877, 595f, 842f, 0f, 0f, 595f, 842f)
-            }
-        }.toByteArray()
+        val pdf = phonePdf(listOf(31, 32).map { MadeUpScans.pageJpeg(it, 620, 877) }, 620, 877)
         val path = write("Receipt - Sample Store.pdf", pdf)
         val work = Opening.newWorkFolder(root)
         val editor = Editor("Edit Receipt - Sample Store.pdf", Opening.suggestedName(listOf(path), edited = true), Opening.finished(path, work).pages, work)
@@ -98,6 +93,9 @@ class EditorScreensTest {
     fun importedPhotos() {
         val editor = imported()
         shoot("13-editor-photos") { EditorScreen(editor, shown, null, null, EditorActions()) }
+        val whole = imported(fromCamera = false)
+        shoot("13b-editor-whole-pictures") { EditorScreen(whole, shown, null, null, EditorActions()) }
+        shoot("13c-editor-whole-crop") { EditorScreen(whole, shown, null, null, EditorActions(), startCropping = true) }
     }
 
     @Test
@@ -155,10 +153,10 @@ class EditorScreensTest {
         val prefs = Prefs("SAMPLE-PC", shown, remember = false)
         val status = Status.Ready(Pairing.random().qrPayload("SAMPLE-PC", listOf("192.168.1.20"), 48613), listOf("192.168.1.20"), 48613)
         shoot("18-home-edit") {
-            ReceiveScreen(status, Activity.Waiting, files, prefs, ReceiveActions(canEdit = { Opening.isEditable(it.path) }), now) { true }
+            ReceiveScreen(status, Activity.Waiting, files, prefs, ReceiveActions(canEdit = { Opening.isEditable(it.path) }), now, exists = { true })
         }
         shoot("19-drop") {
-            ReceiveScreen(status, Activity.Waiting, files, prefs, ReceiveActions(canEdit = { Opening.isEditable(it.path) }), now) { true }
+            ReceiveScreen(status, Activity.Waiting, files, prefs, ReceiveActions(canEdit = { Opening.isEditable(it.path) }), now, exists = { true })
             DropHint(adding = false)
         }
     }

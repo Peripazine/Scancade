@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -18,20 +19,27 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.scancade.scanner.export.ExportFormat
 import com.scancade.scanner.export.ExportOptions
 import com.scancade.scanner.export.ExportQuality
 import com.scancade.scanner.export.CardSize
 import com.scancade.scanner.export.PageLayout
 import com.scancade.scanner.export.PaperSize
+import com.scancade.scanner.export.Placement
 import com.scancade.scanner.smart.SensitiveType
 import com.scancade.scanner.transfer.PairingInfo
 import com.scancade.scanner.ui.ComputerChoice
+import com.scancade.scanner.ui.layout.PlacementEditor
+import com.scancade.scanner.ui.layout.rememberPlacing
+import com.scancade.scanner.ui.pixel.ButtonKind
 import com.scancade.scanner.ui.pixel.PixelButton
 import com.scancade.scanner.ui.pixel.PixelCheckRow
 import com.scancade.scanner.ui.pixel.PixelChip
@@ -51,10 +59,12 @@ fun ExportSheet(
     pairedComputer: PairingInfo?,
     paper: PaperSize,
     onPaper: (PaperSize) -> Unit,
-    /** The scan is an ID: then its PDF starts with [idLayout], the one chosen last. */
+    /** The scan is an ID: only then are there layouts for IDs, and [idLayout] and [idPlacement] are those of the last one. */
     isId: Boolean,
     idLayout: PageLayout,
     onIdLayout: (PageLayout) -> Unit,
+    idPlacement: Placement?,
+    onIdPlacement: (Placement) -> Unit,
     card: CardSize,
     onCard: (CardSize) -> Unit,
     onDismiss: () -> Unit,
@@ -65,18 +75,30 @@ fun ExportSheet(
 ) {
     var format by rememberSaveable { mutableStateOf(ExportFormat.PDF) }
     var quality by rememberSaveable { mutableStateOf(ExportQuality.FULL) }
-    var layout by rememberSaveable { mutableStateOf(if (isId) idLayout else PageLayout.FULL) }
+    val sizes = rememberSizes(preview)
+    val scans = sizes.orEmpty()
+    /** Null until something is chosen here. */
+    var chosen by rememberSaveable { mutableStateOf<PageLayout?>(null) }
+    // The one of the last ID must not change while this one is open.
+    val last = rememberSaveable { idLayout }
+    val layout = chosen ?: if (isId) PageLayout.usualForId(last, scans, card, idPlacement) else PageLayout.FULL
+    var placed by rememberSaveable(stateSaver = PlacementSaver) { mutableStateOf(idPlacement?.takeIf { isId }) }
+    /** Placed by hand, or as the app would place it until then. */
+    fun placement(): Placement = Placement.forScans(placed, scans, layout, isId, paper, card)
+    var placing by rememberSaveable { mutableStateOf(false) }
     var searchable by rememberSaveable { mutableStateOf(true) }
     var redact by rememberSaveable { mutableStateOf(false) }
     // Everything to start with: pages still being read may hold more than was found so far.
     var redactTypes by rememberSaveable { mutableStateOf(SensitiveType.entries.toSet()) }
-    val ready = !redact || redactTypes.isNotEmpty()
+    // Until the shapes of the pages are known, it isn't certain how they are laid out.
+    val ready = (!redact || redactTypes.isNotEmpty()) && sizes != null
     fun options() = ExportOptions(
         format = format,
         quality = quality,
         paper = paper,
         layout = layout,
         card = card,
+        custom = if (layout == PageLayout.CUSTOM && scans.isNotEmpty()) placement() else null,
         searchablePdf = searchable,
         redact = if (redact) redactTypes else emptySet(),
     )
@@ -85,7 +107,7 @@ fun ExportSheet(
     val screen = LocalConfiguration.current
     val pinned = screen.screenHeightDp >= 600 && screen.fontScale <= 1.3f
     val send: @Composable () -> Unit = {
-        if (!ready) {
+        if (redact && redactTypes.isEmpty()) {
             Text("Choose at least one thing to hide.", style = MaterialTheme.typography.bodySmall, color = Px.Coral)
         }
         when (target) {
@@ -101,6 +123,26 @@ fun ExportSheet(
         }
     }
 
+    if (placing && scans.isNotEmpty()) {
+        val state = rememberPlacing(placement())
+        val done = {
+            placed = state.placement
+            if (isId) onIdPlacement(state.placement)
+            placing = false
+        }
+        Dialog(onDismissRequest = done, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            PlacementEditor(
+                state,
+                standard = { Placement.forScans(null, scans, PageLayout.FULL, isId, paper, card) },
+                card = card.takeIf { isId },
+                hint = "Drag a scan to move it. Drag a corner, or use two fingers, to resize it.",
+                picture = { rememberPicture(preview, it, options()) },
+                onDone = done,
+                modifier = Modifier.background(Px.Night).systemBarsPadding(),
+            )
+        }
+    }
+
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -112,7 +154,7 @@ fun ExportSheet(
                 if (target == ExportTarget.SHARE) "Share scan" else "Send to computer",
                 subtitle = "How the file will look. Tap it to enlarge.",
             )
-            ExportPreview(preview, options())
+            ExportPreview(preview, options(), sizes)
         }
         if (previewStays) {
             Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { title() }
@@ -150,17 +192,29 @@ fun ExportSheet(
             }
 
             if (format == ExportFormat.PDF) {
-                Choice("Layout", PageLayout.entries, layout, { it.label }, layout.about) {
-                    layout = it
+                val custom = layout == PageLayout.CUSTOM
+                Choice("Layout", PageLayout.choices(isId, preview.count), layout, { it.label }, layout.about) {
+                    if (it == PageLayout.CUSTOM) {
+                        if (scans.isEmpty()) return@Choice
+                        placed = placement()
+                        placing = true
+                    }
+                    chosen = it
                     if (isId) onIdLayout(it)
                 }
-                if (layout.isId) Choice("Size of the ID", CardSize.entries, card, { it.label }, card.about, onCard)
+                if (custom) PixelButton("Move and resize", { placing = true }, icon = PixelIcons.Pencil, kind = ButtonKind.SECONDARY, enabled = scans.isNotEmpty())
+                if (layout.isForId || (custom && isId)) Choice("Size of the ID", CardSize.entries, card, { it.label }, card.about) {
+                    if (custom) placed = placement().inRealSize(it).also(onIdPlacement)
+                    onCard(it)
+                }
+                val sheet = if (custom) Placement.forHand(paper) else paper
                 Choice(
-                    "Paper size", PaperSize.entries, paper, { it.label },
+                    // By hand, there has to be a sheet to place something on.
+                    "Paper size", if (custom) PaperSize.entries - PaperSize.FIT else PaperSize.entries, sheet, { it.label },
                     when {
-                        !layout.isId -> paper.about
-                        paper == PaperSize.FIT -> "The page is only as large as the ID: for card printers, or to show it on a screen."
-                        else -> paper.about + " Print it at \"Actual size\" or 100%, or the ID comes out too small."
+                        !layout.isForId && !(custom && isId) -> sheet.about
+                        sheet == PaperSize.FIT -> "The page is only as large as the ID: for card printers, or to show it on a screen."
+                        else -> sheet.about + " Print it at \"Actual size\" or 100%, or the ID comes out too small."
                     },
                     onPaper,
                 )
@@ -205,6 +259,9 @@ fun ExportSheet(
         }
     }
 }
+
+/** Kept while the phone is turned on its side. */
+private val PlacementSaver = Saver<Placement?, String>(save = { it?.asText().orEmpty() }, restore = { Placement.parse(it) })
 
 /** One of several, with a line about the one that is chosen. */
 @OptIn(ExperimentalLayoutApi::class)

@@ -32,6 +32,8 @@ import com.scancade.scanner.data.PageFilter
 import com.scancade.scanner.export.CardSize
 import com.scancade.scanner.export.PageLayout
 import com.scancade.scanner.export.PaperSize
+import com.scancade.scanner.export.Placement
+import com.scancade.scanner.export.hasRealSize
 import com.scancade.scanner.data.ScannedPage
 import com.scancade.scanner.data.categoryEnum
 import com.scancade.scanner.data.filterEnum
@@ -560,16 +562,20 @@ class AppScreensTest : ScreenTest() {
         openBill()
         tap("Share")
         waitFor("Every page is as large as the paper allows.")
+        // Layouts for IDs would only confuse with a bill.
+        for (id in PageLayout.entries.filter { it.isForId }) ui.onNodeWithText(id.label).assertDoesNotExist()
         ui.onNodeWithText("Size of the ID").assertDoesNotExist()
-        tap("ID, back to back")
-        waitFor("Size of the ID")
-        assertEquals("only IDs start with it", PageLayout.ID_ONE_PAGE, com.scancade.scanner.data.Settings(app).idLayout.value)
+        tap("With margins")
+        waitFor("White around every page, for printers that cut off the edges and for punching holes.")
+        ui.onNodeWithText("Two per page").assertDoesNotExist()
+        assertEquals("only IDs are remembered", PageLayout.ID_STACKED, com.scancade.scanner.data.Settings(app).idLayout.value)
         ui.runOnUiThread { (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher.onBackPressed() }
         waitUntilGone("Share…")
         runBlocking { repository.setCategory(repository.observeLibrary("").first().single().document.id, DocCategory.ID_CARD) }
         waitFor("ID / Card")
         tap("Share")
-        waitFor("Front and back in their real size on one page, with room below to sign.")
+        waitFor("The ID in its real size, in the middle of the page.")
+        ui.onNodeWithText("With margins").assertDoesNotExist()
         waitFor("8.6 × 5.4 cm, the size of national IDs, licenses, bank and school cards.")
         shot("g-share-id")
         tap("Large ID")
@@ -579,6 +585,90 @@ class AppScreensTest : ScreenTest() {
         val pdf = File(sent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)!!.path!!).readText(Charsets.ISO_8859_1)
         assertTrue("a line to cut along", "0.6 G 0.5 w" in pdf)
         assertEquals(CardSize.LARGE, com.scancade.scanner.data.Settings(app).cardSize.value)
+    }
+
+    @Test
+    fun bothSidesOfAnIdArePlacedByHand() {
+        save(2)
+        openBill()
+        runBlocking { repository.setCategory(repository.observeLibrary("").first().single().document.id, DocCategory.ID_CARD) }
+        waitFor("ID / Card")
+        tap("Share")
+        waitFor("Front and back beside each other, in their real size and in the middle of the page.")
+        shot("g-share-id-both")
+        tap("Custom")
+        waitFor("Start over")
+        shot("g-custom")
+        val before = Placement.of(List(2) { 600 to 850 }, PageLayout.ID_SIDE_BY_SIDE, PaperSize.A4, CardSize.CARD)
+        ui.onNode(hasContentDescription("with the scans to place", substring = true)).performTouchInput {
+            // From the front, which is chosen already, down and to the left.
+            val from = center - Offset(width * 0.22f, 0f)
+            swipe(from, from + Offset(-width * 0.05f, height * 0.2f), 300)
+        }
+        ui.waitForIdle()
+        shot("g-custom-moved")
+        tap("Done")
+        waitUntilGone("Start over")
+        waitFor("Placed by you: move and resize everything as you like.")
+        val placed = com.scancade.scanner.data.Settings(app).idPlacement.value!!
+        assertTrue("${placed.find(0)}", placed.find(0)!!.y > before.find(0)!!.y + 60 && placed.find(0)!!.x < before.find(0)!!.x - 5)
+        assertEquals("the back stays", before.find(1)!!.y, placed.find(1)!!.y, 0.5f)
+        assertTrue("still its real size", placed.pages.single().scans.all { it.hasRealSize(CardSize.CARD) })
+        tap("Share…")
+        ui.waitUntil(20_000) { shadowOf(ui.activity).peekNextStartedActivity() != null }
+        val sent = shadowOf(ui.activity).nextStartedActivity.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
+        val pdf = File(sent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)!!.path!!).readText(Charsets.ISO_8859_1)
+        val at = placed.find(0)!!
+        assertTrue("where it was put", String.format(java.util.Locale.US, "q 1 0 0 1 %.2f %.2f cm", at.x, placed.pages[0].height - at.bottom) in pdf)
+        // The next ID starts the same way.
+        tap("Share")
+        waitFor("Placed by you: move and resize everything as you like.")
+        shot("g-share-custom")
+    }
+
+    /** Small phones, large letters, a phone on its side, and one that is turned while a scan is being placed. */
+    @Test
+    fun placingByHandWorksOnEveryScreen() {
+        save(2)
+        openBill()
+        runBlocking { repository.setCategory(repository.observeLibrary("").first().single().document.id, DocCategory.ID_CARD) }
+        waitFor("ID / Card")
+        val paper = hasContentDescription("with the scans to place", substring = true)
+        fun back() = ui.runOnUiThread { (ShadowDialog.getShownDialogs().last { it.isShowing } as ComponentDialog).onBackPressedDispatcher.onBackPressed() }
+        for ((screen, letters) in listOf("w320dp-h533dp-port" to 1.5f, "w360dp-h640dp-port" to 1f, "w800dp-h360dp-land" to 1.3f, "w411dp-h891dp-port" to 1f)) {
+            RuntimeEnvironment.setQualifiers("+$screen")
+            RuntimeEnvironment.setFontScale(letters)
+            ui.activityRule.scenario.recreate()
+            waitFor("Smart insights")
+            tap("Share")
+            waitFor("Preview of page 1 of 1")
+            ui.onNodeWithText("Custom").performScrollTo().performClick()
+            waitFor("Start over")
+            // It opens as the last ID was placed.
+            ui.onNodeWithText("Start over").performScrollTo().performClick()
+            waitUntilGone("Page 1 of 2")
+            shot("g-custom-$screen")
+            val size = ui.onNode(paper).fetchSemanticsNode().size
+            val dp = app.resources.displayMetrics.density
+            assertTrue("$screen: the page has $size", size.width / dp > 150 && size.height / dp > 150)
+            for (text in listOf("Undo", "Turn", "Real size", "Same size", "Turn paper", "To a new page", "Start over")) ui.onNodeWithText(text).performScrollTo().assertIsDisplayed()
+            ui.onNodeWithText("Turn paper").performScrollTo().performClick()
+            ui.onNodeWithText("To a new page").performScrollTo().performClick()
+            waitFor("Page 2 of 2")
+            ui.activityRule.scenario.recreate()
+            waitFor("Page 2 of 2")
+            ui.onNodeWithText("Done").assertIsDisplayed()
+            // Back keeps what is seen, as Done does.
+            back()
+            waitUntilGone("Start over")
+            waitFor("Preview of page 2 of 2")
+            assertEquals(2, com.scancade.scanner.data.Settings(app).idPlacement.value!!.pages.size)
+            // And as it was, for the next screen.
+            ui.onNodeWithText("Side by side").performScrollTo().performClick()
+            waitFor("Preview of page 1 of 1")
+            back()
+            waitUntilGone("Side by side")
+        }
     }
 
     @Test

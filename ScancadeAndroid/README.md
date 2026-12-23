@@ -33,7 +33,8 @@ No account, no server, no ads, no watermark.
 | Library with type filters and search; scans whose type isn't known are kept under *Unrecognized* | Home screen; `DocCategory.UNKNOWN` is never saved, it is a scan without a chosen or recognized type |
 | ID photos: one photo becomes a print sheet of 1×1, 1.5×1.5, 2×2 inch, passport and wallet photos in their real size, as PDF or JPG | `idphoto/SheetPlan` lays the photos out, `PhotoFrame` holds the framing, `FaceFinder` uses the face search built into Android, `PortraitCamera` shows the outline on the front or back camera, `SheetMaker` writes the files (a PDF stores each size once) |
 
-| IDs, front and back: two scans in one document, and a PDF with both in the card's real size on one page, or on two that line up back to back | `export/CardPages` lays them out (the desktop app has the same file), `Exporter.exportCards` writes them |
+| IDs, front and back: two scans in one document, and a PDF with both in the card's real size on one page, or on two that line up back to back | `export/PageLayouts` lays them out (the desktop app has the same file), `Exporter` writes them |
+| Custom layout: drag, resize and turn the scans on the sheet, with guide lines, real size and undo | `export/Placement` holds the rules, `ui/layout/PlacementEditor` is the screen; both are the same files in the desktop app |
 | Preview before sharing or sending: the pages of the file as they will be, with hidden info covered | `export/PreviewPages` uses the same layout rules as the file, `ui/document/ExportPreview` draws it from small pictures, one page at a time |
 
 ### Beyond the basics
@@ -115,18 +116,18 @@ same release into a folder, here `dist`, because its size and SHA-256 are signed
 ./gradlew assembleRelease
 cd ..
 zipalign -p -f 4 ScancadeAndroid/app/build/outputs/apk/release/app-release-unsigned.apk Scancade-aligned.apk
-java -cp <build-tools>/lib/apksigner.jar ScancadeAndroid/tools/SignRelease.java ks=<path to scancade-release.jks> aligned=Scancade-aligned.apk dist=<dist> release=v0.17.0 android=0.17.0 desktop=0.12.0
+java -cp <build-tools>/lib/apksigner.jar ScancadeAndroid/tools/SignRelease.java ks=<path to scancade-release.jks> aligned=Scancade-aligned.apk dist=<dist> release=v0.17.1 android=0.17.1 desktop=0.12.1
 apksigner verify --print-certs <dist>/Scancade-Android.apk
 ```
 
 `tools/SignRelease.java` asks for the password once and writes two files into `dist`: `Scancade-Android.apk` and
-`latest.json`. Upload both to the GitHub release `v0.17.0` under these names, with the installer and the zip of the desktop
+`latest.json`. Upload both to the GitHub release `v0.17.1` under these names, with the installer and the zip of the desktop
 app, so the download links in the guide keep working. Don't change any of the files afterwards.
 
 `latest.json` is what both apps read to find updates:
 
 ```json
-{"android": "0.17.0", "desktop": "0.12.0", "signed": "{\"release\": \"v0.17.0\", …, \"files\": {…}}", "signature": "…"}
+{"android": "0.17.1", "desktop": "0.12.1", "signed": "{\"release\": \"v0.17.1\", …, \"files\": {…}}", "signature": "…"}
 ```
 
 `signed` holds the versions, the tag of the release, the size and SHA-256 of both files, and what is new; `signature` is made from

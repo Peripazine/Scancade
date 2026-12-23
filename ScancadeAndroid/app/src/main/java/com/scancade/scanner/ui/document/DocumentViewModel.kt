@@ -17,6 +17,7 @@ import com.scancade.scanner.export.ExportOptions
 import com.scancade.scanner.export.CardSize
 import com.scancade.scanner.export.PageLayout
 import com.scancade.scanner.export.PaperSize
+import com.scancade.scanner.export.Placement
 import com.scancade.scanner.export.ExportResult
 import com.scancade.scanner.export.Exporter
 import com.scancade.scanner.imaging.ImageProcessor
@@ -89,6 +90,7 @@ class DocumentViewModel(
     val pairedComputer: StateFlow<PairingInfo?> = settings.pairedComputer
     val paperSize: StateFlow<PaperSize> = settings.paperSize
     val idLayout: StateFlow<PageLayout> = settings.idLayout
+    val idPlacement: StateFlow<Placement?> = settings.idPlacement
     val cardSize: StateFlow<CardSize> = settings.cardSize
 
     private val running = MutableStateFlow(0)
@@ -160,6 +162,8 @@ class DocumentViewModel(
 
     fun setIdLayout(value: PageLayout) = settings.setIdLayout(value)
 
+    fun setIdPlacement(value: Placement) = settings.setIdPlacement(value)
+
     fun setCardSize(value: CardSize) = settings.setCardSize(value)
 
     fun export(options: ExportOptions) = work("Export failed.") {
@@ -172,6 +176,7 @@ class DocumentViewModel(
     /** What [pages] will look like in the file, for the preview. Texts are read once and only if something is to be hidden. */
     fun previewOf(title: String, pages: List<PageEntity>): PreviewSource = object : PreviewSource {
         override val key: Any = pages.map { Triple(it.imagePath, it.originalPath, it.ocrText) }
+        override val count = pages.size
         private val one = Mutex()
         private val texts = HashMap<Int, Exporter.ReadPage>()
 

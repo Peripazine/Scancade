@@ -4,6 +4,7 @@ import android.content.Context
 import com.scancade.scanner.export.CardSize
 import com.scancade.scanner.export.PageLayout
 import com.scancade.scanner.export.PaperSize
+import com.scancade.scanner.export.Placement
 import com.scancade.scanner.idphoto.SheetPlan
 import com.scancade.scanner.smart.NamingLanguage
 import com.scancade.scanner.transfer.PairingInfo
@@ -59,6 +60,10 @@ class Settings(context: Context) {
     val idLayout: StateFlow<PageLayout> = _idLayout.asStateFlow()
     private val _cardSize = MutableStateFlow(CardSize.of(prefs.getString(KEY_CARD, null)))
     val cardSize: StateFlow<CardSize> = _cardSize.asStateFlow()
+
+    /** Where the last ID went that was placed by hand. */
+    private val _idPlacement = MutableStateFlow(Placement.parse(prefs.getString(KEY_ID_PLACEMENT, null)))
+    val idPlacement: StateFlow<Placement?> = _idPlacement.asStateFlow()
 
     /** The sheet that the last ID photos were printed on. */
     private val _sheetPlan = MutableStateFlow(SheetPlan.parse(prefs.getString(KEY_SHEET, null)))
@@ -157,6 +162,11 @@ class Settings(context: Context) {
         _cardSize.value = value
     }
 
+    fun setIdPlacement(value: Placement) {
+        prefs.edit().putString(KEY_ID_PLACEMENT, value.asText()).apply()
+        _idPlacement.value = value
+    }
+
     fun setSheetPlan(value: SheetPlan) {
         prefs.edit().putString(KEY_SHEET, value.asText()).apply()
         _sheetPlan.value = value
@@ -181,6 +191,7 @@ class Settings(context: Context) {
         const val KEY_PAPER = "paper_size"
         const val KEY_ID_LAYOUT = "id_layout"
         const val KEY_CARD = "id_card_size"
+        const val KEY_ID_PLACEMENT = "id_placement"
         const val KEY_SHEET = "id_photo_sheet"
         const val KEY_PAIRED = "paired_computer"
         const val KEY_READING = "reading_version"

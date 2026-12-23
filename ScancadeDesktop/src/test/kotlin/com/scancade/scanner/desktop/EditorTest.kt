@@ -7,7 +7,6 @@ import com.scancade.scanner.desktop.edit.Opening
 import com.scancade.scanner.desktop.edit.PdfPages
 import com.scancade.scanner.desktop.edit.SaveFormat
 import com.scancade.scanner.desktop.edit.SaveOptions
-import com.scancade.scanner.export.JpegPdfWriter
 import com.scancade.scanner.desktop.windows.PageReader
 import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.imaging.Corners
@@ -18,12 +17,13 @@ import com.scancade.scanner.smart.OcrWord
 import com.scancade.scanner.imaging.PictureFiles
 import org.junit.After
 import org.junit.Test
-import java.io.ByteArrayOutputStream
+import java.awt.image.BufferedImage
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
 import java.time.Instant
+import javax.imageio.ImageIO
 import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.test.assertContentEquals
@@ -51,16 +51,7 @@ class EditorTest {
     private fun write(name: String, bytes: ByteArray): Path = inbox.resolve(name).also { Files.write(it, bytes) }
 
     /** A PDF as the phone makes them: one JPG per page. */
-    private fun phonePdf(vararg seeds: Int): ByteArray {
-        val bytes = ByteArrayOutputStream()
-        JpegPdfWriter(bytes).use { pdf ->
-            for (seed in seeds) {
-                val jpeg = MadeUpScans.pageJpeg(seed, 620, 877)
-                pdf.addPage(jpeg, 620, 877, 595f, 842f, 0f, 0f, 595f, 842f)
-            }
-        }
-        return bytes.toByteArray()
-    }
+    private fun phonePdf(vararg seeds: Int): ByteArray = phonePdf(seeds.map { MadeUpScans.pageJpeg(it, 620, 877) }, 620, 877)
 
     // ------------------------------------------------------------------ PDFs
 
@@ -88,7 +79,7 @@ class EditorTest {
     // ------------------------------------------------------------------ opening
 
     @Test
-    fun importedPicturesArePhotosAndBrokenOnesAreReported() {
+    fun importedPicturesStayWholeAndBrokenOnesAreReported() {
         val photo = write("table photo.jpg", MadeUpPhotos.pageOnTable().jpeg())
         val broken = write("broken.jpg", "no picture here".toByteArray())
         val notes = write("notes.txt", "made-up notes".toByteArray())
@@ -96,7 +87,7 @@ class EditorTest {
         assertEquals(1, opened.pages.size)
         val page = opened.pages.single()
         assertFalse(page.earlier)
-        assertFalse(page.looked)
+        assertTrue(page.looked && page.corners == Corners.WHOLE && !page.flatten && !page.hideBackground, "nothing is cut off or bent straight by itself")
         assertEquals(PageFilter.MAGIC, page.filter, "as the phone starts imported photos")
         assertEquals(3, opened.problems.size)
         assertTrue(opened.problem!!.startsWith("3 files couldn't be opened."), opened.problem)
@@ -129,12 +120,48 @@ class EditorTest {
     // ------------------------------------------------------------------ editing and saving
 
     @Test
-    fun anImportedPhotoIsFoundCutOutAndSavedAsAPdf() {
+    fun aWholePictureKeepsItsShapeAndCanStillBeCropped() {
+        val photo = MadeUpPhotos.pageOnTable(seed = 9)
+        val path = write("table photo.jpg", photo.jpeg())
+        val editor = Editor("Imported pictures", "table photo", Opening.pictures(listOf(path), work()).pages)
+        val page = editor.pages.single()
+        assertEquals(listOf(1600 to 1200), editor.shapes())
+        assertEquals(1600 to 1200, editor.render(page, 1600).let { it.width to it.height })
+        // Find page, in the crop screen.
+        editor.change(page.id) { it.copy(looked = false, hideBackground = true) }
+        editor.found(page.id, editor.findCorners(editor.pages.single()))
+        val (w, h) = editor.shapes().single()
+        assertTrue(abs(h / w.toFloat() - 1.4142f) < 0.05f, "an A4 page, got $w x $h")
+        val whole = editor.render(editor.pages.single(), 6000)
+        assertEquals(w to h, whole.width to whole.height, "the shape is worked out as the page is made")
+    }
+
+    /** As when a card was scanned by another app: the portrait on it must not be taken for the page. */
+    @Test
+    fun aCardWithAPortraitIsNotCutDownToThePortrait() {
+        val card = BufferedImage(1011, 638, BufferedImage.TYPE_INT_RGB).apply {
+            createGraphics().run {
+                color = java.awt.Color(0xE9EDF2); fillRect(0, 0, 1011, 638)
+                color = java.awt.Color(0x334455); fillRect(60, 170, 270, 350)
+                for (row in 0 until 6) fillRect(400, 190 + row * 55, 420, 14)
+                dispose()
+            }
+        }
+        val path = inbox.resolve("card.png").also { ImageIO.write(card, "png", it.toFile()) }
+        val editor = Editor("Imported pictures", "card", Opening.pictures(listOf(path), work()).pages)
+        assertEquals(listOf(1011 to 638), editor.shapes())
+        val saved = editor.save(out, "card", SaveFormat.PNG).single()
+        assertEquals(1011 to 638, PictureFiles.sizeOf(saved))
+    }
+
+    @Test
+    fun aPhotoFromTheCameraIsFoundCutOutAndSavedAsAPdf() {
         val photo = MadeUpPhotos.pageOnTable(seed = 9)
         val path = write("table photo.jpg", photo.jpeg())
         val before = Files.readAllBytes(path)
-        val editor = Editor("Imported pictures", "table photo", Opening.pictures(listOf(path), work()).pages)
+        val editor = Editor("Camera", "table photo", Opening.taken(listOf(path), work()).pages)
         val page = editor.pages.single()
+        assertTrue(!page.looked && page.hideBackground && !page.flatten)
         val corners = editor.findCorners(page)
         photo.corners.list.zip(corners.list).forEach { (want, got) ->
             assertTrue(hypot((want.x - got.x) * 1600, (want.y - got.y) * 1200) < 25, "corner $got should be near $want")

@@ -16,7 +16,7 @@ import kotlin.math.max
  */
 class JpegPdfWriter(private val out: OutputStream) : Closeable {
 
-    data class TextRun(val text: String, val x: Float, val baselineY: Float, val fontSize: Float, val width: Float) {
+    private data class TextRun(val text: String, val x: Float, val baselineY: Float, val fontSize: Float, val width: Float) {
         companion object {
             /** For the [words] on a picture of [pixelsWide] x [pixelsHigh] that covers this place, from the bottom left. */
             fun of(words: List<OcrWord>, pixelsWide: Int, pixelsHigh: Int, x: Float, y: Float, width: Float, height: Float): List<TextRun> {
@@ -47,39 +47,6 @@ class JpegPdfWriter(private val out: OutputStream) : Closeable {
         writeObject(3, "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>")
     }
 
-    fun addPage(
-        jpeg: ByteArray,
-        imageWidthPx: Int,
-        imageHeightPx: Int,
-        pageWidth: Float,
-        pageHeight: Float,
-        imageX: Float,
-        imageY: Float,
-        imageWidth: Float,
-        imageHeight: Float,
-        text: List<TextRun> = emptyList(),
-    ) {
-        check(!closed) { "Writer is closed" }
-        val pageId = nextId++
-        val contentId = nextId++
-        val imageId = nextId++
-
-        val content = buildString {
-            append("q ${f(imageWidth)} 0 0 ${f(imageHeight)} ${f(imageX)} ${f(imageY)} cm /Im0 Do Q\n")
-            appendText(text)
-        }.toByteArray(Charsets.ISO_8859_1)
-
-        writeObject(
-            pageId,
-            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f(pageWidth)} ${f(pageHeight)}] " +
-                "/Resources << /XObject << /Im0 $imageId 0 R >> /Font << /F1 3 0 R >> " +
-                "/ProcSet [/PDF /Text /ImageC] >> /Contents $contentId 0 R >>",
-        )
-        writeStream(contentId, "<< /Length ${content.size} >>", content)
-        writePicture(imageId, jpeg, imageWidthPx, imageHeightPx)
-        pageIds += pageId
-    }
-
     private fun StringBuilder.appendText(text: List<TextRun>) {
         if (text.isEmpty()) return
         append("BT 3 Tr\n")
@@ -98,7 +65,7 @@ class JpegPdfWriter(private val out: OutputStream) : Closeable {
     /** A picture placed on a page by [addSheet], with its place from the bottom left. */
     class Placed(val picture: Int, val x: Float, val y: Float, val width: Float, val height: Float)
 
-    /** Stores a picture for [addSheet], which can show it any number of times while the file holds it only once. */
+    /** Stores a picture for [addPage] and [addSheet], which can show it any number of times while the file holds it only once. */
     fun addPicture(jpeg: ByteArray, widthPx: Int, heightPx: Int): Int {
         check(!closed) { "Writer is closed" }
         return nextId++.also { writePicture(it, jpeg, widthPx, heightPx) }
@@ -124,32 +91,19 @@ class JpegPdfWriter(private val out: OutputStream) : Closeable {
         pageIds += pageId
     }
 
-    /**
-     * One side of an ID. Its picture is so many points [imageWidth] and [imageHeight], in the middle of the card, and
-     * the [text] on it is placed from the bottom left of the card as it is before [CardSide.turned].
-     */
-    class Card(val picture: Int, val side: CardSide, val imageWidth: Float, val imageHeight: Float, val text: List<TextRun>)
+    /** A scan on a page: its stored [picture] of [widthPx] x [heightPx] pixels, and the [words] on it, placed in these pixels. */
+    class Scan(val at: PlacedScan, val picture: Int, val widthPx: Int, val heightPx: Int, val words: List<OcrWord> = emptyList())
 
-    /** A page with IDs, cut to the round corners that cards have, and with a thin grey line around each to cut along. */
-    fun addCards(pageWidth: Float, pageHeight: Float, cards: List<Card>) {
+    /**
+     * A page with scans where [PageLayouts] put them, and the text on them so that it can be found. IDs are cut to the
+     * round corners that cards have, with a thin grey line around each to cut along.
+     */
+    fun addPage(pageWidth: Float, pageHeight: Float, scans: List<Scan>) {
         check(!closed) { "Writer is closed" }
         val pageId = nextId++
         val contentId = nextId++
-        val content = buildString {
-            for (card in cards) {
-                val side = card.side
-                // A PDF counts from the bottom.
-                val bottom = pageHeight - side.y - side.height
-                val (w, h) = if (side.turned) side.height to side.width else side.width to side.height
-                append(if (side.turned) "q 0 -1 1 0 ${f(side.x)} ${f(bottom + w)} cm\n" else "q 1 0 0 1 ${f(side.x)} ${f(bottom)} cm\n")
-                append("q\n").append(roundCorners(w, h)).append("W n\n")
-                append("${f(card.imageWidth)} 0 0 ${f(card.imageHeight)} ${f((w - card.imageWidth) / 2)} ${f((h - card.imageHeight) / 2)} cm /Im${card.picture} Do Q\n")
-                append("0.6 G 0.5 w\n").append(roundCorners(w, h)).append("S\n")
-                appendText(card.text)
-                append("Q\n")
-            }
-        }.toByteArray(Charsets.ISO_8859_1)
-        val pictures = cards.map { it.picture }.distinct().joinToString(" ") { "/Im$it $it 0 R" }
+        val content = buildString { for (scan in scans) append(scan, pageHeight) }.toByteArray(Charsets.ISO_8859_1)
+        val pictures = scans.map { it.picture }.distinct().joinToString(" ") { "/Im$it $it 0 R" }
         writeObject(
             pageId,
             "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f(pageWidth)} ${f(pageHeight)}] " +
@@ -159,9 +113,34 @@ class JpegPdfWriter(private val out: OutputStream) : Closeable {
         pageIds += pageId
     }
 
+    private fun StringBuilder.append(scan: Scan, pageHeight: Float) {
+        val at = scan.at
+        val (w, h) = at.ownWidth to at.ownHeight
+        val (wide, high) = PageLayouts.shownIn(scan.widthPx, scan.heightPx, w, h)
+        // A PDF counts from the bottom.
+        val bottom = pageHeight - at.bottom
+        val moved = at.isCard || at.turns != 0
+        // Of a scan that is moved or turned as a whole, everything on it is placed from its own bottom left.
+        val left = (w - wide) / 2 + if (moved) 0f else at.x
+        val low = (h - high) / 2 + if (moved) 0f else bottom
+        if (moved) append(
+            when (at.turns) {
+                0 -> "q 1 0 0 1 ${f(at.x)} ${f(bottom)} cm\n"
+                1 -> "q 0 -1 1 0 ${f(at.x)} ${f(bottom + w)} cm\n"
+                2 -> "q -1 0 0 -1 ${f(at.right)} ${f(bottom + h)} cm\n"
+                else -> "q 0 1 -1 0 ${f(at.right)} ${f(bottom)} cm\n"
+            },
+        )
+        append("q ")
+        if (at.isCard) append(roundCorners(w, h, at.round)).append("W n\n")
+        append("${f(wide)} 0 0 ${f(high)} ${f(left)} ${f(low)} cm /Im${scan.picture} Do Q\n")
+        if (at.isCard) append("0.6 G 0.5 w\n").append(roundCorners(w, h, at.round)).append("S\n")
+        appendText(TextRun.of(scan.words, scan.widthPx, scan.heightPx, left, low, wide, high))
+        if (moved) append("Q\n")
+    }
+
     /** The outline of a card from its bottom left, the corners as nearly quarter circles as a PDF can draw. */
-    private fun roundCorners(w: Float, h: Float): String {
-        val r = CardPages.ROUND
+    private fun roundCorners(w: Float, h: Float, r: Float): String {
         val c = r * 0.4477f
         fun p(x: Float, y: Float) = "${f(x)} ${f(y)}"
         return "${p(r, 0f)} m ${p(w - r, 0f)} l ${p(w - c, 0f)} ${p(w, c)} ${p(w, r)} c ${p(w, h - r)} l ${p(w, h - c)} ${p(w - c, h)} ${p(w - r, h)} c " +

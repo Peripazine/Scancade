@@ -72,7 +72,8 @@ it and prints the memory and processor time it takes: waiting, editing, and afte
 2. Phone and computer must be on the same Wi-Fi, and Windows must treat that Wi-Fi as **Private**
    (Settings › Network & internet › Wi-Fi › your network › Network profile type).
 3. On the phone, open a scan, tap the computer icon at the top, pick a format and tap
-   **Scan QR code on computer**. Point the camera at the code on the screen.
+   **Scan QR code on computer**. On the computer, click the eye beside **Scan to send** to show the code (another click
+   hides it), and point the camera at it.
 4. Files land in `Downloads\Scancade` (change it with **Change…** at the bottom or in Settings) and
    appear in the **History**, each with **Open**, a folder button that shows it in Explorer, and a
    red bin button that deletes it. A scan sent as several pictures gets a folder of its own there, named
@@ -96,15 +97,18 @@ it and prints the memory and processor time it takes: waiting, editing, and afte
 The same page editing as the phone app, on the computer. The file you open is never changed: Save
 always makes a new file in the save folder, and it joins the History as coming from "This computer".
 
-- **Import pictures** (top of the home screen) opens JPG, PNG, WEBP, BMP and GIF pictures, and PDFs
+- **Import pictures** (below the QR code) opens JPG, PNG, WEBP, BMP and GIF pictures, and PDFs
   from the phone. Or drop them on the window. Several at once become one document, in that order.
 - The pencil on a received file opens it for editing. A PDF from the phone opens page by page; a PDF
   made another way (typed, or from a printer) can't be edited and the app says so.
-- As on the phone, each photo is searched for the page: its four yellow corners can be dragged
-  (**Crop**), then the page is cut out straight. Each page has **Rotate**, **Remove**, the ten
+- Imported pictures stay whole: many are cropped already, and what looks like a page in those may only be a part of it.
+  **Crop** has the four yellow corners and **Find page**, which searches the photo as the phone does; then the page is cut
+  out straight. Photos from the camera are searched by themselves. Each page has **Rotate**, **Remove**, the ten
   filters (Magic color, No shadows, B&W, Pixel art, …), **Remove background** and **Flatten page**
-  (for curved paper). **Use on every page** gives all pages the same filter. The arrows by a page
+  (for curved paper, off at first). **Use on every page** gives all pages the same filter. The arrows by a page
   move it earlier or later. **Add pictures** adds more pages.
+- PDFs have the phone's layouts: full pages, with margins, two per page, or **Custom**, where every scan is dragged and
+  resized on the sheet. **This is an ID** offers the ones for IDs instead; it switches itself on when the text says so.
 - **Save** makes one PDF (for A4, Letter, long bond, Legal or A5 paper, or in the shape of the scan, like
   the phone) or one JPG or PNG per page, several in
   a folder of their own. A page you didn't change is saved exactly as it was, without being compressed again.
@@ -115,7 +119,7 @@ always makes a new file in the save folder, and it joins the History as coming f
 
 ## Camera, IDs and ID photos
 
-- **Camera** (top of the home screen) uses any camera Windows knows, built in or on USB, through Media Foundation. It
+- **Camera** (below the QR code) uses any camera Windows knows, built in or on USB, through Media Foundation. It
   looks for new ones every two seconds while the screen is open, and goes on with another when one is unplugged. Of
   the sizes a camera offers it takes the largest that still moves smoothly. A photo is the sharpest of four pictures in a row.
 - The page's corners are followed in the live picture with the phone's own search. It runs on two threads and rests at
@@ -126,7 +130,7 @@ always makes a new file in the save folder, and it joins the History as coming f
   it was made on has none.
 
 **Remember this phone** (Settings) keeps the same code after restarts, so the phone can send
-without scanning again. **New code** (the round arrow by the QR code) or **Forget phone** makes a
+without scanning again. **New code** (the round arrow beside the eye) or **Forget phone** makes a
 fresh code; a phone that saw the old one can no longer send.
 
 ## If the phone can't connect
@@ -159,7 +163,7 @@ fresh code; a phone that saw the old one can no longer send.
 | Saving all files or none | `desktop/edit/NewFiles.kt` |
 | Cameras: which one, its pictures, taking photos | `desktop/camera/CameraSession.kt`, `desktop/ui/CameraScreen.kt` |
 | Windows' cameras, text recognition and face search | `desktop/windows/WindowsCameras.kt`, `Recognition.kt`, `Com.kt` |
-| ID photos and IDs | `desktop/idphoto/SheetMaker.kt`, `desktop/ui/IdScreens.kt`; the phone's own `idphoto/*`, `export/CardPages.kt` |
+| ID photos and IDs | `desktop/idphoto/SheetMaker.kt`, `desktop/ui/IdScreens.kt`; the phone's own `idphoto/*`, `export/PageLayouts.kt`, `export/Placement.kt`, `ui/layout/*` |
 | Types, names and personal info (the phone's own files, unchanged) | `smart/*` |
 
 - Each file is decrypted as it streams in and written under a hidden temporary name; only when the

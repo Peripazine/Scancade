@@ -1,3 +1,8 @@
+0.17.1
+- IDs are now placed in the middle of the page: side by side, or one above the other.
+- Custom layout: drag, resize and turn your scans on the page until it looks right.
+- Documents that aren't IDs get layouts of their own: with margins, or two per page.
+
 0.17.0
 - IDs, front and back: scan both sides and print them in their real size, on one page or back to back.
 - See it first: sharing or sending a scan now shows how the file will look. Tap a page to see it large.

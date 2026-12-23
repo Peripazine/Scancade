@@ -1,6 +1,5 @@
 package com.scancade.scanner.ui.document
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -34,40 +33,26 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.RoundRect
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipPath
-import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import com.scancade.scanner.export.CardPages
 import com.scancade.scanner.export.ExportFormat
 import com.scancade.scanner.export.ExportOptions
-import com.scancade.scanner.export.PreviewPage
+import com.scancade.scanner.export.PaperPage
 import com.scancade.scanner.export.PreviewPages
+import com.scancade.scanner.ui.layout.PaperView
 import com.scancade.scanner.ui.pixel.PixelLoading
 import com.scancade.scanner.ui.pixel.PixelTopBar
 import com.scancade.scanner.ui.pixel.Px
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlin.math.min
-import kotlin.math.roundToInt
 
 /** Where the preview gets its pictures and texts from; each may take a moment. */
 interface PreviewSource {
@@ -75,6 +60,8 @@ interface PreviewSource {
     val key: Any
     /** What the file will be called. */
     fun name(options: ExportOptions): String
+    /** How many pages the scan has. */
+    val count: Int
     /** The pixels of every page of the scan. */
     suspend fun sizes(): List<Pair<Int, Int>>
     /** A page of the scan with what is to be hidden blacked out, up to [maxDim] pixels long. */
@@ -84,9 +71,9 @@ interface PreviewSource {
 
 /** What the file will look like: its name and pages, or its text. A tap shows them large. */
 @Composable
-fun ExportPreview(source: PreviewSource, options: ExportOptions, modifier: Modifier = Modifier) {
+fun ExportPreview(source: PreviewSource, options: ExportOptions, sizes: List<Pair<Int, Int>>?, modifier: Modifier = Modifier) {
     var large by rememberSaveable { mutableStateOf<Int?>(null) }
-    val pages = rememberPages(source, options)
+    val pages = remember(sizes, options.format, options.layout, options.card, options.paper, options.custom) { sizes?.let { PreviewPages.of(it, options) } }
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         if (options.format == ExportFormat.TEXT) {
             val text = rememberText(source, options)
@@ -126,7 +113,7 @@ fun ExportPreview(source: PreviewSource, options: ExportOptions, modifier: Modif
 
 /** The whole screen for one page at a time; swiping goes to the next. */
 @Composable
-private fun LargePreview(source: PreviewSource, options: ExportOptions, pages: List<PreviewPage>?, first: Int, onClose: () -> Unit) {
+private fun LargePreview(source: PreviewSource, options: ExportOptions, pages: List<PaperPage>?, first: Int, onClose: () -> Unit) {
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Column(Modifier.fillMaxSize().background(Px.Night).systemBarsPadding()) {
             if (options.format == ExportFormat.TEXT) {
@@ -155,11 +142,20 @@ private fun LargePreview(source: PreviewSource, options: ExportOptions, pages: L
     }
 }
 
+/** The pixels of every page; null while they are looked up, and none if that isn't possible. */
 @Composable
-private fun rememberPages(source: PreviewSource, options: ExportOptions): List<PreviewPage>? {
+fun rememberSizes(source: PreviewSource): List<Pair<Int, Int>>? {
     var sizes by remember(source.key) { mutableStateOf<List<Pair<Int, Int>>?>(null) }
     LaunchedEffect(source.key) { sizes = quietly { source.sizes() }.orEmpty() }
-    return remember(sizes, options.format, options.layout, options.card, options.paper) { sizes?.let { PreviewPages.of(it, options) } }
+    return sizes
+}
+
+/** A page as it is shown for placing it by hand. */
+@Composable
+fun rememberPicture(source: PreviewSource, scan: Int, options: ExportOptions): ImageBitmap? {
+    var picture by remember(source.key, scan) { mutableStateOf<ImageBitmap?>(null) }
+    LaunchedEffect(source.key, scan) { picture = quietly { source.picture(scan, options, SMALL_DIM) } }
+    return picture
 }
 
 @Composable
@@ -211,52 +207,25 @@ private fun LoadingIfSlow() {
 private class Shown(val image: ImageBitmap?, val loading: Boolean)
 
 @Composable
-private fun PageOnPaper(source: PreviewSource, page: PreviewPage, options: ExportOptions, maxDim: Int, modifier: Modifier) {
+private fun PageOnPaper(source: PreviewSource, page: PaperPage, options: ExportOptions, maxDim: Int, modifier: Modifier) {
     val current by rememberUpdatedState(options)
     // Pictures of the same page stay while only the paper or the layout changes.
-    val pictures = page.pictures.map { picture ->
-        key(picture.scan) {
-            produceState(Shown(null, loading = true), source.key, picture.scan, options.redact, maxDim) {
+    val pictures = page.scans.map { it.scan }.associateWith { scan ->
+        key(scan) {
+            produceState(Shown(null, loading = true), source.key, scan, options.redact, maxDim) {
                 value = Shown(value.image, loading = true)
-                value = Shown(quietly { source.picture(picture.scan, current, maxDim) }, loading = false)
+                value = Shown(quietly { source.picture(scan, current, maxDim) }, loading = false)
             }
         }
     }
     Box(modifier, contentAlignment = Alignment.Center) {
-        Canvas(Modifier.fillMaxSize()) {
-            drawRect(Color.White)
-            val scale = size.width / page.width
-            page.pictures.forEachIndexed { i, picture ->
-                val image = pictures[i].value.image
-                val place = Rect(Offset(picture.x * scale, picture.y * scale), Size(picture.width * scale, picture.height * scale))
-                if (picture.card) drawCard(image, picture, place, scale) else if (image != null) drawIn(image, place)
-            }
-        }
+        PaperView(page, { pictures[it]?.value?.image }, Modifier.fillMaxSize())
         when {
-            pictures.any { it.value.loading } -> LoadingIfSlow()
-            pictures.any { it.value.image == null } -> Text("No preview", color = Color.Black, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
+            pictures.values.any { it.value.loading } -> LoadingIfSlow()
+            pictures.values.any { it.value.image == null } -> Text("No preview", color = Color.Black, style = MaterialTheme.typography.bodySmall, textAlign = TextAlign.Center)
         }
     }
 }
-
-/** With round corners and a thin line around it, as in the PDF. */
-private fun DrawScope.drawCard(image: ImageBitmap?, picture: PreviewPage.Picture, place: Rect, scale: Float) {
-    val outline = Path().apply { addRoundRect(RoundRect(place, CornerRadius(CardPages.ROUND * scale))) }
-    if (image != null) clipPath(outline) {
-        val (w, h) = if (picture.turned) picture.height to picture.width else picture.width to picture.height
-        val (wide, high) = CardPages.onCard(image.width, image.height, w, h)
-        val shown = Rect(place.center - Offset(wide * scale / 2, high * scale / 2), Size(wide * scale, high * scale))
-        rotate(if (picture.turned) 90f else 0f, place.center) { drawIn(image, shown) }
-    }
-    drawPath(outline, Color(0xFF999999), style = Stroke(1f))
-}
-
-private fun DrawScope.drawIn(image: ImageBitmap, place: Rect) = drawImage(
-    image,
-    dstOffset = IntOffset(place.left.roundToInt(), place.top.roundToInt()),
-    dstSize = IntSize(place.width.roundToInt().coerceAtLeast(1), place.height.roundToInt().coerceAtLeast(1)),
-    filterQuality = FilterQuality.Medium,
-)
 
 /** In dp: enough to recognize a page, with room for the choices below it. */
 private const val HEIGHT = 170f

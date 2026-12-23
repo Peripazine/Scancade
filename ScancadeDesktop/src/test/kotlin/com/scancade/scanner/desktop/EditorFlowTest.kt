@@ -11,7 +11,6 @@ import androidx.compose.ui.test.runComposeUiTest
 import com.scancade.scanner.desktop.edit.PdfPages
 import com.scancade.scanner.desktop.receive.ReceivedFile
 import com.scancade.scanner.desktop.ui.ScancadeApp
-import com.scancade.scanner.export.JpegPdfWriter
 import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.imaging.ImageProcessor
 import kotlinx.coroutines.CoroutineScope
@@ -25,7 +24,6 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
-import java.io.ByteArrayOutputStream
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.Instant
@@ -81,10 +79,9 @@ class EditorFlowTest {
         onNodeWithText("Import pictures").performClick()
         waitFor("Imported pictures")
         waitFor("Page 1 of 1")
-        // First the page is looked for in the photo, then it is shown.
+        // The whole picture, as it was chosen.
         waitUntil(timeoutMillis = 30_000) {
-            onAllNodesWithText("Looking for the page…").fetchSemanticsNodes().isEmpty() &&
-                onAllNodesWithContentDescription("Page with Magic color").fetchSemanticsNodes().isNotEmpty()
+            onAllNodesWithContentDescription("Page with Magic color").fetchSemanticsNodes().isNotEmpty()
         }
         onNodeWithText("Grayscale").performClick()
         waitUntil(timeoutMillis = 30_000) { onAllNodesWithContentDescription("Page with Grayscale").fetchSemanticsNodes().isNotEmpty() }
@@ -108,7 +105,7 @@ class EditorFlowTest {
         assertEquals("Made-up photo.pdf", saved.name)
         assertEquals(ReceiverModel.THIS_COMPUTER, saved.device)
         assertEquals(1, PdfPages.read(Files.readAllBytes(saved.path)).size)
-        assertTrue("/MediaBox [0 0 612.00 936.00]" in Files.readAllBytes(saved.path).toString(Charsets.ISO_8859_1))
+        assertTrue("the whole picture, which lies on its side", "/MediaBox [0 0 936.00 612.00]" in Files.readAllBytes(saved.path).toString(Charsets.ISO_8859_1))
         val prefs = SettingsStore(home.resolve("settings.properties")).load().prefs
         assertEquals("offered again next time", PaperSize.LONG_BOND to "Test PC", prefs.paper to prefs.name)
         assertArrayEquals("the photo itself is not changed", before, Files.readAllBytes(photo))
@@ -119,9 +116,7 @@ class EditorFlowTest {
     @Test
     fun aReceivedPdfOpensForEditingAndLeavingAsksFirst() = runComposeUiTest {
         val pdf = inbox.resolve("Receipt.pdf")
-        Files.write(pdf, ByteArrayOutputStream().also { bytes ->
-            JpegPdfWriter(bytes).use { it.addPage(MadeUpScans.pageJpeg(41, 620, 877), 620, 877, 595f, 842f, 0f, 0f, 595f, 842f) }
-        }.toByteArray())
+        Files.write(pdf, phonePdf(listOf(MadeUpScans.pageJpeg(41, 620, 877)), 620, 877))
         model.onFileSaved(ReceivedFile("Receipt.pdf", pdf, Files.size(pdf), "application/pdf", "Sample Test Phone", Instant.now()))
         val work = home.resolve("editing").resolve("received")
         setContent { ScancadeApp(model, null, choosePictures = { emptyList() }, newWorkFolder = { work }) }

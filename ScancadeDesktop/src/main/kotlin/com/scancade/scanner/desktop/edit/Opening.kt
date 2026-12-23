@@ -31,15 +31,18 @@ object Opening {
     private fun isPdf(path: Path) = path.fileName.toString().endsWith(".pdf", ignoreCase = true)
 
     /**
-     * Pictures chosen on this computer: each is treated as a photo of a page, as when the phone imports
-     * from its gallery (the page is looked for, Magic color first). PDFs among them open as finished pages.
+     * Pictures chosen on this computer, each as a whole: many are cropped already, and what looks like the page in
+     * those may only be a part of it. PDFs among them open as finished pages.
      */
-    fun pictures(paths: List<Path>, work: Path): Opened = open(paths, work, photos = true)
+    fun pictures(paths: List<Path>, work: Path): Opened = open(paths, work, photos = true, findPage = false)
+
+    /** Photos just taken with the camera: the page is looked for in each. */
+    fun taken(paths: List<Path>, work: Path): Opened = open(paths, work, photos = true, findPage = true)
 
     /** A file received from the phone (a finished page, or a PDF of them), to change and save again. */
-    fun finished(path: Path, work: Path): Opened = open(listOf(path), work, photos = false)
+    fun finished(path: Path, work: Path): Opened = open(listOf(path), work, photos = false, findPage = false)
 
-    private fun open(paths: List<Path>, work: Path, photos: Boolean): Opened {
+    private fun open(paths: List<Path>, work: Path, photos: Boolean, findPage: Boolean): Opened {
         val pages = mutableListOf<EditPage>()
         val problems = mutableListOf<String>()
         for (path in paths) {
@@ -60,8 +63,9 @@ object Opening {
                             earlier = !photos,
                             corners = Corners.WHOLE,
                             filter = if (photos) PageFilter.MAGIC else PageFilter.ORIGINAL,
-                            hideBackground = photos,
-                            looked = !photos,
+                            // In a whole picture everything is wanted, also what is around the page.
+                            hideBackground = findPage,
+                            looked = !findPage,
                         )
                     }
                     else -> throw IOException("\"$name\" isn't a picture or a PDF. Scancade opens JPG, PNG, WEBP, BMP, GIF and PDF files.")

@@ -49,11 +49,13 @@ enum class ExportQuality(val label: String, val maxDim: Int, val jpegQuality: In
 data class ExportOptions(
     val format: ExportFormat = ExportFormat.PDF,
     val quality: ExportQuality = ExportQuality.FULL,
-    /** For PDFs only, as are [layout] and [card]. */
+    /** For PDFs only, as are [layout], [card] and [custom]. */
     val paper: PaperSize = PaperSize.A4,
     val layout: PageLayout = PageLayout.FULL,
     /** How large the ID is, if the layout is for one. */
     val card: CardSize = CardSize.CARD,
+    /** Where everything goes if [layout] is [PageLayout.CUSTOM]. */
+    val custom: Placement? = null,
     /** Adds an invisible OCR text layer so the PDF can be searched and copied from. */
     val searchablePdf: Boolean = true,
     /** Kinds of personal data to black out in the exported copy (the saved scan is untouched). */
@@ -82,7 +84,7 @@ class Exporter(private val files: FileStore, private val ocr: TextReader) {
             val base = baseName(document.title, options.redact)
             try {
                 when (options.format) {
-                    ExportFormat.PDF -> if (options.layout.isId) exportCards(File(folder, "$base.pdf"), pages, options) else exportPdf(File(folder, "$base.pdf"), pages, options)
+                    ExportFormat.PDF -> exportPdf(File(folder, "$base.pdf"), pages, options)
                     ExportFormat.JPEG, ExportFormat.PNG -> exportImages(folder, base, pages, options)
                     ExportFormat.TEXT -> exportText(File(folder, "$base.txt"), pages, options.redact)
                 }
@@ -93,61 +95,25 @@ class Exporter(private val files: FileStore, private val ocr: TextReader) {
         }
 
     private suspend fun exportPdf(file: File, pages: List<PageEntity>, options: ExportOptions): ExportResult {
-        var redacted = 0
-        file.outputStream().buffered().use { stream ->
-            JpegPdfWriter(stream).use { pdf ->
-                for (page in pages) {
-                    val prepared = prepare(page, options, needWords = options.searchablePdf)
-                    redacted += prepared.redacted
-                    val bitmap = prepared.bitmap
-                    val place = options.paper.place(bitmap.width, bitmap.height)
-                    val runs = textRuns(prepared, place.x, place.y, place.width, place.height)
-                    pdf.addPage(
-                        jpeg = jpegBytes(bitmap, options.quality.jpegQuality),
-                        imageWidthPx = bitmap.width,
-                        imageHeightPx = bitmap.height,
-                        pageWidth = place.pageWidth,
-                        pageHeight = place.pageHeight,
-                        imageX = place.x,
-                        imageY = place.y,
-                        imageWidth = place.width,
-                        imageHeight = place.height,
-                        text = runs,
-                    )
-                    bitmap.recycle()
-                }
-            }
-        }
-        return ExportResult(listOf(file), ExportFormat.PDF.mime, redacted)
-    }
-
-    /** IDs in their real size. */
-    private suspend fun exportCards(file: File, pages: List<PageEntity>, options: ExportOptions): ExportResult {
         val sizes = pages.map { ImageProcessor.sizeOf(it.imagePath) ?: throw IOException("A page could not be read.") }
-        val sheets = CardPages.of(sizes, options.card, options.layout, options.paper)
         var redacted = 0
         file.outputStream().buffered().use { stream ->
             JpegPdfWriter(stream).use { pdf ->
-                for (sheet in sheets) {
-                    val cards = sheet.sides.map { side ->
-                        val prepared = prepare(pages[side.scan], options, needWords = options.searchablePdf, min(options.quality.maxDim, options.card.sharpEnough))
+                for (sheet in PageLayouts.of(sizes, options.layout, options.paper, options.card, options.custom)) {
+                    // One picture at a time, so that a long document needs no more memory than a short one.
+                    val scans = sheet.scans.map { at ->
+                        val prepared = prepare(pages[at.scan], options, needWords = options.searchablePdf, min(options.quality.maxDim, at.sharpEnough))
                         redacted += prepared.redacted
                         val bitmap = prepared.bitmap
-                        val (w, h) = if (side.turned) side.height to side.width else side.width to side.height
-                        val (wide, high) = CardPages.onCard(bitmap.width, bitmap.height, w, h)
                         val picture = pdf.addPicture(jpegBytes(bitmap, options.quality.jpegQuality), bitmap.width, bitmap.height)
-                        JpegPdfWriter.Card(picture, side, wide, high, textRuns(prepared, (w - wide) / 2, (h - high) / 2, wide, high)).also { bitmap.recycle() }
+                        JpegPdfWriter.Scan(at, picture, bitmap.width, bitmap.height, prepared.words).also { bitmap.recycle() }
                     }
-                    pdf.addCards(sheet.width, sheet.height, cards)
+                    pdf.addPage(sheet.width, sheet.height, scans)
                 }
             }
         }
         return ExportResult(listOf(file), ExportFormat.PDF.mime, redacted)
     }
-
-    /** The words of a page whose picture covers this place in a PDF, from the bottom left. */
-    private fun textRuns(page: PreparedPage, x: Float, y: Float, width: Float, height: Float) =
-        JpegPdfWriter.TextRun.of(page.words, page.bitmap.width, page.bitmap.height, x, y, width, height)
 
     private suspend fun exportImages(folder: File, base: String, pages: List<PageEntity>, options: ExportOptions): ExportResult {
         var redacted = 0

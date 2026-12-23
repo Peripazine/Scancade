@@ -6,7 +6,8 @@ import com.scancade.scanner.desktop.edit.Editor
 import com.scancade.scanner.desktop.edit.Opening
 import com.scancade.scanner.desktop.edit.PdfPages
 import com.scancade.scanner.desktop.edit.SaveFormat
-import com.scancade.scanner.export.JpegPdfWriter
+import com.scancade.scanner.smart.Box
+import com.scancade.scanner.smart.OcrWord
 import com.scancade.scanner.imaging.Corners
 import com.scancade.scanner.imaging.Exif
 import com.scancade.scanner.imaging.ImageProcessor
@@ -41,13 +42,7 @@ class DamagedFilesTest {
 
     private fun write(name: String, bytes: ByteArray): Path = root.resolve(name).also { Files.write(it, bytes) }
 
-    private fun phonePdf(vararg pages: ByteArray, text: List<JpegPdfWriter.TextRun> = emptyList()): ByteArray {
-        val bytes = ByteArrayOutputStream()
-        JpegPdfWriter(bytes).use { pdf ->
-            for (jpeg in pages) pdf.addPage(jpeg, 200, 280, 595f, 842f, 0f, 0f, 595f, 842f, text)
-        }
-        return bytes.toByteArray()
-    }
+    private fun phonePdf(vararg pages: ByteArray, words: List<OcrWord> = emptyList()): ByteArray = phonePdf(pages.toList(), 200, 280, words)
 
     /** A PDF with one picture on its page, drawn as [drawing] says. */
     private fun pdfWithPicture(drawing: String, packed: Boolean = false, kids: String = "[3 0 R]"): ByteArray {
@@ -132,8 +127,8 @@ class DamagedFilesTest {
         }
         // The mode is put back by Q, so these words show again.
         assertFailsWith<PdfPages.NotEditable> { PdfPages.read(pdfWithPicture("$place q 3 Tr Q BT /F1 12 Tf (Shown) Tj ET")) }
-        val words = listOf(JpegPdfWriter.TextRun("made-up words (in brackets)", 40f, 700f, 12f, 200f))
-        assertEquals(1, PdfPages.read(phonePdf(MadeUpScans.pageJpeg(5, 200, 280), text = words)).size, "the phone's own searchable PDFs")
+        val words = listOf(OcrWord("made-up words (in brackets)", Box(20f, 40f, 120f, 50f)))
+        assertEquals(1, PdfPages.read(phonePdf(MadeUpScans.pageJpeg(5, 200, 280), words = words)).size, "the phone's own searchable PDFs")
     }
 
     @Test

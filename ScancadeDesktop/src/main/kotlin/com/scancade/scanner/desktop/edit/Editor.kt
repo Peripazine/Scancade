@@ -11,12 +11,13 @@ import com.scancade.scanner.data.PageFilter
 import com.scancade.scanner.desktop.Memory
 import com.scancade.scanner.desktop.receive.FileNames
 import com.scancade.scanner.desktop.windows.PageReader
-import com.scancade.scanner.export.CardPages
 import com.scancade.scanner.export.CardSize
 import com.scancade.scanner.export.JpegPdfWriter
 import com.scancade.scanner.export.JpegPdfWriter.TextRun
 import com.scancade.scanner.export.PageLayout
+import com.scancade.scanner.export.PageLayouts
 import com.scancade.scanner.export.PaperSize
+import com.scancade.scanner.export.Placement
 import com.scancade.scanner.imaging.Corners
 import com.scancade.scanner.imaging.Exif
 import com.scancade.scanner.imaging.ImageProcessor
@@ -58,7 +59,7 @@ data class EditPage(
     /** Quarter turns to the right. */
     val turns: Int = 0,
     val filter: PageFilter,
-    val flatten: Boolean = true,
+    val flatten: Boolean = false,
     val hideBackground: Boolean,
     /** False until the page has been looked for in the photo; until then the corners are a guess. */
     val looked: Boolean,
@@ -94,11 +95,15 @@ enum class SaveFormat(val label: String, val mime: String, val extension: String
 
 /** How the pages are saved, besides the kind of file. */
 data class SaveOptions(
-    /** For PDFs only, as are [layout] and [card]. */
+    /** For PDFs only, as are all the others but [redact]. */
     val paper: PaperSize = PaperSize.A4,
     val layout: PageLayout = PageLayout.FULL,
     /** How large the ID is, if the layout is for one. */
     val card: CardSize = CardSize.CARD,
+    /** Where everything goes if [layout] is [PageLayout.CUSTOM]. */
+    val custom: Placement? = null,
+    /** Saved as an ID: the next one starts with the same layout. */
+    val isId: Boolean = false,
     /** Kinds of personal data to black out in what is saved. */
     val redact: Set<SensitiveType> = emptySet(),
 )
@@ -211,8 +216,7 @@ class Editor(
             lazy {
                 val flat = PageShape(key.frame, null)
                 val found = runCatching { ImageProcessor.shapeOf(key.source, key.frame, key.earlier) }.getOrDefault(flat)
-                // A finished page was cut along its edges already: unless it is to be flattened, it stays as it is.
-                val shape = if (key.flatten && (found.bend != null || !key.earlier)) found else flat
+                val shape = if (key.flatten && found.bend != null) found else flat
                 Look(shape, found.bend != null, runCatching { ImageProcessor.findEdges(key.source, shape, key.earlier) }.getOrNull())
             }
         }.value
@@ -273,14 +277,18 @@ class Editor(
         }
     }.value
 
-    /** A name from what is written on the first pages, as the phone gives its scans; null if there is nothing to go by. */
-    fun nameFromText(): String? {
+    /** What the text on the first pages says about them. */
+    class FromText(val name: String?, val isId: Boolean)
+
+    /** A name from what is written on the first pages, as the phone gives its scans, and whether they are an ID; null if there is nothing to go by. */
+    fun readFirstPages(): FromText? {
         if (reader == null) return null
         val first = pages.toList().take(3).filter { it.looked }
         val texts = first.mapNotNull { page -> runCatching { TextLayout.read(textOf(page).lines) }.getOrNull() }.filter { it.text.isNotBlank() }
         if (texts.isEmpty()) return null
-        val title = DocAnalyzer.analyze(texts, knownType = DocCategory.ID_CARD.takeIf { isId }).suggestedTitle ?: return null
-        return title.replace(" · ", " - ").replace(" / ", " ").trim().takeIf { it.isNotEmpty() }
+        val found = DocAnalyzer.analyze(texts, knownType = DocCategory.ID_CARD.takeIf { isId })
+        val name = found.suggestedTitle?.replace(" · ", " - ")?.replace(" / ", " ")?.trim()?.takeIf { it.isNotEmpty() }
+        return FromText(name, found.category == DocCategory.ID_CARD)
     }
 
     // ------------------------------------------------------------------ saving
@@ -296,8 +304,9 @@ class Editor(
         val wanted = SensitiveDataDetector.withoutPersonalInfo(name.trim().ifEmpty { suggestedName }, options.redact)
         val stem = FileNames.sanitize("$wanted.${format.extension}", format.mime).substringBeforeLast('.')
         var hidden = 0
+        var done = 0
         fun ready(i: Int, maxDim: Int = ImageProcessor.MAX_DIM, withWords: Boolean = false): Ready {
-            progress(i, pages.size)
+            progress(done++, pages.size)
             return ready(pages[i], maxDim, format, options, withWords).also { hidden += it.hidden }
         }
         ImageProcessor.withMemory {
@@ -307,8 +316,18 @@ class Editor(
                         // Written page by page, so that a long document needs no more memory than a short one.
                         SaveFormat.PDF -> write("$stem.pdf") { out ->
                             JpegPdfWriter(out).use { pdf ->
-                                if (options.layout.isId) addCards(pdf, pages, options) { i -> ready(i, options.card.sharpEnough, withWords = true) }
-                                else for (i in pages.indices) addPage(pdf, ready(i, withWords = true), options.paper)
+                                val sizes = pages.map(::sizes)
+                                for (sheet in PageLayouts.of(sizes.map { it.first }, options.layout, options.paper, options.card, options.custom)) {
+                                    pdf.addPage(sheet.width, sheet.height, sheet.scans.map { at ->
+                                        // Full pages keep every pixel they have; printers show no more of the others. A page that is
+                                        // only a part of its picture needs a larger one to be as sharp.
+                                        val (size, photo) = sizes[at.scan]
+                                        val part = max(size.first, size.second) / max(photo.first, photo.second).toFloat()
+                                        val sharp = if (options.layout == PageLayout.FULL) ImageProcessor.MAX_DIM else (at.sharpEnough / part).toInt().coerceIn(1, ImageProcessor.MAX_DIM)
+                                        val page = ready(at.scan, sharp, withWords = true)
+                                        JpegPdfWriter.Scan(at, pdf.addPicture(page.bytes, page.width, page.height), page.width, page.height, page.words)
+                                    })
+                                }
                             }
                         }
                         SaveFormat.JPG, SaveFormat.PNG -> {
@@ -403,37 +422,11 @@ class Editor(
      */
     private fun isPlainJpeg(bytes: ByteArray) = Exif.read(bytes).orientation == 1 && PictureFiles.jpegChannels(bytes) == 3
 
-    /** As the phone's Exporter lays out its PDFs. */
-    private fun addPage(pdf: JpegPdfWriter, page: Ready, paper: PaperSize) {
-        val place = paper.place(page.width, page.height)
-        pdf.addPage(
-            jpeg = page.bytes,
-            imageWidthPx = page.width,
-            imageHeightPx = page.height,
-            pageWidth = place.pageWidth,
-            pageHeight = place.pageHeight,
-            imageX = place.x,
-            imageY = place.y,
-            imageWidth = place.width,
-            imageHeight = place.height,
-            text = TextRun.of(page.words, page.width, page.height, place.x, place.y, place.width, place.height),
-        )
-    }
+    /** The size of every page in pixels, as it is cut out of its picture. */
+    fun shapes(): List<Pair<Int, Int>> = pages.toList().map { page -> sizes(page).first }
 
-    /** IDs in their real size, as the phone's Exporter lays them out. */
-    private fun addCards(pdf: JpegPdfWriter, pages: List<EditPage>, options: SaveOptions, ready: (Int) -> Ready) {
-        // Small copies have the same shapes, and most of them were made for the list of pages already.
-        val shapes = pages.map { page -> render(looked(page), THUMB_DIM).let { it.width to it.height } }
-        for (sheet in CardPages.of(shapes, options.card, options.layout, options.paper)) {
-            pdf.addCards(sheet.width, sheet.height, sheet.sides.map { side ->
-                val page = ready(side.scan)
-                val (w, h) = if (side.turned) side.height to side.width else side.width to side.height
-                val (wide, high) = CardPages.onCard(page.width, page.height, w, h)
-                val picture = pdf.addPicture(page.bytes, page.width, page.height)
-                JpegPdfWriter.Card(picture, side, wide, high, TextRun.of(page.words, page.width, page.height, (w - wide) / 2, (h - high) / 2, wide, high))
-            })
-        }
-    }
+    /** The size of a page, and of the picture it is cut from. */
+    private fun sizes(page: EditPage) = looked(page).let { ImageProcessor.flatSize(it.source, look(it).shape) }
 
     /** Removes the pages taken out of PDFs and forgets the pictures kept in memory. */
     fun close() {

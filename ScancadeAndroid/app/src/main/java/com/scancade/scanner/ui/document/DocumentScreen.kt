@@ -318,6 +318,8 @@ fun DocumentScreen(documentId: Long, onBack: () -> Unit, onOpenPage: (Long) -> U
             isId = doc?.categoryEnum == DocCategory.ID_CARD,
             idLayout = vm.idLayout.collectAsStateWithLifecycle().value,
             onIdLayout = vm::setIdLayout,
+            idPlacement = vm.idPlacement.collectAsStateWithLifecycle().value,
+            onIdPlacement = vm::setIdPlacement,
             card = vm.cardSize.collectAsStateWithLifecycle().value,
             onCard = vm::setCardSize,
             onDismiss = { exportTarget = null },

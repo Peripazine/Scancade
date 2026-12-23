@@ -76,6 +76,21 @@ class AppFlowTest {
     }
 
     @Test
+    fun theCodeIsHiddenUntilItIsAskedFor() = runComposeUiTest {
+        setContent { ScancadeApp(model, null) }
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Scan to send").fetchSemanticsNodes().isNotEmpty() }
+        val code = onNodeWithContentDescription("QR code", substring = true)
+        code.assertDoesNotExist()
+        onNodeWithContentDescription("Show the code").performClick()
+        code.assertExists()
+        onNodeWithContentDescription("Hide the code").performClick()
+        code.assertDoesNotExist()
+        // The place where it will be works as well.
+        onNodeWithText("The code is hidden. Click to show it.").performClick()
+        code.assertExists()
+    }
+
+    @Test
     fun deleteAsksFirstAndCancelKeepsTheFile() = runComposeUiTest {
         val older = arrive("Sample A.pdf")
         val newer = arrive("Sample B.pdf")

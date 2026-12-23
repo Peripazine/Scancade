@@ -129,8 +129,18 @@ object ImageProcessor {
 
     fun flatten(path: Path, corners: Corners, maxDim: Int = MAX_DIM): Raster = flatten(path, PageShape(corners, null), maxDim)
 
-    private fun flatSize(path: Path, photo: Raster, shape: PageShape): Pair<Int, Int> =
-        shape.corners.flatSize(photo.width, photo.height, focalOf(path, photo.width, photo.height), tolerance = if (shape.bend == null) 0.02f else 0.035f, known = shape.heightForWidth)
+    /** The size [flatten] gives a page, and the size of the photo it is cut from. The photo itself isn't opened. */
+    fun flatSize(path: Path, shape: PageShape): Pair<Pair<Int, Int>, Pair<Int, Int>> {
+        val (w, h) = sizeOf(path) ?: decode(path).let { it.width to it.height }
+        val k = min(1f, MAX_DIM / max(w, h).toFloat())
+        val photo = (w * k).roundToInt().coerceAtLeast(1) to (h * k).roundToInt().coerceAtLeast(1)
+        return flatSize(path, photo.first, photo.second, shape) to photo
+    }
+
+    private fun flatSize(path: Path, photo: Raster, shape: PageShape): Pair<Int, Int> = flatSize(path, photo.width, photo.height, shape)
+
+    private fun flatSize(path: Path, w: Int, h: Int, shape: PageShape): Pair<Int, Int> =
+        shape.corners.flatSize(w, h, focalOf(path, w, h), tolerance = if (shape.bend == null) 0.02f else 0.035f, known = shape.heightForWidth)
 
     /** Draws a page so that it fills [onto], except for a [margin] on every side. */
     private fun drawFlat(photo: Raster, shape: PageShape, onto: Raster, margin: Int) {

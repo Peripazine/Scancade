@@ -46,7 +46,6 @@ import com.scancade.scanner.desktop.idphoto.SheetMaker
 import com.scancade.scanner.desktop.plural
 import com.scancade.scanner.desktop.windows.FaceFinder
 import com.scancade.scanner.desktop.windows.PageReader
-import com.scancade.scanner.export.PageLayout
 import com.scancade.scanner.idphoto.PhotoFrame
 import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.imaging.PictureFiles
@@ -80,7 +79,7 @@ import javax.swing.SwingUtilities
 
 enum class Screen { RECEIVE, SETTINGS, EDIT, CAMERA, ID_PHOTO }
 
-const val VERSION = "0.12.0"
+const val VERSION = "0.12.1"
 
 /** How often an open window sees whether a day has passed since the last look for a newer version. */
 private const val LOOK_AGAIN_MS = 60 * 60 * 1000L
@@ -257,7 +256,11 @@ fun ScancadeApp(
             try {
                 val work = taken?.work ?: adding?.work ?: newWorkFolder()
                 val (opened, canRead) = withContext(Dispatchers.IO) {
-                    (if (finished) Opening.finished(paths.single(), work) else Opening.pictures(paths, work)) to reader()
+                    when {
+                        finished -> Opening.finished(paths.single(), work)
+                        taken != null -> Opening.taken(paths, work)
+                        else -> Opening.pictures(paths, work)
+                    } to reader()
                 }
                 opened.problem?.let(complain)
                 when {
@@ -387,8 +390,9 @@ fun ScancadeApp(
         if (format == SaveFormat.PDF) model.remember {
             it.copy(
                 paper = options.paper,
-                idLayout = if (shown.isId) options.layout else it.idLayout,
-                card = if (options.layout.isId) options.card else it.card,
+                idLayout = if (options.isId) options.layout else it.idLayout,
+                idPlacement = options.custom?.takeIf { options.isId } ?: it.idPlacement,
+                card = if (options.isId) options.card else it.card,
             )
         }
         saveProblem = null
@@ -468,7 +472,7 @@ fun ScancadeApp(
                         useCamera = { openCamera(CameraUse.PAGES) },
                         save = { name, format, options -> save(shown, name, format, options) },
                     ),
-                    usual = SaveOptions(prefs.paper, if (shown.isId) prefs.idLayout else PageLayout.FULL, prefs.card),
+                    usual = SaveOptions(prefs.paper, prefs.idLayout, prefs.card, prefs.idPlacement),
                 )
                 screen == Screen.CAMERA && task != null -> CameraScreen(
                     task.use, cameras, prefs, task::newPhoto,

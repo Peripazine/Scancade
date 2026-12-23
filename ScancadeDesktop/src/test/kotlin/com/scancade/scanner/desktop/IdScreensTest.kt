@@ -1,12 +1,14 @@
 package com.scancade.scanner.desktop
 
+import androidx.compose.foundation.background
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import com.scancade.scanner.desktop.camera.CameraProblem
 import com.scancade.scanner.desktop.camera.Cameras
 import com.scancade.scanner.desktop.camera.PretendCameras
 import com.scancade.scanner.desktop.edit.Editor
 import com.scancade.scanner.desktop.edit.Opening
-import com.scancade.scanner.desktop.edit.SaveOptions
 import com.scancade.scanner.desktop.ui.CameraActions
 import com.scancade.scanner.desktop.ui.CameraScreen
 import com.scancade.scanner.desktop.ui.CameraUse
@@ -17,9 +19,15 @@ import com.scancade.scanner.desktop.ui.IdDialog
 import com.scancade.scanner.desktop.ui.IdPhotoActions
 import com.scancade.scanner.desktop.ui.IdPhotoScreen
 import com.scancade.scanner.desktop.windows.PageReader
-import com.scancade.scanner.export.PageLayout
 import com.scancade.scanner.idphoto.SheetPlan
+import com.scancade.scanner.export.CardSize
+import com.scancade.scanner.export.PageLayout
+import com.scancade.scanner.export.PaperSize
+import com.scancade.scanner.export.Placement
 import com.scancade.scanner.imaging.ImageProcessor
+import com.scancade.scanner.ui.layout.Placing
+import com.scancade.scanner.ui.layout.PlacementEditor
+import com.scancade.scanner.ui.pixel.Px
 import com.scancade.scanner.ui.theme.ScancadeTheme
 import org.junit.After
 import org.junit.Assert.assertTrue
@@ -84,7 +92,17 @@ class IdScreensTest {
         val pages = listOf(41, 42).map { seed -> root.resolve("side$seed.jpg").also { Files.write(it, MadeUpScans.pageJpeg(seed, 1011, 638)) } }
         val editor = Editor("ID front and back", "ID card", pages.flatMap { Opening.finished(it, root.resolve("work")).pages }, isId = true, reader = PageReader { emptyList() })
         editor.pages.forEach { page -> editor.look(page); editor.render(page, Editor.THUMB_DIM) }
-        shoot("38-save-id") { EditorScreen(editor, shown, null, null, EditorActions(), startDialog = EditorDialog.SAVE, usual = SaveOptions(layout = PageLayout.ID_ONE_PAGE)) }
+        shoot("38-save-id") { EditorScreen(editor, shown, null, null, EditorActions(), startDialog = EditorDialog.SAVE) }
         editor.close()
+    }
+
+    @Test
+    fun placingByHand() {
+        val sides = listOf(41, 42).map { seed -> MadeUpScans.pageJpeg(seed, 1011, 638).let { ImageIO.read(it.inputStream()).toComposeImageBitmap() } }
+        val sizes = sides.map { it.width to it.height }
+        fun start() = Placement.of(sizes, PageLayout.ID_STACKED, PaperSize.LETTER, CardSize.CARD)
+        shoot("39-custom") { PlacementEditor(Placing(start()), ::start, CardSize.CARD, "Drag a scan to move it. Drag a corner, or turn the mouse wheel, to resize it. The arrow keys move it by 1 mm.", { sides[it] }, {}, Modifier.background(Px.Night)) }
+        val two = start().moved(1, 1).turned(1)
+        shoot("39b-custom-two-pages") { PlacementEditor(Placing(two, page = 1), ::start, CardSize.CARD, "Drag a scan to move it.", { sides[it] }, {}, Modifier.background(Px.Night)) }
     }
 }

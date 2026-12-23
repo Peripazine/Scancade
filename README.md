@@ -52,10 +52,10 @@ Everything happens on your own devices, in a navy and yellow pixel-art style.
 | **Windows**, no install | [**Scancade-Windows-Portable.zip**](https://github.com/Peripazine/Scancade/releases/latest/download/Scancade-Windows-Portable.zip) | Extract it and open `Scancade.exe`. |
 
 > [!NOTE]
-> **Version 0.17.0 is a pre-release.** It adds IDs front and back and the preview on the phone, and the camera, ID photos,
-> IDs and text reading on the computer. The camera on the computer hasn't been tried with a real webcam yet. The links
+> **Version 0.17.1 is a pre-release.** It adds IDs front and back, your own layouts and the preview on the phone, and the
+> camera, ID photos, IDs and text reading on the computer. The camera on the computer hasn't been tried with a real webcam yet. The links
 > above and **Update** in the apps give you 0.16.1 until it has. To try the new version now, get it from
-> [its own page](https://github.com/Peripazine/Scancade/releases/tag/v0.17.0).
+> [its own page](https://github.com/Peripazine/Scancade/releases/tag/v0.17.1).
 
 **Send your first scan:** put both devices on the same Wi-Fi, open a scan on the phone, tap the computer icon,
 then **Scan QR code on computer**. It arrives in `Downloads\Scancade`.
@@ -80,7 +80,7 @@ versions and changes are on the [Releases page](https://github.com/Peripazine/Sc
 
 | Receive scans | Edit pages |
 |:---:|:---:|
-| <img src="docs/images/desktop-receive.png" alt="The desktop app with its QR code and three received files" width="430"> | <img src="docs/images/desktop-edit.png" alt="The desktop editor with a receipt, its pages and the filters" width="430"> |
+| <img src="docs/images/desktop-receive.png" alt="The desktop app with three received files" width="430"> | <img src="docs/images/desktop-edit.png" alt="The desktop editor with a receipt, its pages and the filters" width="430"> |
 
 <sub>All documents, shops, people and devices in these pictures are made up.</sub>
 
@@ -102,8 +102,8 @@ versions and changes are on the [Releases page](https://github.com/Peripazine/Sc
 - **ID photos, ready to print:** turn one photo into a sheet of **1×1**, **2×2**, passport or wallet photos. Scancade
   frames the face, you choose how many of each, and it prints in the real size on photo paper, A4 or bond paper.
   The camera can show an outline for your head and shoulders, for selfies too.
-- **IDs, front and back:** scan both sides and get a PDF in the card's real size, with both on one page, or on two pages
-  that line up when you print back to back.
+- **IDs, front and back:** scan both sides and get a PDF in the card's real size, with both in the middle of one page, or on
+  two pages that line up when you print back to back.
 - **Edit later:** change the filter, corners, background or flattening of any saved page.
 
 ### Organize
@@ -120,6 +120,7 @@ versions and changes are on the [Releases page](https://github.com/Peripazine/Sc
 ### Share
 
 - **See it before you send it:** a preview shows the pages of the file with the layout, paper and hidden info you chose.
+- **Your own layout:** drag, resize and turn the scans on the sheet until the page looks right, for IDs and other documents.
 - **PDF, JPG, PNG or text**, in full quality or as a smaller file for email.
 - **Paper sizes for PDFs:** A4, Letter, long bond (8.5 × 13 in), Legal or A5, ready to print, or fitted to the scan.
 - **Searchable PDFs:** the text can be searched and copied in any PDF reader.

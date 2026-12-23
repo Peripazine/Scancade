@@ -52,9 +52,10 @@ The rest of this guide explains each step and every screen.
 The links always give the newest finished version. All files, and what changed in each version, are on the
 [Releases page][releases].
 
-**0.17.0 is a pre-release.** These parts of the guide are only about that version (0.12.0 on the computer): the ID front
-and back, the preview of a file, and on the computer the camera, IDs, ID photos and the text on the pages. To try it, get
-the files from [its own page](https://github.com/Peripazine/Scancade/releases/tag/v0.17.0) and install them over the
+**0.17.1 is a pre-release.** These parts of the guide are only about that version (0.12.1 on the computer): the ID front
+and back, the layouts of a PDF, the preview of a file, and on the computer the camera, IDs, ID photos, the text on the
+pages and the hidden QR code. To try it, get
+the files from [its own page](https://github.com/Peripazine/Scancade/releases/tag/v0.17.1) and install them over the
 version you have. Your scans and settings stay.
 
 ---
@@ -189,8 +190,9 @@ Tap a scan to open it.
   info covered if you hide it. Tap a page to see it large. Then choose **PDF**, **Images (JPG)**, **Images (PNG)**
   or **Text (TXT)**; **Full quality** or
   **Smaller file** (for email limits). PNG keeps every detail of the saved page, but the files are several
-  times larger than JPG. For a PDF, choose the **Layout** (**Full pages**, or one for
-  [IDs](#an-id-front-and-back)) and the **Paper size**: **A4**, **Letter** (short bond), **Long bond**
+  times larger than JPG. For a PDF, choose the **Layout**: **Full pages**, **With margins**, **Two per page**, or
+  **Custom** to [place every page yourself](#place-the-pages-yourself). ([IDs](#an-id-front-and-back) have layouts of
+  their own.) Then choose the **Paper size**: **A4**, **Letter** (short bond), **Long bond**
   (8.5 × 13 inches), **Legal**, **A5**, or **Fit to scan** (no white around the page, for reading on a
   screen). A wide page gets the same paper on its side, and Scancade remembers your choice. When you print
   it, load the same paper and choose "Actual size" or 100%.
@@ -264,17 +266,37 @@ back**.
 1. Take a photo of the **front**, check the corners and the filter as usual, and tap **Scan the back**.
 2. Turn the ID over and take a photo of the **back**. (If only one side matters, tap **Front only** instead.)
 3. Tap **Save**. Both sides are one scan, of the type **ID / Card**.
-4. Open it and tap **Share** or the **computer icon**. For an ID, the PDF starts with the layout you used last:
-   - **ID, one page:** both sides below each other, with room to sign, like a photocopy.
-   - **ID, back to back:** two pages that line up, for printing on both sides of the paper.
+4. Open it and tap **Share** or the **computer icon**. Both sides are already in the middle of the page, in their real
+   size: upright cards beside each other, others one above the other. You can choose another **Layout**:
+   - **Side by side** or **Top and bottom:** both sides on one page.
+   - **Back to back:** two pages that line up, for printing on both sides of the paper.
+   - **Custom:** you [place both sides yourself](#place-the-pages-yourself). The next ID starts the same way.
+   - **Full pages:** each side fills a page of its own.
    - **Size of the ID:** **ID card** (8.6 × 5.4 cm: national IDs, licenses, bank and school cards), **Large ID** or
      **Passport page**.
 
 **When you print:** choose "Actual size" or 100% in the print window, or the ID comes out too small. For back to back,
 switch on printing on both sides; either way of turning the paper lines up.
 
-An ID you scanned earlier works too: open it, tap **Share** and choose one of the ID layouts. Give copies of an ID only
-to people and offices you trust.
+An ID you scanned earlier works too. If Scancade doesn't offer the ID layouts for it, set **More › Document type** to
+**ID / Card** first; other documents don't show them. Give copies of an ID only to people and offices you trust.
+
+### Place the pages yourself
+
+Choose **Custom** under **Layout** when you share or save a PDF. You see the sheet of paper with your scans on it:
+
+- **Move:** drag a scan. A red line shows when it is in the middle or in line with another one, and it stays there.
+- **Resize:** drag a yellow corner, or use two fingers. On the computer, turn the mouse wheel. The size is shown in cm,
+  and an ID says **real size** when it is right.
+- **Turn** turns the chosen scan, **Turn paper** the sheet.
+- **Center** puts everything in the middle, **Real size** makes an ID as large as the card, and **Same size** makes all
+  scans as large as the chosen one.
+- **To a new page** and **To page 1** move a scan to another sheet.
+- **Undo** takes back one step at a time, **Start over** all of them.
+
+On the computer, the arrow keys move the chosen scan by 1 mm (with **Shift** by 5 mm), **+** and **−** resize it, and
+**Ctrl+Z** is Undo. Tap **Done** when it looks right, and **Move and resize** to change it again. Most printers can't
+print outside the dashed line.
 
 ### Reminders
 
@@ -356,7 +378,8 @@ browser, and you replace the folder with the newer one. To remove it, delete the
 
 1. Put the phone and the computer on the **same Wi-Fi** (not a guest network). In Windows, that Wi-Fi
    should be **Private**: *Settings › Network & internet › Wi-Fi ›* your network *› Network profile type*.
-2. Open Scancade on the computer. It shows a QR code.
+2. Open Scancade on the computer and click the **eye** beside **Scan to send**. It shows the QR code; another click hides
+   it again.
 3. On the phone, open a scan and tap the **computer icon** at the top. You see how the file will look. Choose the
    format, then tap
    **Scan QR code on computer** and point the camera at the code on the screen. (The first time, the
@@ -370,7 +393,7 @@ exists in that QR code.
 
 **Skip the QR code next time:** in the desktop app's **Settings**, switch on **Remember this phone**.
 After the next transfer the phone shows **Send to** *your computer's name* instead. **New code** (the
-round arrow by the QR code) or **Forget phone** on the computer, or **Forget this computer** on the
+round arrow beside the eye) or **Forget phone** on the computer, or **Forget this computer** on the
 phone, ends that.
 
 ---
@@ -383,12 +406,14 @@ phone, ends that.
 - **Save folder:** **Change…** at the bottom, or in Settings.
 - **Leave it open:** minimised, it still receives scans and uses very little memory. Opening Scancade
   again brings back the window that is already open.
-- **Edit pages:** the pencil on a received file, or **Import pictures** (JPG, PNG, WEBP, BMP, GIF and
+- **Edit pages:** the pencil on a received file, or **Import pictures** below the QR code (JPG, PNG, WEBP, BMP, GIF and
   PDFs from the phone), or drop files on the window. Several pictures become one document. Each page
   has its corners (**Crop**), **Rotate**, **Remove**, the same ten filters, **Remove background** and
   **Flatten page**; **Use on every page** gives all pages one filter; the arrows move pages. **Save**
   makes a new PDF, JPGs or PNGs and never changes the file you opened. For a PDF you choose the same
-  **paper sizes** as on the phone. Several pictures are saved together in a folder of their own.
+  **layouts** and **paper sizes** as on the phone; switch on **This is an ID** for the layouts for IDs. Several pictures are saved together in a folder of their own.
+- **Imported pictures stay whole:** nothing is cut off or straightened by itself. For a photo of a page on a table, open
+  **Crop** and click **Find page**, or drag the corners. Switch on **Flatten page** if the paper is curved.
 - **Text on the pages:** Scancade reads it on your computer with the text recognition that is part of Windows. PDFs can
   be searched, **Text** saves only the text, a new scan gets a name from what is on it, and **Hide personal info** blacks
   out card, ID and account numbers, emails and phone numbers. It can't read handwriting, so look at the result before
@@ -397,7 +422,7 @@ phone, ends that.
 
 ### Scan with a camera on the computer
 
-Click **Camera** at the top. Scancade uses the camera built into your computer, or a **USB camera** you plug in: it
+Click **Camera** below the QR code. Scancade uses the camera built into your computer, or a **USB camera** you plug in: it
 appears by itself. With more than one, choose which to use on the right.
 
 1. Hold the page flat in front of the camera, with light on it. A yellow frame shows the page as Scancade sees it. You
@@ -410,7 +435,7 @@ so small print looks better when you scan it with the phone.
 
 ### IDs and ID photos on the computer
 
-Click **IDs** at the top.
+Click **IDs** below the QR code.
 
 - **ID photos:** **Take photo** opens the camera with an outline for your head and shoulders (switch it off with **Frame
   guide**), or use **Choose photo**. Drag the photo and turn the mouse wheel until the head fits the oval, then choose

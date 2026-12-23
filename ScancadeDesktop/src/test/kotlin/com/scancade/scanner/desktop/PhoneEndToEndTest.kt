@@ -170,7 +170,7 @@ class PhoneEndToEndTest {
         val status = model.status.value as Status.Ready
         val image = ScreenRender.render {
             ScancadeTheme {
-                ReceiveScreen(status, Activity.Waiting, emptyList(), model.prefs.value, ReceiveActions(), LocalDateTime.of(2026, 12, 21, 12, 0))
+                ReceiveScreen(status, Activity.Waiting, emptyList(), model.prefs.value, ReceiveActions(), LocalDateTime.of(2026, 12, 21, 12, 0), startShowing = true)
             }
         }
         val text = ScreenRender.readQr(image)

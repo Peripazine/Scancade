@@ -3,6 +3,7 @@ package com.scancade.scanner.desktop.ui
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.VerticalScrollbar
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +28,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -34,11 +37,14 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -63,6 +69,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import com.scancade.scanner.data.PageFilter
 import com.scancade.scanner.desktop.edit.EditPage
 import com.scancade.scanner.desktop.edit.Editor
@@ -71,13 +79,19 @@ import com.scancade.scanner.desktop.edit.SaveOptions
 import com.scancade.scanner.desktop.plural
 import com.scancade.scanner.export.CardSize
 import com.scancade.scanner.export.PageLayout
+import com.scancade.scanner.export.PageLayouts
+import com.scancade.scanner.export.PaperPage
 import com.scancade.scanner.export.PaperSize
+import com.scancade.scanner.export.Placement
 import com.scancade.scanner.imaging.Corners
 import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.imaging.PictureFiles
 import com.scancade.scanner.imaging.Raster
 import com.scancade.scanner.imaging.Spot
 import com.scancade.scanner.smart.SensitiveType
+import com.scancade.scanner.ui.layout.PaperView
+import com.scancade.scanner.ui.layout.PlacementEditor
+import com.scancade.scanner.ui.layout.rememberPlacing
 import com.scancade.scanner.ui.pixel.ButtonKind
 import com.scancade.scanner.ui.pixel.DeckItem
 import com.scancade.scanner.ui.pixel.PixelButton
@@ -131,8 +145,8 @@ fun EditorScreen(
     actions: EditorActions,
     startCropping: Boolean = false,
     startDialog: EditorDialog? = null,
-    /** What is chosen already when the Save window opens. */
-    usual: SaveOptions = SaveOptions(),
+    /** The paper that is chosen already when the Save window opens, and how the last ID was laid out. */
+    usual: SaveOptions = SaveOptions(layout = PageLayout.ID_STACKED),
 ) {
     var cropping by remember(editor) { mutableStateOf(startCropping) }
     var dialog by remember(editor) { mutableStateOf(startDialog) }
@@ -153,13 +167,13 @@ fun EditorScreen(
     }
 
     /** From what is written on the pages. */
-    var readName by remember(editor) { mutableStateOf<String?>(null) }
+    var read by remember(editor) { mutableStateOf<Editor.FromText?>(null) }
     val readFrom = editor.pages.take(3).filter { it.looked }.map { it.lookKey }
     LaunchedEffect(editor, readFrom) {
-        if (!editor.isUnnamed || !editor.canRead || readFrom.isEmpty()) return@LaunchedEffect
+        if (!editor.canRead || readFrom.isEmpty()) return@LaunchedEffect
         // Corners move many times a second while dragged.
         delay(400)
-        attempt(readingWork) { editor.nameFromText() }?.let { readName = it }
+        attempt(readingWork) { editor.readFirstPages() }?.let { read = it }
     }
 
     val page = editor.selected
@@ -205,7 +219,7 @@ fun EditorScreen(
 
     when (dialog) {
         EditorDialog.SAVE -> SaveDialog(
-            readName ?: editor.suggestedName, editor.pages.size, folder, usual, editor.canRead, saving, saveProblem,
+            editor, read?.name?.takeIf { editor.isUnnamed } ?: editor.suggestedName, editor.isId || read?.isId == true, folder, usual, saving, saveProblem,
             onSave = actions.save,
             onCancel = { if (!busy) dialog = null },
         )
@@ -455,11 +469,9 @@ private fun ToolPanel(
                         style = MaterialTheme.typography.bodyLarge,
                     )
                     Text("The file it came from is not changed.", style = MaterialTheme.typography.bodySmall, color = Px.Teal)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PixelButton("Whole picture", { editor.change(page.id) { it.copy(corners = Corners.WHOLE) } }, Modifier.weight(1f), kind = ButtonKind.SECONDARY)
-                        if (!page.earlier) {
-                            PixelButton("Find page", { editor.change(page.id) { it.copy(looked = false) } }, Modifier.weight(1f), kind = ButtonKind.SECONDARY)
-                        }
+                    PixelButton("Whole picture", { editor.change(page.id) { it.copy(corners = Corners.WHOLE) } }, Modifier.fillMaxWidth(), kind = ButtonKind.SECONDARY)
+                    if (!page.earlier) {
+                        PixelButton("Find page", { editor.change(page.id) { it.copy(looked = false, hideBackground = true) } }, Modifier.fillMaxWidth(), kind = ButtonKind.SECONDARY)
                     }
                     PixelButton("Done", { onCrop(false) }, Modifier.fillMaxWidth(), icon = PixelIcons.Check, enabled = page.corners.isUsable())
                 }
@@ -530,26 +542,48 @@ private fun ToolPanel(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SaveDialog(
+    editor: Editor,
     suggested: String,
-    pages: Int,
+    /** The pages look like the front and the back of an ID. */
+    seemsId: Boolean,
     folder: Path,
     usual: SaveOptions,
-    /** Whether the text on the pages can be read, to save it or to find what should be hidden. */
-    canRead: Boolean,
     saving: Saving?,
     problem: String?,
     onSave: (String, SaveFormat, SaveOptions) -> Unit,
     onCancel: () -> Unit,
 ) {
+    val pages = editor.pages.size
+    /** Whether the text on the pages can be read, to save it or to find what should be hidden. */
+    val canRead = editor.canRead
     /** Null until the user types: a better name may still be read from the pages. */
     var typed by remember { mutableStateOf<String?>(null) }
     val name = typed ?: suggested
     var format by remember { mutableStateOf(SaveFormat.PDF) }
-    var options by remember { mutableStateOf(usual) }
+    var paper by remember { mutableStateOf(usual.paper) }
+    var card by remember { mutableStateOf(usual.card) }
+    /** Null until the user says so: the text may still tell. */
+    var saidId by remember { mutableStateOf<Boolean?>(null) }
+    val isId = saidId ?: seemsId
+    /** The shapes of the pages; null while they are looked up. */
+    var shapes by remember { mutableStateOf<List<Pair<Int, Int>>?>(null) }
+    val now = editor.pages.toList()
+    LaunchedEffect(now) { shapes = attempt(thumbnailWork) { editor.shapes() }.orEmpty() }
+    val scans = shapes.orEmpty()
+    /** Null until something is chosen here. */
+    var chosen by remember { mutableStateOf<PageLayout?>(null) }
+    val layout = chosen ?: if (isId) PageLayout.usualForId(usual.layout, scans, card, usual.custom) else PageLayout.FULL
+    val custom = layout == PageLayout.CUSTOM
+    var placed by remember { mutableStateOf<Placement?>(null) }
+    /** Placed by hand, or as the app would place it until then. */
+    fun placement() = Placement.forScans(placed ?: usual.custom?.takeIf { isId }, scans, layout, isId, paper, card)
+    var placing by remember { mutableStateOf(false) }
+    val options = SaveOptions(paper, layout, card, if (custom && scans.isNotEmpty()) placement() else null, isId)
     var hide by remember { mutableStateOf(false) }
     var kinds by remember { mutableStateOf(SensitiveType.entries.toSet()) }
     val save = { onSave(name.trim(), format, options.copy(redact = if (hide) kinds else emptySet())) }
-    val ready = saving == null && name.isNotBlank()
+    // Until the shapes of the pages are known, it isn't certain how an ID is laid out.
+    val ready = saving == null && name.isNotBlank() && (format != SaveFormat.PDF || layout == PageLayout.FULL || shapes != null)
     PixelDialog(
         title = "Save ${plural(pages, "page")}",
         onDismiss = onCancel,
@@ -587,17 +621,34 @@ private fun SaveDialog(
             style = MaterialTheme.typography.bodyMedium,
         )
         if (format == SaveFormat.PDF) {
-            val (paper, layout, card) = options
-            Choice("Layout", PageLayout.entries, layout, { it.label }, layout.about) { options = options.copy(layout = it) }
-            if (layout.isId) Choice("Size of the ID", CardSize.entries, card, { it.label }, card.about) { options = options.copy(card = it) }
+            PixelSwitchRow("This is an ID", "Offers layouts that print the front and the back in their real size", isId, { saidId = it; chosen = null })
+            Choice("Layout", PageLayout.choices(isId, pages), layout, { it.label }, layout.about) {
+                if (it == PageLayout.CUSTOM) {
+                    if (scans.isEmpty()) return@Choice
+                    placed = placement()
+                    placing = true
+                }
+                chosen = it
+                // What the text still says must not take away the layouts this was chosen from.
+                saidId = isId
+            }
+            if (custom) PixelButton("Move and resize", { placing = true }, icon = PixelIcons.Pencil, kind = ButtonKind.SECONDARY, enabled = scans.isNotEmpty())
+            // How full pages look is plain to see behind this window.
+            if (layout != PageLayout.FULL && scans.isNotEmpty()) SheetsPreview(editor, PageLayouts.of(scans, layout, paper, card, options.custom))
+            if (layout.isForId || (custom && isId)) Choice("Size of the ID", CardSize.entries, card, { it.label }, card.about) {
+                if (custom) placed = placement().inRealSize(it)
+                card = it
+            }
+            val sheet = if (custom) Placement.forHand(paper) else paper
             Choice(
-                "Paper size", PaperSize.entries, paper, { it.label },
+                // By hand, there has to be a sheet to place something on.
+                "Paper size", if (custom) PaperSize.entries - PaperSize.FIT else PaperSize.entries, sheet, { it.label },
                 when {
-                    !layout.isId -> paper.about
-                    paper == PaperSize.FIT -> "The page is only as large as the ID: for card printers, or to show it on a screen."
-                    else -> paper.about + " Print it at \"Actual size\" or 100%, or the ID comes out too small."
+                    !layout.isForId && !(custom && isId) -> sheet.about
+                    sheet == PaperSize.FIT -> "The page is only as large as the ID: for card printers, or to show it on a screen."
+                    else -> sheet.about + " Print it at \"Actual size\" or 100%, or the ID comes out too small."
                 },
-            ) { options = options.copy(paper = it) }
+            ) { paper = it }
         }
         if (canRead) {
             PixelSwitchRow("Hide personal info", "Blacks out card, ID and account numbers, emails and phone numbers", hide, { hide = it })
@@ -613,6 +664,50 @@ private fun SaveDialog(
         }
         Text("Saved in $folder. The files you opened are not changed.", style = MaterialTheme.typography.bodySmall, color = Px.Teal)
     }
+
+    if (placing && scans.isNotEmpty() && saving == null) {
+        val state = rememberPlacing(placement())
+        val done = {
+            placed = state.placement
+            placing = false
+        }
+        Dialog(onDismissRequest = done, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+            CompositionLocalProvider(LocalContentColor provides Color.White) {
+                PlacementEditor(
+                    state,
+                    standard = { Placement.forScans(null, scans, PageLayout.FULL, isId, paper, card) },
+                    card = card.takeIf { isId },
+                    hint = "Drag a scan to move it. Drag a corner, or turn the mouse wheel, to resize it. The arrow keys move it by 1 mm.",
+                    picture = { rememberPicture(editor, it, Editor.PREVIEW_DIM) },
+                    onDone = done,
+                    modifier = Modifier.background(Px.Night),
+                )
+            }
+        }
+    }
+}
+
+/** The pages of the PDF, small. */
+@Composable
+private fun SheetsPreview(editor: Editor, sheets: List<PaperPage>) {
+    LazyRow(Modifier.fillMaxWidth().height(150.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        items(sheets.size) { i ->
+            val sheet = sheets[i]
+            val pictures = sheet.scans.associate { it.scan to key(it.scan) { rememberPicture(editor, it.scan, Editor.THUMB_DIM) } }
+            PaperView(sheet, pictures::get, Modifier.fillMaxHeight().aspectRatio(sheet.width / sheet.height).semantics { contentDescription = "Preview of page ${i + 1} of ${sheets.size}" })
+        }
+    }
+}
+
+/** A page of the editor as it will be saved; null while it is made. */
+@Composable
+private fun rememberPicture(editor: Editor, index: Int, maxDim: Int): ImageBitmap? {
+    val page = editor.pages.getOrNull(index) ?: return null
+    var picture by remember(page, maxDim) { mutableStateOf(editor.cachedRender(page, maxDim)?.toImageBitmap()) }
+    LaunchedEffect(page, maxDim) {
+        if (picture == null) picture = attempt(if (maxDim <= Editor.THUMB_DIM) thumbnailWork else pageWork) { editor.render(page, maxDim).toImageBitmap() }
+    }
+    return picture
 }
 
 @Composable

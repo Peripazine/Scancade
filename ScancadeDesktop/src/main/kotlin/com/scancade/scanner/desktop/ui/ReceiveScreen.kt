@@ -2,6 +2,7 @@ package com.scancade.scanner.desktop.ui
 
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.layout.Arrangement
@@ -27,6 +28,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -34,9 +39,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.scancade.scanner.desktop.Activity
@@ -110,6 +118,8 @@ fun ReceiveScreen(
     exists: (Path) -> Boolean = { Files.exists(it) },
     /** Something to say above everything else, such as that there is a newer version. */
     notice: (@Composable () -> Unit)? = null,
+    /** With the code showing already. */
+    startShowing: Boolean = false,
 ) {
     Column(Modifier.fillMaxSize()) {
         HomeBar(now, actions)
@@ -118,10 +128,10 @@ fun ReceiveScreen(
             Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Column(
-                Modifier.width(352.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 16.dp),
-            ) {
-                PairingPanel(status, prefs, actions)
+            Column(Modifier.width(352.dp).fillMaxHeight().padding(top = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                // Showing the code never pushes the buttons out of the window: rather, what is below the code scrolls.
+                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { PairingPanel(status, prefs, actions, startShowing) }
+                NewPages(actions)
             }
             Column(Modifier.weight(1f).fillMaxHeight().padding(top = 4.dp)) {
                 StatusBanner(status, activity, received, now, actions)
@@ -186,10 +196,19 @@ private fun HomeBar(now: LocalDateTime, actions: ReceiveActions) {
                 PixelTag("Desktop", icon = PixelIcons.Computer, accent = Px.Cyan)
             }
         }
-        PixelButton("Import pictures", actions.importPictures, icon = PixelIcons.Photos, kind = ButtonKind.SECONDARY)
-        PixelButton("Camera", actions.openCamera, icon = PixelIcons.Camera, kind = ButtonKind.SECONDARY)
-        PixelButton("IDs", actions.openIds, icon = PixelIcons.IdCard, kind = ButtonKind.SECONDARY)
         PixelIconButton(PixelIcons.Gear, "Settings", actions.openSettings)
+    }
+}
+
+/** Pages that don't come from the phone. */
+@Composable
+private fun NewPages(actions: ReceiveActions) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        PixelButton("Import pictures", actions.importPictures, Modifier.fillMaxWidth(), icon = PixelIcons.Photos, kind = ButtonKind.SECONDARY)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PixelButton("Camera", actions.openCamera, Modifier.weight(1f), icon = PixelIcons.Camera, kind = ButtonKind.SECONDARY)
+            PixelButton("IDs", actions.openIds, Modifier.weight(1f), icon = PixelIcons.IdCard, kind = ButtonKind.SECONDARY)
+        }
     }
 }
 
@@ -197,7 +216,9 @@ private fun HomeBar(now: LocalDateTime, actions: ReceiveActions) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun PairingPanel(status: Status, prefs: Prefs, actions: ReceiveActions) {
+private fun PairingPanel(status: Status, prefs: Prefs, actions: ReceiveActions, startShowing: Boolean) {
+    // Hidden again each time this screen opens: whoever sees the code can send files here.
+    var showing by remember { mutableStateOf(startShowing) }
     when (status) {
         Status.Starting -> PixelPanel(border = Px.Yellow, padding = PaddingValues(24.dp)) {
             Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) { PixelLoading() }
@@ -209,13 +230,14 @@ private fun PairingPanel(status: Status, prefs: Prefs, actions: ReceiveActions) 
             Text(status.reason, style = MaterialTheme.typography.bodyLarge)
             PixelButton("Try again", actions.retry, Modifier.fillMaxWidth(), icon = PixelIcons.Rotate)
         }
-        is Status.Ready -> PixelPanel(border = Px.Yellow, padding = PaddingValues(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 16.dp), spacing = 12.dp) {
+        is Status.Ready -> PixelPanel(border = Px.Yellow, padding = PaddingValues(start = 16.dp, end = 10.dp, top = 6.dp, bottom = 10.dp), spacing = 8.dp) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 PixelIcon(PixelIcons.QrCode, contentDescription = null, tint = Px.Yellow)
                 Text("Scan to send", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                PixelIconButton(if (showing) PixelIcons.EyeClosed else PixelIcons.Eye, if (showing) "Hide the code" else "Show the code", { showing = !showing })
                 PixelIconButton(PixelIcons.Rotate, "New code (a phone that saw this one can no longer send)", actions.newCode)
             }
-            Viewfinder { QrCode(status.payload) }
+            Viewfinder { if (showing) QrCode(status.payload) else HiddenCode { showing = true } }
             Steps()
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 PixelTag(prefs.name, icon = PixelIcons.Computer, accent = Px.Cyan)
@@ -223,6 +245,18 @@ private fun PairingPanel(status: Status, prefs: Prefs, actions: ReceiveActions) 
                 if (prefs.remember) PixelTag("Phone remembered", icon = PixelIcons.Lock, accent = Px.Yellow)
             }
         }
+    }
+}
+
+@Composable
+private fun HiddenCode(onShow: () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().height(128.dp).pointerHoverIcon(PointerIcon.Hand).clickable(onClickLabel = "Show the code", onClick = onShow),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp, Alignment.CenterVertically),
+    ) {
+        PixelIcon(PixelIcons.QrCode, contentDescription = null, tint = Px.Muted, size = 48.dp)
+        Text("The code is hidden. Click to show it.", style = MaterialTheme.typography.bodyMedium, color = Px.Muted, textAlign = TextAlign.Center)
     }
 }
 
@@ -258,7 +292,7 @@ private fun ViewfinderFrame(content: @Composable () -> Unit) {
 
 @Composable
 private fun Steps() {
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Step(1, "On your phone, open a scan.")
         Step(2, "Tap the computer icon.")
         Step(3, "Tap Scan QR code on computer.")
@@ -414,7 +448,7 @@ private fun ColumnScope.NothingYet() {
     PixelPanel {
         Text("Nothing received yet", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Scan the code with your phone and send a document. It will appear here and in the folder below.",
+            "Show the code, scan it with your phone and send a document. It will appear here and in the folder below.",
             style = MaterialTheme.typography.bodyLarge,
         )
         Text("Files come straight from your phone, never through the internet.", style = MaterialTheme.typography.bodySmall, color = Px.Teal)
