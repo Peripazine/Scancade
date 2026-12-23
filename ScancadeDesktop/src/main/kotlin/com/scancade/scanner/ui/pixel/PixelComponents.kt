@@ -340,7 +340,7 @@ fun PixelChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Mo
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) PixelIcon(icon, contentDescription = null, tint = color, size = 16.dp)
-        Text(text, color = color, style = MaterialTheme.typography.labelMedium, maxLines = 1)
+        Text(text, color = color, style = MaterialTheme.typography.labelMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

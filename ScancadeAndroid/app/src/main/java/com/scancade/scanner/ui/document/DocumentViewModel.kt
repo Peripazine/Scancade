@@ -1,5 +1,7 @@
 package com.scancade.scanner.ui.document
 
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.scancade.scanner.AppContainer
@@ -12,8 +14,12 @@ import com.scancade.scanner.data.ScannedPage
 import com.scancade.scanner.data.categoryEnum
 import com.scancade.scanner.data.reason
 import com.scancade.scanner.export.ExportOptions
+import com.scancade.scanner.export.CardSize
+import com.scancade.scanner.export.PageLayout
 import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.export.ExportResult
+import com.scancade.scanner.export.Exporter
+import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.reminders.ReminderScheduler
 import com.scancade.scanner.smart.DetectedDate
 import com.scancade.scanner.smart.DocAnalyzer
@@ -35,6 +41,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
@@ -78,6 +88,8 @@ class DocumentViewModel(
 
     val pairedComputer: StateFlow<PairingInfo?> = settings.pairedComputer
     val paperSize: StateFlow<PaperSize> = settings.paperSize
+    val idLayout: StateFlow<PageLayout> = settings.idLayout
+    val cardSize: StateFlow<CardSize> = settings.cardSize
 
     private val running = MutableStateFlow(0)
     val busy: StateFlow<Boolean> = running.map { it > 0 }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
@@ -146,11 +158,37 @@ class DocumentViewModel(
 
     fun setPaperSize(value: PaperSize) = settings.setPaperSize(value)
 
+    fun setIdLayout(value: PageLayout) = settings.setIdLayout(value)
+
+    fun setCardSize(value: CardSize) = settings.setCardSize(value)
+
     fun export(options: ExportOptions) = work("Export failed.") {
         val doc = repository.getDocument(documentId) ?: return@work
         val result = container.exporter.export(doc, repository.getPages(documentId), options)
         if (options.redact.isNotEmpty()) messages.send(hiddenMessage(result.redactedCount))
         share.send(result)
+    }
+
+    /** What [pages] will look like in the file, for the preview. Texts are read once and only if something is to be hidden. */
+    fun previewOf(title: String, pages: List<PageEntity>): PreviewSource = object : PreviewSource {
+        override val key: Any = pages.map { Triple(it.imagePath, it.originalPath, it.ocrText) }
+        private val one = Mutex()
+        private val texts = HashMap<Int, Exporter.ReadPage>()
+
+        override fun name(options: ExportOptions): String {
+            val base = Exporter.baseName(title, options.redact)
+            return base + (if (pages.size > 1 && options.format.isPicture) "_1" else "") + "." + options.format.extension
+        }
+
+        override suspend fun sizes() = withContext(Dispatchers.IO) { pages.map { ImageProcessor.sizeOf(it.imagePath) ?: throw IOException("A page could not be read.") } }
+
+        override suspend fun picture(scan: Int, options: ExportOptions, maxDim: Int): ImageBitmap {
+            // One after the other, so that a long document never fills the memory.
+            val read = if (options.redact.isEmpty()) null else one.withLock { texts.getOrPut(scan) { container.exporter.read(pages[scan]) } }
+            return container.exporter.preview(pages[scan], maxDim, options.redact, read).asImageBitmap()
+        }
+
+        override suspend fun text(options: ExportOptions) = one.withLock { container.exporter.text(pages, options.redact).first }
     }
 
     private fun hiddenMessage(count: Int): String = when (count) {

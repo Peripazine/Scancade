@@ -1,32 +1,21 @@
 package com.scancade.scanner.ui.capture
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.core.animateOffsetAsState
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.scancade.scanner.data.PhotoChoice
@@ -43,21 +32,25 @@ import com.scancade.scanner.ui.pixel.PixelIcons
 import com.scancade.scanner.ui.pixel.Px
 import kotlin.math.sqrt
 
-/** Where the page is in a picture of the camera that is [w] x [h] large. */
-private data class SeenPage(val corners: Corners, val w: Int, val h: Int) {
-    /** Most of the page, but not its edges: what is behind them may be further away. */
-    fun toFocusOn() = FocusArea(
-        Spot(corners.list.map { it.x }.average().toFloat(), corners.list.map { it.y }.average().toFloat()),
-        (sqrt(corners.area()) * 0.6f).coerceIn(0.15f, 0.5f),
-    )
-}
+/** Most of the page, but not its edges: what is behind them may be further away. */
+private fun SeenPage.toFocusOn() = FocusArea(
+    Spot(corners.list.map { it.x }.average().toFloat(), corners.list.map { it.y }.average().toFloat()),
+    (sqrt(corners.area()) * 0.6f).coerceIn(0.15f, 0.5f),
+)
 
 /**
  * The camera with the page's corners drawn on it, as they are found. The photo is looked at again afterwards, in more
  * detail: what is drawn here only shows that the page is seen, and is a hint for that.
  */
 @Composable
-internal fun LiveCameraScreen(title: String, onPhoto: (String, Corners?) -> Unit, onClose: () -> Unit, onProblem: () -> Unit) {
+internal fun LiveCameraScreen(
+    title: String,
+    onPhoto: (String, Corners?) -> Unit,
+    onClose: () -> Unit,
+    onProblem: () -> Unit,
+    /** What is being scanned, for the hints. */
+    subject: String = "page",
+) {
     val container = appContainer()
     val settings = container.settings
     val context = LocalContext.current
@@ -94,9 +87,9 @@ internal fun LiveCameraScreen(title: String, onPhoto: (String, Corners?) -> Unit
         shooting,
         hint = {
             when {
-                !showsCorners.value -> "Point the camera at the page" to false
-                found -> "Page found. Hold still and take the photo." to true
-                else -> "Point the camera at the page, with a little of the background around it" to false
+                !showsCorners.value -> "Point the camera at the $subject" to false
+                found -> "${subject.replaceFirstChar(Char::uppercaseChar)} found. Hold still and take the photo." to true
+                else -> "Point the camera at the $subject, with a little of the background around it" to false
             }
         },
         onClose = onClose,
@@ -154,28 +147,3 @@ private fun QualityDialog(choices: List<PhotoChoice>, chosen: PhotoChoice?, onCh
     }
 }
 
-/** The page's outline, gliding from where it was found to where it is found next. */
-@Composable
-private fun PageOutline(seen: State<SeenPage?>, modifier: Modifier) {
-    val page = seen.value ?: return
-    val corners = page.corners.list.mapIndexed { i, spot -> key(i) { animateOffsetAsState(Offset(spot.x * page.w, spot.y * page.h), label = "corner") } }
-    val path = remember { Path() }
-    // It moves in nearly every frame. On a layer of its own, the rest of the screen isn't drawn anew each time.
-    Canvas(modifier.graphicsLayer().semantics { contentDescription = "Corners of the page" }) {
-        val picture = shownIn(size, page.w / page.h.toFloat())
-        // Read here, so that gliding only draws anew.
-        val points = List(4) { picture.topLeft + corners[it].value * (picture.width / page.w) }
-        path.rewind()
-        path.moveTo(points[0].x, points[0].y)
-        for (i in 1..3) path.lineTo(points[i].x, points[i].y)
-        path.close()
-        drawPath(path, Px.Yellow, alpha = 0.18f)
-        for (i in points.indices) drawLine(Px.Yellow, points[i], points[(i + 1) % 4], strokeWidth = 3.dp.toPx())
-        for (point in points) {
-            val outer = 18.dp.toPx()
-            val inner = 10.dp.toPx()
-            drawRect(Px.Night, point - Offset(outer / 2, outer / 2), Size(outer, outer))
-            drawRect(Px.Yellow, point - Offset(inner / 2, inner / 2), Size(inner, inner))
-        }
-    }
-}

@@ -121,12 +121,14 @@ public class SignRelease {
         return "\"" + file.getFileName() + "\":{\"size\":" + Files.size(file) + ",\"sha256\":\"" + hex + "\"}";
     }
 
-    /** The whats-new.txt of an app, which must begin with the version that is being released. */
+    /** The news of the five latest versions of an app. Its whats-new.txt must begin with the version that is being released. */
     private static String news(String file, String version) throws IOException {
         Path source = Paths.get(file);
         if (!Files.isRegularFile(source)) stop("Start this in the folder of the repository.");
         String text = Files.readString(source).replace("\r\n", "\n").trim();
         if (!text.startsWith(version + "\n- ")) stop(file + " doesn't begin with the news of " + version + ".");
+        Matcher begins = Pattern.compile("(?m)^\\d+(\\.\\d+)+$").matcher(text);
+        for (int versions = 0; begins.find(); versions++) if (versions == 5) return text.substring(0, begins.start()).trim();
         return text;
     }
 

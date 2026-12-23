@@ -96,6 +96,7 @@ import com.scancade.scanner.ui.pixel.PrizeTag
 import com.scancade.scanner.ui.pixel.Px
 import com.scancade.scanner.ui.pixel.ScanScene
 import com.scancade.scanner.ui.pixel.SectionTitle
+import com.scancade.scanner.ui.pixel.Sprite
 import com.scancade.scanner.ui.pixel.pixelPanel
 import com.scancade.scanner.ui.rememberDocumentScanner
 import kotlinx.coroutines.launch
@@ -143,7 +144,11 @@ fun LibraryScreen(
     HandleEvents(vm.shareExpenses) { file -> ShareUtil.shareFiles(context, listOf(file), "text/csv", "Export expenses") }
 
     val gridState = rememberLazyGridState()
-    val scanner = rememberDocumentScanner(onScanned = vm::createFromScan, onError = showMessage)
+    val scanner = rememberDocumentScanner(
+        onScanned = { vm.createFromScan(it) },
+        onError = showMessage,
+        onCard = { vm.createFromScan(it, DocCategory.ID_CARD) },
+    )
     scanner.screen?.let { screen ->
         screen()
         return
@@ -190,10 +195,10 @@ fun LibraryScreen(
             newerVersion?.takeIf { !searching }?.let { version -> wide { UpdateNotice(version, container.updateDownload, onLater = container.updates::later) } }
             if (counts.scans == 0) {
                 wide { FirstScanHint() }
-                wide { IdPhotosPanel(onOpenIdPhotos) }
+                wide { IdPanel(onOpenIdPhotos, scanner.scanCard) }
                 return@LazyVerticalGrid
             }
-            if (!searching) wide { IdPhotosPanel(onOpenIdPhotos) }
+            if (!searching) wide { IdPanel(onOpenIdPhotos, scanner.scanCard) }
             wide {
                 SectionTitle(
                     if (searching) "Search" else "Your scans",
@@ -371,18 +376,24 @@ private fun CategoryChips(selected: DocCategory?, onSelect: (DocCategory?) -> Un
     }
 }
 
-/** The way to a print sheet of ID photos, which need no scan. */
+/** The way to a print sheet of ID photos, which need no scan, and to both sides of an ID in one scan. */
 @Composable
-private fun IdPhotosPanel(onOpen: () -> Unit) {
+private fun IdPanel(onPhotos: () -> Unit, onScanCard: () -> Unit) {
     PixelPanel {
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-            PixelIcon(PixelIcons.Portrait, contentDescription = null, tint = Px.Yellow, size = 30.dp)
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("ID photos", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                Text("1×1, 2×2 and passport size, ready to print", style = MaterialTheme.typography.bodySmall, color = Px.Muted)
-            }
-            PixelButton("Make", onOpen, kind = ButtonKind.SECONDARY)
+        IdRow(PixelIcons.Portrait, "ID photos", "1×1, 2×2 and passport size, ready to print", "Make", onPhotos)
+        IdRow(PixelIcons.IdCard, "ID front and back", "Both sides in one scan, printed in their real size", "Scan ID", onScanCard)
+    }
+}
+
+@Composable
+private fun IdRow(icon: Sprite, title: String, about: String, action: String, onAction: () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        PixelIcon(icon, contentDescription = null, tint = Px.Yellow, size = 30.dp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+            Text(about, style = MaterialTheme.typography.bodySmall, color = Px.Muted)
         }
+        PixelButton(action, onAction, kind = ButtonKind.SECONDARY)
     }
 }
 

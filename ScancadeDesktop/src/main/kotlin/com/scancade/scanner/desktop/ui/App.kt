@@ -33,13 +33,23 @@ import androidx.compose.ui.draganddrop.DragData
 import androidx.compose.ui.draganddrop.dragData
 import androidx.compose.ui.unit.dp
 import com.scancade.scanner.desktop.Activity
+import com.scancade.scanner.desktop.Memory
 import com.scancade.scanner.desktop.Platform
 import com.scancade.scanner.desktop.ReceiverModel
 import com.scancade.scanner.desktop.UpdateInstaller
+import com.scancade.scanner.desktop.camera.Cameras
 import com.scancade.scanner.desktop.edit.Editor
 import com.scancade.scanner.desktop.edit.Opening
 import com.scancade.scanner.desktop.edit.SaveFormat
-import com.scancade.scanner.export.PaperSize
+import com.scancade.scanner.desktop.edit.SaveOptions
+import com.scancade.scanner.desktop.idphoto.SheetMaker
+import com.scancade.scanner.desktop.plural
+import com.scancade.scanner.desktop.windows.FaceFinder
+import com.scancade.scanner.desktop.windows.PageReader
+import com.scancade.scanner.export.PageLayout
+import com.scancade.scanner.idphoto.PhotoFrame
+import com.scancade.scanner.imaging.ImageProcessor
+import com.scancade.scanner.imaging.PictureFiles
 import com.scancade.scanner.ui.pixel.PixelIcon
 import com.scancade.scanner.ui.pixel.PixelIcons
 import com.scancade.scanner.ui.pixel.Px
@@ -55,6 +65,7 @@ import java.awt.Component
 import java.io.File
 import java.io.IOException
 import java.net.URI
+import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
 import com.scancade.scanner.update.DownloadState
@@ -63,15 +74,24 @@ import com.scancade.scanner.update.UpdateDownload
 import com.scancade.scanner.update.UpdateState
 import com.scancade.scanner.update.Updates
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.time.LocalDate
 import java.time.LocalDateTime
 import javax.swing.SwingUtilities
 
-enum class Screen { RECEIVE, SETTINGS, EDIT }
+enum class Screen { RECEIVE, SETTINGS, EDIT, CAMERA, ID_PHOTO }
 
-const val VERSION = "0.11.1"
+const val VERSION = "0.12.0"
 
 /** How often an open window sees whether a day has passed since the last look for a newer version. */
 private const val LOOK_AGAIN_MS = 60 * 60 * 1000L
+
+/** The camera is open to take photos into the folder [work]: for the editor [into], or else for something new. */
+private class CameraTask(val use: CameraUse, val work: Path, val into: Editor?) {
+    fun newPhoto(): Path = generateSequence(1) { it + 1 }.map { work.resolve("Photo $it.jpg") }.first { !Files.exists(it) }
+}
+
+/** A photo becomes a print sheet. If it was just taken, it is in the folder [work], which goes with it. */
+private class IdPhotoTask(val photo: Path, val work: Path?, val outlined: Boolean)
 
 /** A short message at the bottom of the window: coral when something went wrong. */
 data class Notice(val text: String, val problem: Boolean = true)
@@ -93,6 +113,10 @@ fun ScancadeApp(
     /** Where an editor keeps the pages it takes out of PDFs. */
     newWorkFolder: () -> Path = { Opening.newWorkFolder() },
     openWeb: (String, (String) -> Unit) -> Unit = Platform::openWeb,
+    cameras: Cameras = Cameras.None,
+    /** Reads text, if this computer can. Only asked for once it is needed. */
+    reader: () -> PageReader? = { null },
+    faces: FaceFinder = FaceFinder { null },
 ) {
     val status by model.status.collectAsState()
     val activity by model.activity.collectAsState()
@@ -107,6 +131,9 @@ fun ScancadeApp(
     var dropping by remember { mutableStateOf(false) }
     var opening by remember { mutableStateOf(false) }
     var updating by remember { mutableStateOf(false) }
+    var camera by remember { mutableStateOf<CameraTask?>(null) }
+    var idPhoto by remember { mutableStateOf<IdPhotoTask?>(null) }
+    var choosingId by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     // The window can stay open for days: "Today" and the greeting follow the clock.
     val now by produceState(LocalDateTime.now()) {
@@ -116,9 +143,14 @@ fun ScancadeApp(
         }
     }
 
-    // Closing the window while editing still removes the copies of PDF pages.
-    val open by rememberUpdatedState(editor)
-    DisposableEffect(Unit) { onDispose { open?.close() } }
+    // Closing the window while editing still removes the copies of PDF pages, and photos just taken.
+    val open by rememberUpdatedState(listOfNotNull(camera?.work, idPhoto?.work) to editor)
+    DisposableEffect(Unit) {
+        onDispose {
+            open.second?.close()
+            open.first.forEach { it.toFile().deleteRecursively() }
+        }
+    }
 
     val complain: (String) -> Unit = { notice = Notice(it) }
 
@@ -139,6 +171,7 @@ fun ScancadeApp(
     /** Why Scancade can't be closed for an update just now; null if it can. */
     fun busy(): String? = when {
         editor != null || opening -> "Save or leave the pages you are editing first, then update."
+        camera != null || idPhoto != null -> "Finish your photo first, then update."
         model.activity.value.let { it is Activity.Receiving || it is Activity.Connected } -> "Your phone is sending something. Update when it is finished."
         else -> null
     }
@@ -205,18 +238,26 @@ fun ScancadeApp(
     val openFolder = { showPlace(prefs.folder) }
     val askToClear = { if (model.received.value.isNotEmpty()) confirm = Confirm.ClearHistory }
 
-    /** Opens files in the editor: added to the one that is open, or in a new one. One lot at a time. */
-    fun edit(paths: List<Path>, finished: Boolean) {
+    /** Photos that aren't needed any more. */
+    fun throwAway(work: Path?) {
+        if (work != null) scope.launch(Dispatchers.IO) { work.toFile().deleteRecursively() }
+    }
+
+    /**
+     * Opens files in the editor: added to the one that is open, or in a new one. One lot at a time. Those that were
+     * just [taken] with the camera are in its folder already.
+     */
+    fun edit(paths: List<Path>, finished: Boolean, isId: Boolean = false, taken: CameraTask? = null) {
         if (paths.isEmpty() || opening || updating) return
-        val adding = editor.takeIf { screen == Screen.EDIT }
+        val adding = if (taken != null) taken.into else editor.takeIf { screen == Screen.EDIT }
         // The second click of a double click on Edit can come when the editor is open already.
         if (finished && adding != null) return
         opening = true
         scope.launch {
             try {
-                val work = adding?.work ?: newWorkFolder()
-                val opened = withContext(Dispatchers.IO) {
-                    if (finished) Opening.finished(paths.single(), work) else Opening.pictures(paths, work)
+                val work = taken?.work ?: adding?.work ?: newWorkFolder()
+                val (opened, canRead) = withContext(Dispatchers.IO) {
+                    (if (finished) Opening.finished(paths.single(), work) else Opening.pictures(paths, work)) to reader()
                 }
                 opened.problem?.let(complain)
                 when {
@@ -226,14 +267,30 @@ fun ScancadeApp(
                     adding != null -> adding.add(opened.pages)
                     else -> {
                         editor = Editor(
-                            title = if (finished) "Edit ${paths.single().fileName}" else "Imported pictures",
-                            suggestedName = Opening.suggestedName(paths, edited = finished),
+                            title = when {
+                                finished -> "Edit ${paths.single().fileName}"
+                                isId -> CameraUse.CARD.title
+                                taken != null -> "Your photos"
+                                else -> "Imported pictures"
+                            },
+                            suggestedName = when {
+                                isId -> "ID card"
+                                taken != null -> "Scan ${LocalDate.now()}"
+                                else -> Opening.suggestedName(paths, edited = finished)
+                            },
                             pages = opened.pages,
                             work = work,
+                            isId = isId,
+                            isUnnamed = isId || taken != null || (!finished && Opening.saysNothing(paths.first())),
+                            reader = canRead,
                         )
                         saveProblem = null
                         screen = Screen.EDIT
                     }
+                }
+                if (camera != null && camera === taken) {
+                    camera = null
+                    screen = if (editor != null) Screen.EDIT else Screen.RECEIVE
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -252,21 +309,102 @@ fun ScancadeApp(
         screen = Screen.RECEIVE
     }
 
-    fun save(shown: Editor, name: String, format: SaveFormat, paper: PaperSize) {
+    // ------------------------------------------------------------------ the camera and IDs
+
+    fun openCamera(use: CameraUse) {
+        if (opening || updating || camera != null) return
+        val into = editor.takeIf { screen == Screen.EDIT }
+        camera = CameraTask(use, into?.work ?: newWorkFolder(), into)
+        screen = Screen.CAMERA
+    }
+
+    fun leaveCamera(task: CameraTask) {
+        camera = null
+        screen = if (task.into != null) Screen.EDIT else Screen.RECEIVE
+        // Photos for an open editor are in its folder, which goes when it closes.
+        if (task.into == null) throwAway(task.work)
+    }
+
+    fun makeIdPhotos(task: IdPhotoTask) {
+        camera = null
+        idPhoto = task
+        saveProblem = null
+        screen = Screen.ID_PHOTO
+    }
+
+    fun leaveIdPhoto() {
+        throwAway(idPhoto?.work)
+        idPhoto = null
+        saveProblem = null
+        screen = Screen.RECEIVE
+        ImageProcessor.forget()
+        Memory.freeSoon(deep = true)
+    }
+
+    /** Pictures on this computer, for what the camera would be used for. */
+    fun usePictures(use: CameraUse) = afterClick {
+        val paths = choosePictures()
+        val task = camera
+        when {
+            paths.isEmpty() -> Unit
+            use == CameraUse.PORTRAIT -> {
+                val photo = paths.firstOrNull(PictureFiles::isPicture)
+                if (photo == null) complain("Choose a photo (JPG, PNG, WEBP, BMP or GIF).") else {
+                    if (task != null) leaveCamera(task)
+                    makeIdPhotos(IdPhotoTask(photo, null, outlined = false))
+                }
+            }
+            else -> {
+                if (task != null) leaveCamera(task)
+                edit(paths, finished = false, isId = use == CameraUse.CARD)
+            }
+        }
+    }
+
+    fun saveIdPhotos(task: IdPhotoTask, frame: PhotoFrame, format: SaveFormat) {
         if (saving != null) return
-        if (format == SaveFormat.PDF) model.setPaper(paper)
+        saveProblem = null
+        saving = Saving(0, 1)
+        val (folder, plan) = model.prefs.value.let { it.folder to it.sheet }
+        scope.launch {
+            try {
+                val files = withContext(Dispatchers.Default) { SheetMaker.make(task.photo, frame, plan, format, folder) }
+                model.addSaved(files)
+                leaveIdPhoto()
+                notice = Notice(savedAs(files), problem = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                saveProblem = e.message ?: "The sheet couldn't be saved."
+            } finally {
+                saving = null
+            }
+        }
+    }
+
+    fun save(shown: Editor, name: String, format: SaveFormat, options: SaveOptions) {
+        if (saving != null) return
+        if (format == SaveFormat.PDF) model.remember {
+            it.copy(
+                paper = options.paper,
+                idLayout = if (shown.isId) options.layout else it.idLayout,
+                card = if (options.layout.isId) options.card else it.card,
+            )
+        }
         saveProblem = null
         saving = Saving(0, shown.pages.size)
         val folder = model.prefs.value.folder
         scope.launch {
             try {
-                val files = withContext(Dispatchers.Default) { shown.save(folder, name, format, paper) { done, total -> saving = Saving(done, total) } }
+                val files = withContext(Dispatchers.Default) { shown.save(folder, name, format, options) { done, total -> saving = Saving(done, total) } }
                 model.addSaved(files)
                 leaveEditor()
-                notice = Notice(
-                    if (files.size == 1) "Saved \"${files.single().fileName}\"." else "Saved ${files.size} pictures in the folder \"${files.first().parent.fileName}\".",
-                    problem = false,
-                )
+                val hidden = when {
+                    options.redact.isEmpty() -> ""
+                    files.hidden == 0 -> " No personal info was found, so nothing is hidden."
+                    else -> " ${plural(files.hidden, "piece")} of personal info ${if (files.hidden == 1) "is" else "are"} blacked out."
+                }
+                notice = Notice(savedAs(files) + hidden, problem = options.redact.isNotEmpty() && files.hidden == 0)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -300,6 +438,10 @@ fun ScancadeApp(
                     complain("Only pictures (JPG, PNG, WEBP, BMP, GIF) and PDFs can be dropped here.")
                     return false
                 }
+                if (camera != null || idPhoto != null) {
+                    complain("Finish your photo first, then drop these again.")
+                    return false
+                }
                 if (opening) complain("Still opening the last files. Drop these again in a moment.")
                 if (saving == null) edit(files, finished = false)
                 return true
@@ -315,15 +457,39 @@ fun ScancadeApp(
             ),
         ) {
             val shown = editor
+            val task = camera
+            val portrait = idPhoto
             when {
                 screen == Screen.EDIT && shown != null -> EditorScreen(
                     shown, prefs.folder, saving, saveProblem,
                     EditorActions(
                         leave = ::leaveEditor,
                         addPictures = { afterClick { edit(choosePictures(), finished = false) } },
-                        save = { name, format, paper -> save(shown, name, format, paper) },
+                        useCamera = { openCamera(CameraUse.PAGES) },
+                        save = { name, format, options -> save(shown, name, format, options) },
                     ),
-                    paper = prefs.paper,
+                    usual = SaveOptions(prefs.paper, if (shown.isId) prefs.idLayout else PageLayout.FULL, prefs.card),
+                )
+                screen == Screen.CAMERA && task != null -> CameraScreen(
+                    task.use, cameras, prefs, task::newPhoto,
+                    CameraActions(
+                        leave = { leaveCamera(task) },
+                        done = { photos ->
+                            if (task.use == CameraUse.PORTRAIT) makeIdPhotos(IdPhotoTask(photos.single(), task.work, prefs.showGuide))
+                            else edit(photos, finished = false, isId = task.use == CameraUse.CARD, taken = task)
+                        },
+                        choosePictures = { usePictures(task.use) },
+                        openCameraSettings = { openWeb("ms-settings:privacy-webcam") { complain("Windows couldn't open its settings: $it") } },
+                        remember = model::remember,
+                    ),
+                )
+                screen == Screen.ID_PHOTO && portrait != null -> IdPhotoScreen(
+                    portrait.photo, portrait.outlined, prefs.sheet, faces, prefs.folder, saving != null, saveProblem,
+                    IdPhotoActions(
+                        back = ::leaveIdPhoto,
+                        setPlan = { plan -> model.remember { it.copy(sheet = plan) } },
+                        save = { frame, format -> saveIdPhotos(portrait, frame, format) },
+                    ),
                 )
                 screen == Screen.SETTINGS -> SettingsScreen(
                     prefs, VERSION, received.size,
@@ -354,6 +520,8 @@ fun ScancadeApp(
                         openFolderOf = { files -> showPlace(files.map { it.path.parent }.distinct().singleOrNull() ?: prefs.folder) },
                         changeFolder = { chooseFolder() },
                         importPictures = { afterClick { edit(choosePictures(), finished = false) } },
+                        openCamera = { openCamera(CameraUse.PAGES) },
+                        openIds = { choosingId = true },
                         editFile = { file -> edit(listOf(file.path), finished = true) },
                         canEdit = { file -> Opening.isEditable(file.path) },
                     ),
@@ -361,11 +529,16 @@ fun ScancadeApp(
                     notice = updateNotice?.let { version -> { UpdateNotice(version, updateActions, getting) } },
                 )
             }
-            if (dropping) DropHint(adding = screen == Screen.EDIT)
+            if (dropping && camera == null && idPhoto == null) DropHint(adding = screen == Screen.EDIT)
             if (updating) UpdatingScreen()
         }
         if (news.isNotEmpty()) NewsDialog(news) { news = emptyList() }
         else if (unreadNews.isNotEmpty() && !updating) NewsDialog(unreadNews) { updates?.newsSeen() }
+        if (choosingId) IdDialog(
+            onCamera = { choosingId = false; openCamera(it) },
+            onPictures = { choosingId = false; usePictures(it) },
+            onCancel = { choosingId = false },
+        )
         confirm?.let { asked ->
             ConfirmDialog(
                 asked,
@@ -399,6 +572,9 @@ fun ScancadeApp(
         }
     }
 }
+
+private fun savedAs(files: List<Path>): String =
+    if (files.size == 1) "Saved \"${files.single().fileName}\"." else "Saved ${files.size} pictures in the folder \"${files.first().parent.fileName}\"."
 
 /** While files are dragged over the window: where they will go. */
 @Composable

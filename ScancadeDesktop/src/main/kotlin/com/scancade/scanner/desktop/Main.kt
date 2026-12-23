@@ -15,6 +15,8 @@ import androidx.compose.ui.window.rememberWindowState
 import com.scancade.scanner.desktop.ui.AppIcon
 import com.scancade.scanner.desktop.ui.ScancadeApp
 import com.scancade.scanner.desktop.ui.VERSION
+import com.scancade.scanner.desktop.windows.WindowsCameras
+import com.scancade.scanner.desktop.windows.WindowsRecognition
 import com.scancade.scanner.update.UpdateDownload
 import com.scancade.scanner.update.Updates
 import kotlinx.coroutines.CoroutineScope
@@ -95,7 +97,12 @@ fun main() {
                     }
                 }
             }
-            ScancadeApp(model, window, updates, download, close)
+            ScancadeApp(
+                model, window, updates, download, close,
+                cameras = WindowsCameras,
+                reader = { WindowsRecognition.text },
+                faces = WindowsRecognition.faces,
+            )
         }
     }
 }

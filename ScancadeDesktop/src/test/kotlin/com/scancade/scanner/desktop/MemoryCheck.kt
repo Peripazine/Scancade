@@ -6,6 +6,7 @@ import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.scancade.scanner.desktop.ui.ScancadeApp
+import com.scancade.scanner.desktop.windows.WindowsRecognition
 import com.sun.jna.Native
 import com.sun.jna.Pointer
 import com.sun.jna.Structure
@@ -48,10 +49,11 @@ fun main(args: Array<String>) {
     )
     model.start()
     var window: java.awt.Frame? = null
+    var opened = false
     thread(isDaemon = true, name = "memory-check") {
         val ok = runCatching {
             while (window?.isShowing != true) Thread.sleep(50)
-            drive(window!!, inbox, photos)
+            drive(window!!, inbox, photos) { opened }
         }.onFailure { println("MEMORY CHECK FAILED: $it") }.isSuccess
         listOf(home, inbox).forEach { it.toFile().deleteRecursively() }
         exitProcess(if (ok) 0 else 1)
@@ -61,7 +63,7 @@ fun main(args: Array<String>) {
             this@Window.window.minimumSize = Dimension(900, 640)
             window = this@Window.window
             LaunchedEffect(Unit) { Memory.freeSoon(deep = true) } // As in Main.kt.
-            ScancadeApp(model, this@Window.window, choosePictures = { pictures }, newWorkFolder = { home.resolve("editing").resolve("one") })
+            ScancadeApp(model, this@Window.window, choosePictures = { opened = true; pictures }, newWorkFolder = { home.resolve("editing").resolve("one") }, reader = { WindowsRecognition.text })
         }
     }
 }
@@ -71,7 +73,7 @@ private fun makePhoto(n: Int, file: Path) {
     Files.write(file, MadeUpPhotos.pageOnTable(seed = n, width = 4000, height = 3000, degrees = 3.0 + n).jpeg())
 }
 
-private fun drive(window: java.awt.Frame, inbox: Path, photos: Int) {
+private fun drive(window: java.awt.Frame, inbox: Path, photos: Int, asked: () -> Boolean) {
     val meter = Meter()
     // The same size as the test pictures of the screens, so places on them can be clicked.
     SwingUtilities.invokeAndWait {
@@ -80,12 +82,13 @@ private fun drive(window: java.awt.Frame, inbox: Path, photos: Int) {
     }
     Thread.sleep(6_000)
     meter.phase("just started")
-    Thread.sleep(10_000)
+    Thread.sleep(8_000)
     meter.phase("waiting for the phone")
     if (photos == 0) return
 
-    click(window, 840, 40) // Import pictures
+    click(window, 670, 38) // Import pictures
     Thread.sleep(7_000)
+    check(asked()) { "the pictures weren't opened: has the button moved?" }
     meter.phase("$photos photos opened")
     // Each of the other pages, then a filter on it.
     val thumbs = listOf(366, 536, 700)
@@ -99,12 +102,12 @@ private fun drive(window: java.awt.Frame, inbox: Path, photos: Int) {
     click(window, 1018, 30) // Save
     Thread.sleep(1_200)
     System.getProperty("scancade.shot")?.let { shoot(window, File(it)) }
-    for (y in listOf(564, 578, 550, 592)) {
-        click(window, 730, y)
+    for (y in listOf(685, 697, 673, 709)) {
+        click(window, 770, y)
         Thread.sleep(400)
         if (saved(inbox) || inbox.toFile().list().orEmpty().isNotEmpty()) break
     }
-    val end = System.currentTimeMillis() + 60_000
+    val end = System.currentTimeMillis() + 20_000
     while (!saved(inbox)) {
         check(System.currentTimeMillis() < end) { "nothing was saved" }
         Thread.sleep(50)

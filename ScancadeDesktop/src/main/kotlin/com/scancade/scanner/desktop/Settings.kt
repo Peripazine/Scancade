@@ -1,6 +1,9 @@
 package com.scancade.scanner.desktop
 
+import com.scancade.scanner.export.CardSize
+import com.scancade.scanner.export.PageLayout
 import com.scancade.scanner.export.PaperSize
+import com.scancade.scanner.idphoto.SheetPlan
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -15,6 +18,16 @@ data class Prefs(
     val remember: Boolean,
     /** The paper chosen for the last PDF saved in the editor. */
     val paper: PaperSize = PaperSize.A4,
+    /** How the last ID was laid out, and how large it was. */
+    val idLayout: PageLayout = PageLayout.ID_ONE_PAGE,
+    val card: CardSize = CardSize.CARD,
+    /** What was chosen for the last sheet of ID photos. */
+    val sheet: SheetPlan = SheetPlan(),
+    /** The camera used last, as Windows knows it. */
+    val camera: String? = null,
+    /** Show the corners of the page, or the outline for a head, while the camera is on. */
+    val showCorners: Boolean = true,
+    val showGuide: Boolean = true,
 )
 
 /**
@@ -33,6 +46,12 @@ class SettingsStore(private val file: Path) {
             folder = props.getProperty("folder")?.let { runCatching { Paths.get(it) }.getOrNull() } ?: defaultFolder(),
             remember = props.getProperty("remember") == "true",
             paper = PaperSize.of(props.getProperty("paper")),
+            idLayout = PageLayout.ofId(props.getProperty("idLayout")),
+            card = CardSize.of(props.getProperty("card")),
+            sheet = SheetPlan.parse(props.getProperty("sheet")),
+            camera = props.getProperty("camera"),
+            showCorners = props.getProperty("showCorners") != "false",
+            showGuide = props.getProperty("showGuide") != "false",
         )
         return Saved(
             prefs,
@@ -49,6 +68,12 @@ class SettingsStore(private val file: Path) {
         props["folder"] = prefs.folder.toString()
         props["remember"] = prefs.remember.toString()
         props["paper"] = prefs.paper.name
+        props["idLayout"] = prefs.idLayout.name
+        props["card"] = prefs.card.name
+        props["sheet"] = prefs.sheet.asText()
+        prefs.camera?.let { props["camera"] = it }
+        props["showCorners"] = prefs.showCorners.toString()
+        props["showGuide"] = prefs.showGuide.toString()
         if (prefs.remember && pairing != null) {
             props["token"] = pairing.token
             props["key"] = pairing.keyText

@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentDialog
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -13,7 +14,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
@@ -25,6 +29,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.scancade.scanner.Pictures
 import com.scancade.scanner.data.DocCategory
 import com.scancade.scanner.data.PageFilter
+import com.scancade.scanner.export.CardSize
+import com.scancade.scanner.export.PageLayout
 import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.data.ScannedPage
 import com.scancade.scanner.data.categoryEnum
@@ -39,9 +45,11 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowDialog
 import java.io.File
@@ -441,7 +449,9 @@ class AppScreensTest : ScreenTest() {
         waitFor("PNG keeps every detail of the saved page, but the files are several times larger than JPG.")
         shot("g-share-png")
         tap("PDF")
+        ui.onNodeWithText("Hide personal info").performScrollTo()
         tap("Hide personal info")
+        Thread.sleep(500)
         shot("h-share-hide")
         tap("Share…")
         waitFor("1 piece of personal info was hidden")
@@ -453,6 +463,72 @@ class AppScreensTest : ScreenTest() {
         val pdf = file.readText(Charsets.ISO_8859_1)
         assertTrue(file.name, file.name.startsWith("Invoice") && pdf.startsWith("%PDF"))
         assertFalse("juan" in pdf)
+    }
+
+    /** Before anything is sent to the computer, its pages can be seen and opened large. */
+    @Test
+    fun theFileIsShownBeforeItIsSent() {
+        save(3)
+        openBill()
+        tap("Send to computer")
+        waitFor("Preview of page 1 of 3")
+        waitFor("Invoice - City Power Co. - 10 Dec 2026.pdf · 3 pages")
+        shot("g-send-preview")
+        tap("Preview of page 2 of 3")
+        waitFor("Page 2 of 3")
+        waitFor("Page 2, large")
+        shot("g-send-preview-large")
+        ui.onNodeWithContentDescription("Page 2, large").performTouchInput { swipeLeft() }
+        waitFor("Page 3 of 3")
+        ui.runOnUiThread { (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher.onBackPressed() }
+        waitUntilGone("Page 3 of 3")
+        tap("Images (JPG)")
+        waitFor("Invoice - City Power Co. - 10 Dec 2026_1.jpg · 3 pictures")
+        tap("Text (TXT)")
+        waitFor("Invoice - City Power Co. - 10 Dec 2026.txt")
+        waitFor("Preview of the text")
+        shot("g-send-preview-text")
+        assertNull("nothing was sent yet", shadowOf(ui.activity).peekNextStartedActivity())
+    }
+
+    /** Small phones, large letters and phones on their side: the preview must leave room for the choices, and both be reached. */
+    @Test
+    fun thePreviewFitsEveryScreen() {
+        save(2)
+        openBill()
+        for ((screen, letters) in listOf("w320dp-h533dp-port" to 1f, "w360dp-h640dp-port" to 1.5f, "w800dp-h360dp-land" to 1f, "w411dp-h891dp-port" to 1f)) {
+            RuntimeEnvironment.setQualifiers("+$screen")
+            RuntimeEnvironment.setFontScale(letters)
+            ui.activityRule.scenario.recreate()
+            waitFor("Smart insights")
+            tap("Send to computer")
+            waitFor("Preview of page 1 of 2")
+            shot("g-preview-$screen")
+            ui.onNodeWithText("Hide personal info").performScrollTo().assertIsDisplayed()
+            // On tall screens it stays in view below the choices.
+            val send = ui.onNodeWithText("Scan QR code on computer")
+            if (runCatching { send.assertIsDisplayed() }.isFailure) send.performScrollTo().assertIsDisplayed()
+            ui.runOnUiThread { (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher.onBackPressed() }
+            waitUntilGone("Scan QR code on computer")
+        }
+    }
+
+    /** What can't be shown must neither load forever nor keep the file from being sent. */
+    @Test
+    fun aPreviewThatFailsSaysSo() {
+        save(1)
+        openBill()
+        tap("Share")
+        waitFor("Preview of page 1 of 1")
+        app.reader.fails = true
+        ui.onNodeWithText("Hide personal info").performScrollTo()
+        tap("Hide personal info")
+        waitFor("No preview")
+        app.reader.fails = false
+        tap("Hide personal info")
+        waitUntilGone("No preview")
+        tap("Share…")
+        ui.waitUntil(20_000) { shadowOf(ui.activity).peekNextStartedActivity() != null }
     }
 
     @Test
@@ -476,6 +552,33 @@ class AppScreensTest : ScreenTest() {
         tap("Share")
         waitFor("8.5 × 13 inches, also called folio.")
         assertEquals(PaperSize.LONG_BOND, com.scancade.scanner.data.Settings(app).paperSize.value)
+    }
+
+    @Test
+    fun anIdIsSharedInItsRealSizeAndOtherScansAsFullPages() {
+        save(1)
+        openBill()
+        tap("Share")
+        waitFor("Every page is as large as the paper allows.")
+        ui.onNodeWithText("Size of the ID").assertDoesNotExist()
+        tap("ID, back to back")
+        waitFor("Size of the ID")
+        assertEquals("only IDs start with it", PageLayout.ID_ONE_PAGE, com.scancade.scanner.data.Settings(app).idLayout.value)
+        ui.runOnUiThread { (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher.onBackPressed() }
+        waitUntilGone("Share…")
+        runBlocking { repository.setCategory(repository.observeLibrary("").first().single().document.id, DocCategory.ID_CARD) }
+        waitFor("ID / Card")
+        tap("Share")
+        waitFor("Front and back in their real size on one page, with room below to sign.")
+        waitFor("8.6 × 5.4 cm, the size of national IDs, licenses, bank and school cards.")
+        shot("g-share-id")
+        tap("Large ID")
+        tap("Share…")
+        ui.waitUntil(20_000) { shadowOf(ui.activity).peekNextStartedActivity() != null }
+        val sent = shadowOf(ui.activity).nextStartedActivity.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
+        val pdf = File(sent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)!!.path!!).readText(Charsets.ISO_8859_1)
+        assertTrue("a line to cut along", "0.6 G 0.5 w" in pdf)
+        assertEquals(CardSize.LARGE, com.scancade.scanner.data.Settings(app).cardSize.value)
     }
 
     @Test

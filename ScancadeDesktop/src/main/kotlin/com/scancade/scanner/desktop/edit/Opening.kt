@@ -119,6 +119,16 @@ object Opening {
         }
     }
 
+    /** Whether a picture has only the name that a camera or another program gave it. */
+    fun saysNothing(path: Path): Boolean =
+        Regex("""\p{L}+""").findAll(path.fileName.toString().substringBeforeLast('.')).all { it.value.lowercase() in meaningless }
+
+    /** The words in names such as IMG_20260314, Screenshot (2), WhatsApp Image 2026-03-14 at 10.11 or Photo 1. */
+    private val meaningless = setOf(
+        "img", "dsc", "dscn", "dscf", "pxl", "mvimg", "mp", "fb", "wa", "cam", "photo", "image", "picture", "pic", "scan", "scanned",
+        "screenshot", "whatsapp", "signal", "received", "untitled", "document", "file", "copy", "of", "at", "am", "pm",
+    )
+
     /** A name to save under: the first file's own, and "edited" when it was a file from the phone. */
     fun suggestedName(paths: List<Path>, edited: Boolean): String {
         val first = paths.firstOrNull()?.fileName?.toString()?.substringBeforeLast('.')?.ifBlank { null } ?: "Scancade pages"

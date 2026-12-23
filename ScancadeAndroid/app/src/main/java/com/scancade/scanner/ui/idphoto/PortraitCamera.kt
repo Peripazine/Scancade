@@ -1,7 +1,6 @@
 package com.scancade.scanner.ui.idphoto
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -11,18 +10,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.ClipOp
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.DrawScope
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.scancade.scanner.idphoto.PhotoFrame
@@ -33,12 +21,10 @@ import com.scancade.scanner.ui.capture.FocusArea
 import com.scancade.scanner.ui.capture.LightSwitch
 import com.scancade.scanner.ui.capture.ShootingScreen
 import com.scancade.scanner.ui.capture.rememberShooting
-import com.scancade.scanner.ui.capture.shownIn
 import com.scancade.scanner.ui.pixel.ButtonKind
 import com.scancade.scanner.ui.pixel.DeckItem
 import com.scancade.scanner.ui.pixel.PixelButton
 import com.scancade.scanner.ui.pixel.PixelIcons
-import com.scancade.scanner.ui.pixel.Px
 
 /**
  * A camera with an outline for the head and shoulders: the one beside the screen for a photo of oneself, or the one on
@@ -107,43 +93,6 @@ internal fun PortraitCamera(onPhoto: (String, Boolean) -> Unit, onClose: () -> U
         over = { if (guided) FrameGuide(shooting.camera?.proportion?.value ?: (3 / 4f), Modifier.fillMaxSize()) },
     )
 }
-
-/** The part of the photo that will be printed, with outlines for the head and the shoulders. */
-@Composable
-private fun FrameGuide(proportion: Float, modifier: Modifier) {
-    Canvas(modifier.semantics { contentDescription = "Outline for the head and shoulders" }) {
-        val picture = shownIn(size, proportion)
-        val (w, h) = (proportion * 1000).toInt() to 1000
-        val frame = PhotoFrame.OUTLINE.inside(w, h)
-        val corner = picture.topLeft + Offset(frame.left(w, h) * picture.width, frame.top(w, h) * picture.height)
-        val side = frame.side * minOf(picture.width, picture.height)
-        if (side <= 0f) return@Canvas
-        clipRect(picture.left, picture.top, picture.right, picture.bottom) {
-            clipRect(corner.x, corner.y, corner.x + side, corner.y + side, ClipOp.Difference) { drawRect(Px.Night.copy(alpha = 0.6f)) }
-        }
-        headOval(corner, side)
-        val shoulders = Path().apply {
-            for (way in floatArrayOf(-1f, 1f)) {
-                fun x(share: Float) = corner.x + side * (0.5f + way * share)
-                fun y(share: Float) = corner.y + side * share
-                moveTo(x(0.13f), y(0.76f))
-                cubicTo(x(0.14f), y(0.86f), x(0.40f), y(0.82f), x(0.44f), y(1f))
-            }
-        }
-        drawPath(shoulders, Px.Cyan, style = Stroke(2.dp.toPx(), pathEffect = dashes()))
-        drawRect(Px.Yellow, corner, Size(side, side), style = Stroke(3.dp.toPx()))
-    }
-}
-
-internal fun DrawScope.dashes(): PathEffect = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx()))
-
-/** Where the head belongs in a frame that has its top left [corner] here and is so long on each [side]. */
-internal fun DrawScope.headOval(corner: Offset, side: Float) = drawOval(
-    Px.Cyan,
-    corner + Offset(side * (1 - PhotoFrame.HEAD_WIDTH) / 2, side * PhotoFrame.HEAD_TOP),
-    Size(side * PhotoFrame.HEAD_WIDTH, side * (PhotoFrame.HEAD_BOTTOM - PhotoFrame.HEAD_TOP)),
-    style = Stroke(2.dp.toPx(), pathEffect = dashes()),
-)
 
 /** The face, which has to be the sharpest part. */
 private val HEAD = FocusArea(Spot(PhotoFrame.OUTLINE.x, PhotoFrame.OUTLINE.y), 0.25f)

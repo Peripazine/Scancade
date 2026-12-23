@@ -1,3 +1,12 @@
+0.12.0
+- Camera: scan pages with the camera of your computer or a USB camera.
+- ID photos: a sheet of 1×1, 1.5×1.5, 2×2, passport or wallet photos, with an outline to fit your face.
+- IDs, front and back: both sides in their real size, on one page or back to back.
+- PDFs you save can be searched, and you can save only the text of a page.
+- Hide personal info blacks out card, ID and account numbers, emails and phone numbers when you save.
+- New scans are named after what is on them.
+- What's new shows the five latest versions.
+
 0.11.1
 - What's new: Scancade now tells you here what has changed, before and after an update. You find it again under Settings › Updates.
 

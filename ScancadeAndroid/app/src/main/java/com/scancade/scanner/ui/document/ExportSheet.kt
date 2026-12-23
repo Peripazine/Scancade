@@ -1,5 +1,6 @@
 package com.scancade.scanner.ui.document
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -20,10 +21,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
 import com.scancade.scanner.export.ExportFormat
 import com.scancade.scanner.export.ExportOptions
 import com.scancade.scanner.export.ExportQuality
+import com.scancade.scanner.export.CardSize
+import com.scancade.scanner.export.PageLayout
 import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.smart.SensitiveType
 import com.scancade.scanner.transfer.PairingInfo
@@ -42,10 +46,17 @@ enum class ExportTarget { SHARE, COMPUTER }
 @Composable
 fun ExportSheet(
     target: ExportTarget,
+    preview: PreviewSource,
     detectedTypes: Set<SensitiveType>,
     pairedComputer: PairingInfo?,
     paper: PaperSize,
     onPaper: (PaperSize) -> Unit,
+    /** The scan is an ID: then its PDF starts with [idLayout], the one chosen last. */
+    isId: Boolean,
+    idLayout: PageLayout,
+    onIdLayout: (PageLayout) -> Unit,
+    card: CardSize,
+    onCard: (CardSize) -> Unit,
     onDismiss: () -> Unit,
     onShare: (ExportOptions) -> Unit,
     onSendToPaired: (ExportOptions, PairingInfo) -> Unit,
@@ -54,6 +65,7 @@ fun ExportSheet(
 ) {
     var format by rememberSaveable { mutableStateOf(ExportFormat.PDF) }
     var quality by rememberSaveable { mutableStateOf(ExportQuality.FULL) }
+    var layout by rememberSaveable { mutableStateOf(if (isId) idLayout else PageLayout.FULL) }
     var searchable by rememberSaveable { mutableStateOf(true) }
     var redact by rememberSaveable { mutableStateOf(false) }
     // Everything to start with: pages still being read may hold more than was found so far.
@@ -63,27 +75,59 @@ fun ExportSheet(
         format = format,
         quality = quality,
         paper = paper,
+        layout = layout,
+        card = card,
         searchablePdf = searchable,
         redact = if (redact) redactTypes else emptySet(),
     )
+
+    // What sends it stays in view below the choices, unless that would leave too little room for them.
+    val screen = LocalConfiguration.current
+    val pinned = screen.screenHeightDp >= 600 && screen.fontScale <= 1.3f
+    val send: @Composable () -> Unit = {
+        if (!ready) {
+            Text("Choose at least one thing to hide.", style = MaterialTheme.typography.bodySmall, color = Px.Coral)
+        }
+        when (target) {
+            ExportTarget.SHARE ->
+                PixelButton("Share…", { onShare(options()) }, Modifier.fillMaxWidth(), icon = PixelIcons.Share, enabled = ready)
+            ExportTarget.COMPUTER -> ComputerChoice(
+                paired = pairedComputer,
+                enabled = ready,
+                onSend = { onSendToPaired(options(), it) },
+                onScanQr = { onScanComputerQr(options()) },
+                onForget = onForgetComputer,
+            )
+        }
+    }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
     ) {
+        // On a tall screen the preview stays in view, too, so that every choice is seen in it at once.
+        val previewStays = pinned && screen.screenHeightDp >= 760
+        val title: @Composable () -> Unit = {
+            SectionTitle(
+                if (target == ExportTarget.SHARE) "Share scan" else "Send to computer",
+                subtitle = "How the file will look. Tap it to enlarge.",
+            )
+            ExportPreview(preview, options())
+        }
+        if (previewStays) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { title() }
+        }
         Column(
             Modifier
+                .weight(1f, fill = false)
                 .fillMaxWidth()
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 16.dp)
-                .navigationBarsPadding(),
+                .then(if (pinned) Modifier else Modifier.navigationBarsPadding()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            SectionTitle(
-                if (target == ExportTarget.SHARE) "Share scan" else "Send to computer",
-                subtitle = "Choose a format",
-            )
+            if (!previewStays) title()
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExportFormat.entries.forEach { f ->
                     PixelChip(f.label, selected = format == f, onClick = { format = f })
@@ -106,15 +150,20 @@ fun ExportSheet(
             }
 
             if (format == ExportFormat.PDF) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Paper size", style = MaterialTheme.typography.labelLarge, color = Px.Muted)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        PaperSize.entries.forEach { size ->
-                            PixelChip(size.label, selected = paper == size, onClick = { onPaper(size) })
-                        }
-                    }
-                    Text(paper.about, style = MaterialTheme.typography.bodySmall, color = Px.Muted)
+                Choice("Layout", PageLayout.entries, layout, { it.label }, layout.about) {
+                    layout = it
+                    if (isId) onIdLayout(it)
                 }
+                if (layout.isId) Choice("Size of the ID", CardSize.entries, card, { it.label }, card.about, onCard)
+                Choice(
+                    "Paper size", PaperSize.entries, paper, { it.label },
+                    when {
+                        !layout.isId -> paper.about
+                        paper == PaperSize.FIT -> "The page is only as large as the ID: for card printers, or to show it on a screen."
+                        else -> paper.about + " Print it at \"Actual size\" or 100%, or the ID comes out too small."
+                    },
+                    onPaper,
+                )
                 PixelSwitchRow(
                     title = "Searchable PDF",
                     subtitle = "Adds the recognised text so you can search and copy it in any PDF reader.",
@@ -146,20 +195,26 @@ fun ExportSheet(
                 }
             }
 
-            if (!ready) {
-                Text("Choose at least one thing to hide.", style = MaterialTheme.typography.bodySmall, color = Px.Coral)
-            }
-            when (target) {
-                ExportTarget.SHARE ->
-                    PixelButton("Share…", { onShare(options()) }, Modifier.fillMaxWidth(), icon = PixelIcons.Share, enabled = ready)
-                ExportTarget.COMPUTER -> ComputerChoice(
-                    paired = pairedComputer,
-                    enabled = ready,
-                    onSend = { onSendToPaired(options(), it) },
-                    onScanQr = { onScanComputerQr(options()) },
-                    onForget = onForgetComputer,
-                )
-            }
+            if (!pinned) send()
         }
+        if (pinned) {
+            Column(
+                Modifier.fillMaxWidth().background(Px.Night).padding(horizontal = 20.dp, vertical = 12.dp).navigationBarsPadding(),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) { send() }
+        }
+    }
+}
+
+/** One of several, with a line about the one that is chosen. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun <T> Choice(title: String, options: List<T>, chosen: T, label: (T) -> String, about: String, onChoose: (T) -> Unit) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title, style = MaterialTheme.typography.labelLarge, color = Px.Muted)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            for (option in options) PixelChip(label(option), selected = option == chosen, onClick = { onChoose(option) })
+        }
+        Text(about, style = MaterialTheme.typography.bodySmall, color = Px.Muted)
     }
 }

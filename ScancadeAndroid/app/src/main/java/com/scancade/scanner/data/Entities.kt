@@ -8,25 +8,6 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.scancade.scanner.smart.DocAnalyzer
 
-enum class DocCategory(val label: String) {
-    RECEIPT("Receipt"),
-    INVOICE("Invoice"),
-    ID_CARD("ID / Card"),
-    CONTRACT("Contract"),
-    LETTER("Letter"),
-    NOTES("Notes"),
-    OTHER("Document"),
-    /** Nobody has said what it is yet: Scancade couldn't tell, and the user hasn't chosen. Never saved by this name. */
-    UNKNOWN("Unrecognized");
-
-    companion object {
-        fun of(name: String?): DocCategory = entries.firstOrNull { it.name == name } ?: OTHER
-
-        /** Those that a scan can be given. */
-        val toChoose: List<DocCategory> get() = entries - UNKNOWN
-    }
-}
-
 /** Saved by name, so these names must not change. */
 enum class PageFilter(val label: String) {
     ORIGINAL("Original"),

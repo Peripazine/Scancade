@@ -6,10 +6,15 @@ import com.scancade.scanner.desktop.edit.Editor
 import com.scancade.scanner.desktop.edit.Opening
 import com.scancade.scanner.desktop.edit.PdfPages
 import com.scancade.scanner.desktop.edit.SaveFormat
+import com.scancade.scanner.desktop.edit.SaveOptions
 import com.scancade.scanner.export.JpegPdfWriter
+import com.scancade.scanner.desktop.windows.PageReader
 import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.imaging.Corners
 import com.scancade.scanner.imaging.ImageProcessor
+import com.scancade.scanner.smart.Box
+import com.scancade.scanner.smart.OcrLine
+import com.scancade.scanner.smart.OcrWord
 import com.scancade.scanner.imaging.PictureFiles
 import org.junit.After
 import org.junit.Test
@@ -172,7 +177,7 @@ class EditorTest {
         val editor = Editor("Edit", "Pages", Opening.finished(write("two.pdf", phonePdf(13, 14)), work()).pages)
         editor.change(editor.pages[1].id) { it.copy(turns = 1) }
         fun pageSizes(paper: PaperSize): List<Pair<Float, Float>> {
-            val pdf = Files.readAllBytes(editor.save(out, "Pages", SaveFormat.PDF, paper).single())
+            val pdf = Files.readAllBytes(editor.save(out, "Pages", SaveFormat.PDF, SaveOptions(paper)).single())
             assertEquals(2, PdfPages.read(pdf).size, "$paper can be opened again")
             return Regex("""/MediaBox \[0 0 ([\d.]+) ([\d.]+)]""").findAll(pdf.toString(Charsets.ISO_8859_1))
                 .map { it.groupValues[1].toFloat() to it.groupValues[2].toFloat() }.toList()
@@ -259,7 +264,8 @@ class EditorTest {
 
     @Test
     fun runningOutOfMemoryWhileSavingIsExplainedAndNothingIsLeft() {
-        val editor = Editor("Edit", "a", Opening.finished(write("a.jpg", MadeUpScans.pageJpeg(32, 200, 280)), work()).pages)
+        val reader = PageReader { listOf(OcrLine(listOf(OcrWord("Sample", Box(10f, 10f, 60f, 30f))))) }
+        val editor = Editor("Edit", "a", Opening.finished(write("a.jpg", MadeUpScans.pageJpeg(32, 200, 280)), work()).pages, reader = reader)
         for (format in SaveFormat.entries) for (at in 0..1) {
             val e = assertFailsWith<IOException>("$format, $at") { editor.save(out, "a", format) { done, _ -> if (done == at) throw OutOfMemoryError() } }
             assertTrue(e.message!!.contains("free memory"), e.message)

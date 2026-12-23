@@ -11,7 +11,7 @@ import com.scancade.scanner.data.categoryEnum
 import com.scancade.scanner.data.shop
 import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.ocr.TextReader
-import com.scancade.scanner.smart.Box
+import com.scancade.scanner.smart.OcrLine
 import com.scancade.scanner.smart.OcrWord
 import com.scancade.scanner.smart.SensitiveDataDetector
 import com.scancade.scanner.smart.SensitiveType
@@ -26,14 +26,18 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
-import kotlin.math.max
+import kotlin.math.min
 
-enum class ExportFormat(val label: String, val mime: String) {
-    PDF("PDF", "application/pdf"),
-    JPEG("Images (JPG)", "image/jpeg"),
+enum class ExportFormat(val label: String, val mime: String, val extension: String) {
+    PDF("PDF", "application/pdf", "pdf"),
+    JPEG("Images (JPG)", "image/jpeg", "jpg"),
     /** The pages exactly as they are saved, without squeezing them again; several times larger than JPG. */
-    PNG("Images (PNG)", "image/png"),
-    TEXT("Text (TXT)", "text/plain"),
+    PNG("Images (PNG)", "image/png", "png"),
+    TEXT("Text (TXT)", "text/plain", "txt"),
+    ;
+
+    /** One file for every page, instead of one for all of them. */
+    val isPicture: Boolean get() = this == JPEG || this == PNG
 }
 
 enum class ExportQuality(val label: String, val maxDim: Int, val jpegQuality: Int) {
@@ -45,8 +49,11 @@ enum class ExportQuality(val label: String, val maxDim: Int, val jpegQuality: In
 data class ExportOptions(
     val format: ExportFormat = ExportFormat.PDF,
     val quality: ExportQuality = ExportQuality.FULL,
-    /** For PDFs only. */
+    /** For PDFs only, as are [layout] and [card]. */
     val paper: PaperSize = PaperSize.A4,
+    val layout: PageLayout = PageLayout.FULL,
+    /** How large the ID is, if the layout is for one. */
+    val card: CardSize = CardSize.CARD,
     /** Adds an invisible OCR text layer so the PDF can be searched and copied from. */
     val searchablePdf: Boolean = true,
     /** Kinds of personal data to black out in the exported copy (the saved scan is untouched). */
@@ -72,12 +79,11 @@ class Exporter(private val files: FileStore, private val ocr: TextReader) {
         withContext(Dispatchers.IO) {
             if (pages.isEmpty()) throw IOException("This document has no pages.")
             val folder = files.newExportFolder()
-            val base = safeFileName(withoutPersonalInfo(document.title, options.redact))
+            val base = baseName(document.title, options.redact)
             try {
                 when (options.format) {
-                    ExportFormat.PDF -> exportPdf(File(folder, "$base.pdf"), pages, options)
-                    ExportFormat.JPEG -> exportImages(folder, base, "jpg", pages, options)
-                    ExportFormat.PNG -> exportImages(folder, base, "png", pages, options)
+                    ExportFormat.PDF -> if (options.layout.isId) exportCards(File(folder, "$base.pdf"), pages, options) else exportPdf(File(folder, "$base.pdf"), pages, options)
+                    ExportFormat.JPEG, ExportFormat.PNG -> exportImages(folder, base, pages, options)
                     ExportFormat.TEXT -> exportText(File(folder, "$base.txt"), pages, options.redact)
                 }
             } catch (e: Throwable) {
@@ -95,16 +101,7 @@ class Exporter(private val files: FileStore, private val ocr: TextReader) {
                     redacted += prepared.redacted
                     val bitmap = prepared.bitmap
                     val place = options.paper.place(bitmap.width, bitmap.height)
-                    val runs = prepared.words.map { word ->
-                        val h = word.box.height * place.scale
-                        JpegPdfWriter.TextRun(
-                            text = word.text,
-                            x = place.x + word.box.left * place.scale,
-                            baselineY = place.y + place.height - word.box.bottom * place.scale + h * 0.2f,
-                            fontSize = max(1f, h * 0.85f),
-                            width = (word.box.right - word.box.left) * place.scale,
-                        )
-                    }
+                    val runs = textRuns(prepared, place.x, place.y, place.width, place.height)
                     pdf.addPage(
                         jpeg = jpegBytes(bitmap, options.quality.jpegQuality),
                         imageWidthPx = bitmap.width,
@@ -124,8 +121,37 @@ class Exporter(private val files: FileStore, private val ocr: TextReader) {
         return ExportResult(listOf(file), ExportFormat.PDF.mime, redacted)
     }
 
-    private suspend fun exportImages(folder: File, base: String, extension: String, pages: List<PageEntity>, options: ExportOptions): ExportResult {
+    /** IDs in their real size. */
+    private suspend fun exportCards(file: File, pages: List<PageEntity>, options: ExportOptions): ExportResult {
+        val sizes = pages.map { ImageProcessor.sizeOf(it.imagePath) ?: throw IOException("A page could not be read.") }
+        val sheets = CardPages.of(sizes, options.card, options.layout, options.paper)
         var redacted = 0
+        file.outputStream().buffered().use { stream ->
+            JpegPdfWriter(stream).use { pdf ->
+                for (sheet in sheets) {
+                    val cards = sheet.sides.map { side ->
+                        val prepared = prepare(pages[side.scan], options, needWords = options.searchablePdf, min(options.quality.maxDim, options.card.sharpEnough))
+                        redacted += prepared.redacted
+                        val bitmap = prepared.bitmap
+                        val (w, h) = if (side.turned) side.height to side.width else side.width to side.height
+                        val (wide, high) = CardPages.onCard(bitmap.width, bitmap.height, w, h)
+                        val picture = pdf.addPicture(jpegBytes(bitmap, options.quality.jpegQuality), bitmap.width, bitmap.height)
+                        JpegPdfWriter.Card(picture, side, wide, high, textRuns(prepared, (w - wide) / 2, (h - high) / 2, wide, high)).also { bitmap.recycle() }
+                    }
+                    pdf.addCards(sheet.width, sheet.height, cards)
+                }
+            }
+        }
+        return ExportResult(listOf(file), ExportFormat.PDF.mime, redacted)
+    }
+
+    /** The words of a page whose picture covers this place in a PDF, from the bottom left. */
+    private fun textRuns(page: PreparedPage, x: Float, y: Float, width: Float, height: Float) =
+        JpegPdfWriter.TextRun.of(page.words, page.bitmap.width, page.bitmap.height, x, y, width, height)
+
+    private suspend fun exportImages(folder: File, base: String, pages: List<PageEntity>, options: ExportOptions): ExportResult {
+        var redacted = 0
+        val extension = options.format.extension
         val out = pages.mapIndexed { i, page ->
             val prepared = prepare(page, options, needWords = false)
             redacted += prepared.redacted
@@ -139,6 +165,13 @@ class Exporter(private val files: FileStore, private val ocr: TextReader) {
     }
 
     private suspend fun exportText(file: File, pages: List<PageEntity>, redact: Set<SensitiveType>): ExportResult {
+        val (text, redacted) = text(pages, redact)
+        file.writeText(text)
+        return ExportResult(listOf(file), ExportFormat.TEXT.mime, redacted)
+    }
+
+    /** What is written in a text file, and how many pieces of personal info are masked in it. */
+    suspend fun text(pages: List<PageEntity>, redact: Set<SensitiveType>): Pair<String, Int> = withContext(Dispatchers.IO) {
         var redacted = 0
         val text = pages.mapIndexed { i, page ->
             // Shared straight after scanning, the text may not have been read yet.
@@ -146,12 +179,11 @@ class Exporter(private val files: FileStore, private val ocr: TextReader) {
             val clean = if (redact.isEmpty()) raw else {
                 val matches = SensitiveDataDetector.find(raw, redact)
                 redacted += matches.size
-                maskText(raw, matches.map { it.range })
+                SensitiveDataDetector.masked(raw, matches.map { it.range })
             }
             if (pages.size > 1) "--- Page ${i + 1} ---\n$clean" else clean
         }.joinToString("\n\n")
-        file.writeText(text)
-        return ExportResult(listOf(file), ExportFormat.TEXT.mime, redacted)
+        text to redacted
     }
 
     /** Receipts and invoices as a spreadsheet-ready CSV. */
@@ -183,40 +215,58 @@ class Exporter(private val files: FileStore, private val ocr: TextReader) {
     // ------------------------------------------------------------------ helpers
 
     /** Loads the page image; blacks out sensitive words; collects word boxes for the text layer. */
-    private suspend fun prepare(page: PageEntity, options: ExportOptions, needWords: Boolean): PreparedPage {
-        val bitmap = ImageProcessor.decode(page.imagePath, options.quality.maxDim)
+    private suspend fun prepare(page: PageEntity, options: ExportOptions, needWords: Boolean, maxDim: Int = options.quality.maxDim): PreparedPage {
+        val bitmap = ImageProcessor.decode(page.imagePath, maxDim)
         if (options.redact.isEmpty() && !needWords) return PreparedPage(bitmap, emptyList(), 0)
 
-        // Read the unfiltered page (better recognition), then place the words on the filtered one.
-        val source = ImageProcessor.decode(page.originalPath, TextReader.READ_DIM)
-        val sx = bitmap.width.toFloat() / source.width
-        val sy = bitmap.height.toFloat() / source.height
-        val lines = try {
-            ocr.recognize(source)
-        } finally {
-            source.recycle()
-        }
+        val read = read(page)
+        val sx = bitmap.width.toFloat() / read.width
+        val sy = bitmap.height.toFloat() / read.height
+        val lines = read.lines
         val sensitive = SensitiveWords.find(lines, options.redact)
         // Hidden words are left out of the text layer too, so they can't be copied.
         val words = lines.flatMap { it.words }.filter { it !in sensitive.hidden }.map { it.scaled(sx, sy) }
-        if (sensitive.hidden.isEmpty()) return PreparedPage(bitmap, words, 0)
+        return PreparedPage(blackOut(bitmap, sensitive.hidden, sx, sy), words, sensitive.count)
+    }
 
+    /** The words of a page, with their places in a picture of it that has [width] x [height] pixels. */
+    class ReadPage(val width: Int, val height: Int, val lines: List<OcrLine>)
+
+    /** Reads the unfiltered page, which is recognized better; the words are then placed on the filtered one. */
+    suspend fun read(page: PageEntity): ReadPage = withContext(Dispatchers.IO) {
+        val source = ImageProcessor.decode(page.originalPath, TextReader.READ_DIM)
+        try {
+            ReadPage(source.width, source.height, ocr.recognize(source))
+        } finally {
+            source.recycle()
+        }
+    }
+
+    /** A small picture of a page as it is exported; [read] is only needed if something is to be hidden. */
+    suspend fun preview(page: PageEntity, maxDim: Int, redact: Set<SensitiveType>, read: ReadPage?): Bitmap = withContext(Dispatchers.IO) {
+        val bitmap = ImageProcessor.decode(page.imagePath, maxDim)
+        if (redact.isEmpty()) return@withContext bitmap
+        // Never show as hidden what isn't.
+        requireNotNull(read) { "The page has to be read first." }
+        blackOut(bitmap, SensitiveWords.find(read.lines, redact).hidden, bitmap.width.toFloat() / read.width, bitmap.height.toFloat() / read.height)
+    }
+
+    /** The same picture, or a copy of it with these words covered. */
+    private fun blackOut(bitmap: Bitmap, hidden: Set<OcrWord>, sx: Float, sy: Float): Bitmap {
+        if (hidden.isEmpty()) return bitmap
         val covered = if (bitmap.isMutable) bitmap else ImageProcessor.editableCopy(bitmap).also { bitmap.recycle() }
         val canvas = Canvas(covered)
         val ink = Paint().apply {
             color = Color.BLACK
             style = Paint.Style.FILL
         }
-        for (word in sensitive.hidden) {
+        for (word in hidden) {
             val box = word.scaled(sx, sy).box
             val pad = box.height * 0.15f
             canvas.drawRect(box.left - pad, box.top - pad, box.right + pad, box.bottom + pad, ink)
         }
-        return PreparedPage(covered, words, sensitive.count)
+        return covered
     }
-
-    private fun OcrWord.scaled(sx: Float, sy: Float) =
-        OcrWord(text, Box(box.left * sx, box.top * sy, box.right * sx, box.bottom * sy), sure)
 
     private fun jpegBytes(bitmap: Bitmap, quality: Int): ByteArray {
         val bytes = ByteArrayOutputStream()
@@ -225,18 +275,11 @@ class Exporter(private val files: FileStore, private val ocr: TextReader) {
     }
 
     companion object {
+        /** What the file is called, without its ending. */
+        fun baseName(title: String, redact: Set<SensitiveType>): String = safeFileName(SensitiveDataDetector.withoutPersonalInfo(title, redact))
+
         fun safeFileName(title: String): String =
             title.replace(Regex("""[\\/:*?"<>|\n\r\t]"""), "_").replace(" · ", " - ").trim().take(80).ifBlank { "Scancade scan" }
-
-        /** The name of a copy must not give away what is blacked out in it. */
-        internal fun withoutPersonalInfo(title: String, types: Set<SensitiveType>): String =
-            SensitiveDataDetector.find(title, types).asReversed().fold(title) { text, found -> text.replaceRange(found.range, "hidden") }
-
-        fun maskText(text: String, ranges: List<IntRange>): String {
-            val chars = text.toCharArray()
-            for (r in ranges) for (i in r) if (i in chars.indices && !chars[i].isWhitespace()) chars[i] = '█'
-            return String(chars)
-        }
 
         internal fun csv(value: String): String {
             // A name that starts like a formula would be run by Excel; the apostrophe makes it plain text.

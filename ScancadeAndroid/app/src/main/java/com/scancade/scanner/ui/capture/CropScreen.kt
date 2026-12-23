@@ -105,6 +105,9 @@ internal fun CropScreen(
     onCancel: () -> Unit,
     /** Saves this page and takes a photo of the next one; null when the next photo is already there. */
     onAnother: ((PageShape, PageFilter, PageEdges?) -> Unit)?,
+    /** What that is called, and whether it is what most people do next. */
+    anotherLabel: String = "Add page",
+    anotherFirst: Boolean = false,
     doneLabel: String,
     onDone: (PageShape, PageFilter, PageEdges?) -> Unit,
     earlier: Boolean = false,
@@ -285,9 +288,12 @@ internal fun CropScreen(
                         )
                     }
                     PixelButton("Next", { choosingFilter = true }, Modifier.weight(1.3f), icon = PixelIcons.Sparkle, enabled = ready)
+                } else if (onAnother != null && anotherFirst) {
+                    PixelButton(doneLabel, { searched?.let { onDone(it.shape, filter, hidden) } }, Modifier.weight(1f), kind = ButtonKind.SECONDARY, enabled = ready)
+                    PixelButton(anotherLabel, { searched?.let { onAnother(it.shape, filter, hidden) } }, Modifier.weight(1.3f), icon = PixelIcons.Camera, enabled = ready)
                 } else {
                     if (onAnother != null) {
-                        PixelButton("Add page", { searched?.let { onAnother(it.shape, filter, hidden) } }, Modifier.weight(1f), kind = ButtonKind.SECONDARY, enabled = ready)
+                        PixelButton(anotherLabel, { searched?.let { onAnother(it.shape, filter, hidden) } }, Modifier.weight(1f), kind = ButtonKind.SECONDARY, enabled = ready)
                     } else {
                         PixelButton(
                             "Corners",

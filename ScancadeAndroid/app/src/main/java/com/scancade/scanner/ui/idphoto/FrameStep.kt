@@ -26,28 +26,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.ClipOp
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.scancade.scanner.idphoto.PhotoFrame
-import com.scancade.scanner.idphoto.PhotoSize
 import com.scancade.scanner.ui.pixel.PixelButton
 import com.scancade.scanner.ui.pixel.PixelDeck
 import com.scancade.scanner.ui.pixel.PixelIcons
 import com.scancade.scanner.ui.pixel.PixelLoading
 import com.scancade.scanner.ui.pixel.Px
-import kotlin.math.min
-import kotlin.math.roundToInt
 
 /** The photo is moved and zoomed under a frame that stays where it is, until the head fills the oval. */
 @Composable
@@ -109,30 +99,7 @@ private fun FrameEditor(view: PhotoView, frame: PhotoFrame, onMove: ((PhotoFrame
                 }
             },
     ) {
-        val side = frameSide(size.width, size.height)
-        if (side <= 0f) return@Canvas
-        val corner = Offset((size.width - side) / 2, (size.height - side) / 2)
-        val scale = side / (frame.side * min(view.width, view.height))
-        val shown = Size(view.width * scale, view.height * scale)
-        val at = Offset(corner.x - frame.left(view.width, view.height) * shown.width, corner.y - frame.top(view.width, view.height) * shown.height)
-        drawImage(
-            picture,
-            dstOffset = IntOffset(at.x.roundToInt(), at.y.roundToInt()),
-            dstSize = IntSize(shown.width.roundToInt(), shown.height.roundToInt()),
-        )
-        clipRect(corner.x, corner.y, corner.x + side, corner.y + side, ClipOp.Difference) { drawRect(Px.Night.copy(alpha = 0.72f)) }
-
-        val dashes = dashes()
-        // What the narrowest size leaves out on both sides.
-        val inset = side * (1 - NARROWEST) / 2
-        for (x in listOf(corner.x + inset, corner.x + side - inset)) {
-            drawLine(Px.Yellow, Offset(x, corner.y), Offset(x, corner.y + side), 2.dp.toPx(), pathEffect = dashes)
-        }
-        headOval(corner, side)
-        drawRect(Px.Yellow, corner, Size(side, side), style = Stroke(3.dp.toPx()))
+        photoInFrame(picture, view.width, view.height, frame)
     }
 }
 
-private fun Density.frameSide(width: Float, height: Float): Float = min(width, height) - 40.dp.toPx()
-
-private val NARROWEST = PhotoSize.entries.minOf { it.width / it.height }

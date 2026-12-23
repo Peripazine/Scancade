@@ -81,6 +81,20 @@ class UpdatesTest {
         assertEquals(emptyList<News>(), News.read(""))
     }
 
+    /** However long the list grows, before and after an update and for whoever asks. */
+    @Test
+    fun onlyTheFiveLatestVersionsAreShown() = runBlocking {
+        fun list(newest: Int) = (newest downTo 1).joinToString("\n\n") { "0.$it.0\n- News of $it" }
+        fun shown(newest: Int) = (newest downTo newest - 4).map { News("0.$it.0", listOf("News of $it")) }
+        ownNews = { list(9) }
+        assertEquals(shown(9), updates("0.9.0").news())
+        notes.seen = "0.2.0"
+        assertEquals("after an update from long ago", shown(9), updates("0.9.0").sinceLastTime.value)
+        answer = { release("0.30.0", list(30)).answer() }
+        val before = updates("0.9.0").apply { look() }
+        assertEquals("before an update to one much newer", shown(30), before.news())
+    }
+
     @Test
     fun aNewerVersionBringsItsNewsAndTheyAreKept() = runBlocking {
         val updates = updates()

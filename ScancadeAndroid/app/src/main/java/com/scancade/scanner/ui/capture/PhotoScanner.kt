@@ -38,6 +38,8 @@ import java.io.File
 
 class PhotoScanner internal constructor(
     val takePhoto: () -> Unit,
+    /** Takes the front of an ID, and then its back. */
+    val takeCard: () -> Unit,
     val importPhotos: () -> Unit,
     /** While photos are being turned into pages, the screen to show instead of the caller's own. */
     val screen: (@Composable () -> Unit)?,
@@ -51,11 +53,12 @@ class PhotoScanner internal constructor(
  * needed to carry on afterwards is therefore kept as saved state.
  */
 @Composable
-fun rememberPhotoScanner(onScanned: (List<ScannedPage>) -> Unit, onError: (String) -> Unit): PhotoScanner {
+fun rememberPhotoScanner(onScanned: (List<ScannedPage>) -> Unit, onError: (String) -> Unit, onCard: (List<ScannedPage>) -> Unit = onScanned): PhotoScanner {
     val container = appContainer()
     val files = container.files
     val scope = rememberCoroutineScope()
     val currentOnScanned by rememberUpdatedState(onScanned)
+    val currentOnCard by rememberUpdatedState(onCard)
     val currentOnError by rememberUpdatedState(onError)
 
     /** Photos chosen from the gallery, not copied into the app yet. */
@@ -69,6 +72,8 @@ fun rememberPhotoScanner(onScanned: (List<ScannedPage>) -> Unit, onError: (Strin
     var filters by rememberSaveable { mutableStateOf(emptyList<String>()) }
     /** The background to hide around each of them, as text; empty for none. */
     var edges by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    /** An ID is being scanned: two pages at most, its front and its back. */
+    var card by rememberSaveable { mutableStateOf(false) }
     /** The live view is open. */
     var live by rememberSaveable { mutableStateOf(false) }
     /** Where it saw the page when the photo was taken. */
@@ -87,7 +92,8 @@ fun rememberPhotoScanner(onScanned: (List<ScannedPage>) -> Unit, onError: (Strin
         pages = emptyList()
         filters = emptyList()
         edges = emptyList()
-        if (done.isNotEmpty()) currentOnScanned(done)
+        if (done.isNotEmpty()) (if (card) currentOnCard else currentOnScanned)(done)
+        card = false
     }
 
     fun use(photo: String, corners: Corners?) {
@@ -112,7 +118,15 @@ fun rememberPhotoScanner(onScanned: (List<ScannedPage>) -> Unit, onError: (Strin
     fun openCamera() = if (container.settings.liveCamera.value) openLiveView() else openCameraApp()
 
     fun takePhoto() {
-        if (!taps.tooSoon()) openCamera()
+        if (taps.tooSoon()) return
+        card = false
+        openCamera()
+    }
+
+    fun takeCard() {
+        if (taps.tooSoon()) return
+        card = true
+        openCamera()
     }
 
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS)) { uris ->
@@ -121,6 +135,7 @@ fun rememberPhotoScanner(onScanned: (List<ScannedPage>) -> Unit, onError: (Strin
 
     fun importPhotos() {
         if (taps.tooSoon()) return
+        card = false
         try {
             gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         } catch (e: ActivityNotFoundException) {
@@ -160,6 +175,7 @@ fun rememberPhotoScanner(onScanned: (List<ScannedPage>) -> Unit, onError: (Strin
     }
 
     val shown = photos.firstOrNull()
+    val nextTitle = if (!card) "Page ${pages.size + 1}" else if (pages.isEmpty()) "Front of the ID" else "Back of the ID"
     val screen: (@Composable () -> Unit)? = when {
         picked.isNotEmpty() -> {
             {
@@ -170,7 +186,8 @@ fun rememberPhotoScanner(onScanned: (List<ScannedPage>) -> Unit, onError: (Strin
         live -> {
             {
                 LiveCameraScreen(
-                    title = "Page ${pages.size + 1}",
+                    title = nextTitle,
+                    subject = if (card) "ID" else "page",
                     onPhoto = ::use,
                     onClose = ::finish,
                     // The phone's own camera app may still work.
@@ -221,7 +238,7 @@ fun rememberPhotoScanner(onScanned: (List<ScannedPage>) -> Unit, onError: (Strin
                     photo = File(shown),
                     reader = container.reader,
                     seen = seen,
-                    title = if (fromCamera) "Page ${pages.size + 1}" else "Photo ${total - photos.size + 1} of $total",
+                    title = if (fromCamera) nextTitle else "Photo ${total - photos.size + 1} of $total",
                     // The next page of a document most likely wants the same filter as the last one.
                     firstFilter = filters.lastOrNull()?.let(PageFilter::of) ?: defaultFilter,
                     busy = busy,
@@ -239,15 +256,18 @@ fun rememberPhotoScanner(onScanned: (List<ScannedPage>) -> Unit, onError: (Strin
                         }
                     },
                     onCancel = { if (!busy) finish() },
-                    onAnother = if (fromCamera) { shape, filter, hidden -> keep(shape, filter, hidden, another = true) } else null,
-                    doneLabel = if (photos.size > 1) "Next photo" else "Save",
+                    // An ID has no more sides than two.
+                    onAnother = if (fromCamera && !(card && pages.isNotEmpty())) { shape, filter, hidden -> keep(shape, filter, hidden, another = true) } else null,
+                    anotherLabel = if (card) "Scan the back" else "Add page",
+                    anotherFirst = card,
+                    doneLabel = if (photos.size > 1) "Next photo" else if (card && pages.isEmpty()) "Front only" else "Save",
                     onDone = { shape, filter, hidden -> keep(shape, filter, hidden, another = false) },
                 )
             }
         }
         else -> null
     }
-    return PhotoScanner(::takePhoto, ::importPhotos, screen)
+    return PhotoScanner(::takePhoto, ::takeCard, ::importPhotos, screen)
 }
 
 private const val MAX_PHOTOS = 50

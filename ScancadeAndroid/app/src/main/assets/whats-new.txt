@@ -1,3 +1,8 @@
+0.17.0
+- IDs, front and back: scan both sides and print them in their real size, on one page or back to back.
+- See it first: sharing or sending a scan now shows how the file will look. Tap a page to see it large.
+- What's new shows the five latest versions.
+
 0.16.1
 - What's new: Scancade now tells you here what has changed, before and after an update. You find it again under Settings › Updates.
 

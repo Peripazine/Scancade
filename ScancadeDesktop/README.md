@@ -3,7 +3,8 @@
 The Windows app that receives scans from the Scancade phone app. It shows a QR code; the phone
 scans it and sends pages or PDFs straight over your Wi-Fi, encrypted, never through the internet.
 It also edits pages like the phone does (crop, rotate, filters, flatten, remove background), both
-received ones and pictures already on the computer.
+received ones and pictures already on the computer, scans with a built-in or USB camera, and makes ID photos and
+copies of IDs in their real size.
 Same look as the phone app: the navy and yellow pixel style, the same two pixel fonts and icons.
 
 It follows `docs/TRANSFER_PROTOCOL.md` in the phone project (`..\ScancadeAndroid`).
@@ -107,8 +108,22 @@ always makes a new file in the save folder, and it joins the History as coming f
 - **Save** makes one PDF (for A4, Letter, long bond, Legal or A5 paper, or in the shape of the scan, like
   the phone) or one JPG or PNG per page, several in
   a folder of their own. A page you didn't change is saved exactly as it was, without being compressed again.
-- Not on the computer: reading the text of a page (the phone's Text button) and turning a page
-  upright by its text, which use Google's ML Kit on the phone. Rotate does it by hand.
+- Where Windows has text recognition, PDFs are searchable, **Text** saves only the text, **Hide personal info** covers
+  numbers, emails and phone numbers, and new scans are named after what is on them.
+- Not on the computer: turning a page upright by its text (Rotate does it by hand), and the phone's word lists that
+  correct misread names; they would make the app larger and Windows reads print well.
+
+## Camera, IDs and ID photos
+
+- **Camera** (top of the home screen) uses any camera Windows knows, built in or on USB, through Media Foundation. It
+  looks for new ones every two seconds while the screen is open, and goes on with another when one is unplugged. Of
+  the sizes a camera offers it takes the largest that still moves smoothly. A photo is the sharpest of four pictures in a row.
+- The page's corners are followed in the live picture with the phone's own search. It runs on two threads and rests at
+  least half of the time. Without a drawn picture no new ones are made, so a hidden window does little.
+- **IDs** makes ID photos (the face is found by Windows) and copies of IDs, front and back, with the phone's own layout code.
+- Nothing had to be added to the app for this: camera, text and faces are parts of Windows, called through JNA
+  (`desktop/windows`). **It has only been tried with films in the formats webcams send, not with a real camera**: the computer
+  it was made on has none.
 
 **Remember this phone** (Settings) keeps the same code after restarts, so the phone can send
 without scanning again. **New code** (the round arrow by the QR code) or **Forget phone** makes a
@@ -141,6 +156,11 @@ fresh code; a phone that saw the old one can no longer send.
 | Page editing: finding the page, flattening, filters, background (the phone's own files, unchanged) | `imaging/*` except the three below, `export/JpegPdfWriter.kt`, `export/PaperSize.kt`, `data/PageFilter.kt` |
 | The desktop's own picture handling (instead of Android's) | `imaging/ImageProcessor.kt`, `imaging/Raster.kt`, `imaging/PictureFiles.kt` |
 | Editor and import | `desktop/edit/Editor.kt`, `Opening.kt`, `PdfPages.kt`, `desktop/ui/EditorScreen.kt` |
+| Saving all files or none | `desktop/edit/NewFiles.kt` |
+| Cameras: which one, its pictures, taking photos | `desktop/camera/CameraSession.kt`, `desktop/ui/CameraScreen.kt` |
+| Windows' cameras, text recognition and face search | `desktop/windows/WindowsCameras.kt`, `Recognition.kt`, `Com.kt` |
+| ID photos and IDs | `desktop/idphoto/SheetMaker.kt`, `desktop/ui/IdScreens.kt`; the phone's own `idphoto/*`, `export/CardPages.kt` |
+| Types, names and personal info (the phone's own files, unchanged) | `smart/*` |
 
 - Each file is decrypted as it streams in and written under a hidden temporary name; only when the
   whole file has decrypted correctly is it renamed into place. Anything else (wrong key, changed
@@ -162,7 +182,7 @@ fresh code; a phone that saw the old one can no longer send.
 
 ## Tests
 
-`.\gradlew.bat test` runs 127 tests (about a minute):
+`.\gradlew.bat test` runs almost 200 tests (one to three minutes):
 
 - **PhoneEndToEndTest**: the phone's own `TransferClient.kt` and `PairingInfo.kt` (copied unchanged
   from the Android app; `SharedCodeTest` checks they still match) read the desktop's QR code and send

@@ -1,10 +1,8 @@
 package com.scancade.scanner.ui.idphoto
 
 import android.graphics.Bitmap
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -15,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,20 +27,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.scancade.scanner.export.ExportFormat
 import com.scancade.scanner.idphoto.PhotoFrame
@@ -57,7 +44,6 @@ import com.scancade.scanner.ui.pixel.ButtonKind
 import com.scancade.scanner.ui.pixel.PixelButton
 import com.scancade.scanner.ui.pixel.PixelChip
 import com.scancade.scanner.ui.pixel.PixelDeck
-import com.scancade.scanner.ui.pixel.PixelIconButton
 import com.scancade.scanner.ui.pixel.PixelIcons
 import com.scancade.scanner.ui.pixel.PixelPanel
 import com.scancade.scanner.ui.pixel.PixelSwitchRow
@@ -182,52 +168,6 @@ internal fun SheetStep(
             onScanQr = { sending = false; onScanQr(format) },
             onForget = onForget,
         )
-    }
-}
-
-@Composable
-private fun CountRow(size: PhotoSize, count: Int, enabled: Boolean, onCount: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(size.label, style = MaterialTheme.typography.bodyLarge, color = if (count > 0) Px.Yellow else Color.White)
-            Text(size.about, style = MaterialTheme.typography.bodySmall, color = Px.Muted)
-        }
-        PixelIconButton(PixelIcons.Minus, "Fewer ${size.label}", { onCount(count - 1) }, enabled = enabled && count > 0)
-        Text(
-            "$count",
-            Modifier.widthIn(min = 36.dp).semantics { contentDescription = "$count of ${size.label}" },
-            style = MaterialTheme.typography.titleLarge,
-            textAlign = TextAlign.Center,
-        )
-        PixelIconButton(PixelIcons.Plus, "More ${size.label}", { onCount(count + 1) }, enabled = enabled && count < SheetPlan.MOST)
-    }
-}
-
-/** The sheet as it will be printed, only smaller. */
-@Composable
-private fun SheetPreview(sheet: Sheet, head: ImageBitmap?, description: String) {
-    BoxWithConstraints(Modifier.fillMaxWidth().height(270.dp), contentAlignment = Alignment.Center) {
-        val scale = min(maxWidth.value / sheet.width, maxHeight.value / sheet.height)
-        Canvas(Modifier.size((sheet.width * scale).dp, (sheet.height * scale).dp).semantics { contentDescription = "Sheet: $description" }) {
-            drawRect(Color.White)
-            val k = size.width / sheet.width
-            for ((photo, x, y) in sheet.pieces) {
-                val at = Offset(x * k, y * k)
-                val area = Size(photo.width * k, photo.height * k)
-                if (head != null) {
-                    val wide = (head.height * photo.width / photo.height).roundToInt().coerceIn(1, head.width)
-                    drawImage(
-                        head,
-                        srcOffset = IntOffset((head.width - wide) / 2, 0),
-                        srcSize = IntSize(wide, head.height),
-                        dstOffset = IntOffset(at.x.roundToInt(), at.y.roundToInt()),
-                        dstSize = IntSize(area.width.roundToInt(), area.height.roundToInt()),
-                        filterQuality = FilterQuality.Medium,
-                    )
-                }
-                drawRect(Color(0xFF999999), at, area, style = Stroke(1.dp.toPx()))
-            }
-        }
     }
 }
 

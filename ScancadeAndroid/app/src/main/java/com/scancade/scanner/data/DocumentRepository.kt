@@ -123,10 +123,10 @@ class DocumentRepository(
 
     // ------------------------------------------------------------------ scanning
 
-    /** Creates a document from scanner output and returns its id; its text is read afterwards. */
-    suspend fun createFromScan(pages: List<ScannedPage>): Long = toTheEnd {
+    /** Creates a document from scanner output and returns its id; its text is read afterwards. Its [type] may be known already. */
+    suspend fun createFromScan(pages: List<ScannedPage>, type: DocCategory? = null): Long = toTheEnd {
         val now = System.currentTimeMillis()
-        val id = dao.insertDocument(DocumentEntity(title = plainTitle(now), createdAt = now, updatedAt = now))
+        val id = dao.insertDocument(DocumentEntity(title = plainTitle(now), createdAt = now, updatedAt = now, category = (type ?: DocCategory.OTHER).name, typeChosen = type != null))
         try {
             importPages(id, pages)
         } catch (e: Exception) {

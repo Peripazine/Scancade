@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import com.scancade.scanner.data.DocCategory
 import com.scancade.scanner.data.PageEntity
 import com.scancade.scanner.data.categoryEnum
 import com.scancade.scanner.data.shop
@@ -309,10 +310,16 @@ fun DocumentScreen(documentId: Long, onBack: () -> Unit, onOpenPage: (Long) -> U
     exportTarget?.let { target ->
         ExportSheet(
             target = target,
+            preview = remember(doc?.title, pages) { vm.previewOf(doc?.title.orEmpty(), pages) },
             detectedTypes = insights?.sensitive?.map { it.type }?.toSet().orEmpty(),
             pairedComputer = paired,
             paper = paper,
             onPaper = vm::setPaperSize,
+            isId = doc?.categoryEnum == DocCategory.ID_CARD,
+            idLayout = vm.idLayout.collectAsStateWithLifecycle().value,
+            onIdLayout = vm::setIdLayout,
+            card = vm.cardSize.collectAsStateWithLifecycle().value,
+            onCard = vm::setCardSize,
             onDismiss = { exportTarget = null },
             onShare = { options ->
                 exportTarget = null

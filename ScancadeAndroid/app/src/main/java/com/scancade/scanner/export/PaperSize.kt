@@ -7,7 +7,7 @@ import kotlin.math.min
  * The paper that the pages of a PDF are made for, upright and in points, 72 to an inch. A picture that is
  * wider than tall gets the same paper on its side. Saved by name, so these names must not change.
  */
-enum class PaperSize(val label: String, val about: String, private val short: Float, private val long: Float) {
+enum class PaperSize(val label: String, val about: String, val short: Float, val long: Float) {
     A4("A4", "21 × 29.7 cm, the usual size in most countries.", 595f, 842f),
     LETTER("Letter", "8.5 × 11 inches, also called short bond paper.", 612f, 792f),
     LONG_BOND("Long bond", "8.5 × 13 inches, also called folio.", 612f, 936f),

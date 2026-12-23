@@ -18,6 +18,17 @@ data class SensitiveMatch(val type: SensitiveType, val value: String, val range:
  */
 object SensitiveDataDetector {
 
+    /** The name of a copy must not give away what is blacked out in it. */
+    fun withoutPersonalInfo(title: String, types: Set<SensitiveType>): String =
+        find(title, types).asReversed().fold(title) { text, found -> text.replaceRange(found.range, "hidden") }
+
+    /** The text with these parts of it blacked out. */
+    fun masked(text: String, ranges: List<IntRange>): String {
+        val chars = text.toCharArray()
+        for (r in ranges) for (i in r) if (i in chars.indices && !chars[i].isWhitespace()) chars[i] = '█'
+        return String(chars)
+    }
+
     // A page can be anything, also thousands of digits in a row. "++" and the limits keep that from taking
     // forever or running out of memory.
     private val digitRunRegex = Regex("""(?<!\d)\d(?:[ -]?\d){12,}+""")

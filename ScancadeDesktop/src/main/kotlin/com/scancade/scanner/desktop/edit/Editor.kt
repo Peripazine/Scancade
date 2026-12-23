@@ -6,10 +6,16 @@ import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
+import com.scancade.scanner.data.DocCategory
 import com.scancade.scanner.data.PageFilter
 import com.scancade.scanner.desktop.Memory
 import com.scancade.scanner.desktop.receive.FileNames
+import com.scancade.scanner.desktop.windows.PageReader
+import com.scancade.scanner.export.CardPages
+import com.scancade.scanner.export.CardSize
 import com.scancade.scanner.export.JpegPdfWriter
+import com.scancade.scanner.export.JpegPdfWriter.TextRun
+import com.scancade.scanner.export.PageLayout
 import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.imaging.Corners
 import com.scancade.scanner.imaging.Exif
@@ -18,12 +24,21 @@ import com.scancade.scanner.imaging.PageEdges
 import com.scancade.scanner.imaging.PageShape
 import com.scancade.scanner.imaging.PictureFiles
 import com.scancade.scanner.imaging.Raster
+import com.scancade.scanner.smart.Box
+import com.scancade.scanner.smart.DocAnalyzer
+import com.scancade.scanner.smart.OcrLine
+import com.scancade.scanner.smart.OcrWord
+import com.scancade.scanner.smart.SensitiveDataDetector
+import com.scancade.scanner.smart.SensitiveType
+import com.scancade.scanner.smart.SensitiveWords
+import com.scancade.scanner.smart.TextLayout
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
-import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.ceil
+import kotlin.math.max
 import kotlin.math.min
 
 /**
@@ -74,7 +89,19 @@ enum class SaveFormat(val label: String, val mime: String, val extension: String
     PDF("PDF", "application/pdf", "pdf"),
     JPG("JPG", "image/jpeg", "jpg"),
     PNG("PNG", "image/png", "png"),
+    TEXT("Text", "text/plain", "txt"),
 }
+
+/** How the pages are saved, besides the kind of file. */
+data class SaveOptions(
+    /** For PDFs only, as are [layout] and [card]. */
+    val paper: PaperSize = PaperSize.A4,
+    val layout: PageLayout = PageLayout.FULL,
+    /** How large the ID is, if the layout is for one. */
+    val card: CardSize = CardSize.CARD,
+    /** Kinds of personal data to black out in what is saved. */
+    val redact: Set<SensitiveType> = emptySet(),
+)
 
 /**
  * The pages being edited, in order, and the work on them. Changes are made on the window's thread;
@@ -85,8 +112,14 @@ class Editor(
     /** The name offered when saving, without an extension. */
     val suggestedName: String,
     pages: List<EditPage>,
-    /** A folder of pages taken out of PDFs, removed when the editor closes. */
+    /** A folder of pages taken out of PDFs, or photos just taken; removed when the editor closes. */
     val work: Path? = null,
+    /** The pages are the front and the back of an ID: they are laid out as one unless something else is chosen. */
+    val isId: Boolean = false,
+    /** The name offered says nothing about the pages, so that one from their text is better. */
+    val isUnnamed: Boolean = false,
+    /** Null where the text on pages can't be read. */
+    private val reader: PageReader? = null,
 ) {
     val pages: SnapshotStateList<EditPage> = mutableStateListOf<EditPage>().apply { addAll(pages) }
 
@@ -221,93 +254,138 @@ class Editor(
         return ImageProcessor.applyFilter(cut, page.filter, look.edges.takeIf { page.hideBackground })
     }
 
+    // ------------------------------------------------------------------ the text on the pages
+
+    /** The text of a page and where it is in a picture of it that is [width] x [height] pixels large. */
+    private class ReadPage(val width: Int, val height: Int, val lines: List<OcrLine>)
+
+    private val texts = ConcurrentHashMap<LookKey, Lazy<ReadPage>>()
+
+    /** Whether this computer can read the text on pages. */
+    val canRead: Boolean get() = reader != null
+
+    /** The page without its filter is easier to read, and has the same shape. */
+    private fun textOf(page: EditPage): ReadPage = texts.computeIfAbsent(page.lookKey) {
+        lazy {
+            val reader = reader ?: throw IOException("This computer can't read the text on pages.")
+            val cut = ImageProcessor.flatten(page.source, look(page).shape, READ_DIM)
+            ReadPage(cut.width, cut.height, reader.read(cut))
+        }
+    }.value
+
+    /** A name from what is written on the first pages, as the phone gives its scans; null if there is nothing to go by. */
+    fun nameFromText(): String? {
+        if (reader == null) return null
+        val first = pages.toList().take(3).filter { it.looked }
+        val texts = first.mapNotNull { page -> runCatching { TextLayout.read(textOf(page).lines) }.getOrNull() }.filter { it.text.isNotBlank() }
+        if (texts.isEmpty()) return null
+        val title = DocAnalyzer.analyze(texts, knownType = DocCategory.ID_CARD.takeIf { isId }).suggestedTitle ?: return null
+        return title.replace(" · ", " - ").replace(" / ", " ").trim().takeIf { it.isNotEmpty() }
+    }
+
+    // ------------------------------------------------------------------ saving
+
     /**
-     * Saves every page into [folder] as one PDF or one picture per page, never over an existing file,
-     * and returns the files made. Several pictures get a folder of their own there, as when the phone sends
-     * them. The pages of a PDF are made for [paper]. If anything goes wrong, nothing is left half done.
+     * Saves every page into [folder] as one PDF that can be searched, one text file or one picture per page, never over an existing
+     * file. Several pictures get a folder of their own there, as when the phone sends them. If anything goes wrong,
+     * nothing is left half done.
      */
-    fun save(folder: Path, name: String, format: SaveFormat, paper: PaperSize = PaperSize.A4, progress: (done: Int, total: Int) -> Unit = { _, _ -> }): List<Path> {
+    fun save(folder: Path, name: String, format: SaveFormat, options: SaveOptions = SaveOptions(), progress: (done: Int, total: Int) -> Unit = { _, _ -> }): Saved {
         val pages = pages.toList()
         if (pages.isEmpty()) throw IOException("There are no pages to save.")
-        val made = mutableListOf<Path>()
-        var ownFolder: Path? = null
-        val part = folder.resolve(".scancade-${UUID.randomUUID()}.part")
-        // Problems with a page say so themselves; problems with the folder or the disk are explained here.
-        fun <T> writing(block: () -> T): T = try {
-            block()
-        } catch (e: IOException) {
-            throw IOException(
-                "Scancade couldn't save in $folder (${e.message ?: e.javaClass.simpleName}). " +
-                    "Check there is free space, or choose another folder in Settings.",
-                e,
-            )
+        val wanted = SensitiveDataDetector.withoutPersonalInfo(name.trim().ifEmpty { suggestedName }, options.redact)
+        val stem = FileNames.sanitize("$wanted.${format.extension}", format.mime).substringBeforeLast('.')
+        var hidden = 0
+        fun ready(i: Int, maxDim: Int = ImageProcessor.MAX_DIM, withWords: Boolean = false): Ready {
+            progress(i, pages.size)
+            return ready(pages[i], maxDim, format, options, withWords).also { hidden += it.hidden }
         }
-        try {
-            writing { Files.createDirectories(folder) }
-            val stem = FileNames.sanitize("${name.trim().ifEmpty { suggestedName }}.${format.extension}", format.mime)
-                .substringBeforeLast('.')
-            when (format) {
-                SaveFormat.PDF -> {
-                    // Written page by page, so that a long document needs no more memory than a short one.
-                    val stream = writing { Files.newOutputStream(part).buffered() }
-                    try {
-                        FileNames.setHidden(part, true)
-                        val pdf = writing { JpegPdfWriter(stream) }
-                        pages.forEachIndexed { i, page ->
-                            progress(i, pages.size)
-                            val jpeg = pageJpeg(page)
-                            writing { addPage(pdf, jpeg, paper) }
+        ImageProcessor.withMemory {
+            try {
+                val files = NewFiles.all(folder) {
+                    when (format) {
+                        // Written page by page, so that a long document needs no more memory than a short one.
+                        SaveFormat.PDF -> write("$stem.pdf") { out ->
+                            JpegPdfWriter(out).use { pdf ->
+                                if (options.layout.isId) addCards(pdf, pages, options) { i -> ready(i, options.card.sharpEnough, withWords = true) }
+                                else for (i in pages.indices) addPage(pdf, ready(i, withWords = true), options.paper)
+                            }
                         }
-                        writing {
-                            pdf.close()
-                            stream.close()
+                        SaveFormat.JPG, SaveFormat.PNG -> {
+                            if (pages.size > 1) inOwnFolder(stem)
+                            val short = stem.take(FileNames.MAX_FOLDER_LENGTH).trimEnd().trimEnd { it.isHighSurrogate() }
+                            for (i in pages.indices) {
+                                val picture = ready(i).bytes
+                                // Named like the phone's: "Receipt.jpg", or "Receipt_1.jpg", "Receipt_2.jpg"...
+                                write(if (pages.size == 1) "$stem.${format.extension}" else "${short}_${i + 1}.${format.extension}") { it.write(picture) }
+                            }
                         }
-                    } finally {
-                        runCatching { stream.close() }
-                    }
-                    FileNames.setHidden(part, false)
-                    made.add(writing { FileNames.moveToFreeName(part, folder, "$stem.pdf") })
-                }
-                SaveFormat.JPG, SaveFormat.PNG -> {
-                    if (pages.size > 1) ownFolder = writing { FileNames.newFolder(folder, stem) }
-                    val short = stem.take(FileNames.MAX_FOLDER_LENGTH).trimEnd().trimEnd { it.isHighSurrogate() }
-                    pages.forEachIndexed { i, page ->
-                        progress(i, pages.size)
-                        val bytes = if (format == SaveFormat.PNG) pagePng(page) else pageJpeg(page).bytes
-                        writing {
-                            Files.write(part, bytes)
-                            // Named like the phone's: "Receipt.jpg", or "Receipt_1.jpg", "Receipt_2.jpg"...
-                            made.add(FileNames.moveToFreeName(part, ownFolder ?: folder, if (pages.size == 1) "$stem.${format.extension}" else "${short}_${i + 1}.${format.extension}"))
+                        SaveFormat.TEXT -> {
+                            val texts = pages.mapIndexed { i, page ->
+                                progress(i, pages.size)
+                                val text = TextLayout.readingOrder(textOf(looked(page)).lines)
+                                val found = SensitiveDataDetector.find(text, options.redact)
+                                hidden += found.size
+                                SensitiveDataDetector.masked(text, found.map { it.range })
+                            }
+                            if (texts.all { it.isBlank() }) throw IOException("No text was found on ${if (pages.size == 1) "this page" else "these pages"}.")
+                            val whole = if (texts.size == 1) texts.single() else texts.mapIndexed { i, text -> "--- Page ${i + 1} ---\n$text" }.joinToString("\n\n")
+                            write("$stem.txt") { it.write(whole.toByteArray()) }
                         }
                     }
+                    progress(pages.size, pages.size)
                 }
+                return Saved(files, hidden)
+            } finally {
+                Memory.freeSoon()
             }
-            progress(pages.size, pages.size)
-            return made
-        } catch (e: Throwable) {
-            runCatching { Files.deleteIfExists(part) }
-            made.forEach { runCatching { Files.deleteIfExists(it) } }
-            ownFolder?.let { runCatching { Files.deleteIfExists(it) } }
-            ImageProcessor.withMemory { throw e }
-        } finally {
-            Memory.freeSoon()
         }
     }
 
-    private class Jpeg(val bytes: ByteArray, val width: Int, val height: Int)
+    /** The files made, and how many pieces of personal info were blacked out in them. */
+    class Saved(files: List<Path>, val hidden: Int) : List<Path> by files
 
-    private fun pageJpeg(page: EditPage): Jpeg {
+    /** A page as a file of its own, with its words in the picture's pixels. */
+    private class Ready(val bytes: ByteArray, val width: Int, val height: Int, val words: List<OcrWord>, val hidden: Int)
+
+    private fun ready(page: EditPage, maxDim: Int, format: SaveFormat, options: SaveOptions, withWords: Boolean): Ready {
         val ready = looked(page)
-        val own = unchangedFile(ready)?.takeIf(::isPlainJpeg)
-        val size = own?.let { PictureFiles.sizeOf(ready.source) }
-        if (own != null && size != null) return Jpeg(own, size.first, size.second)
-        val raster = render(ready, ImageProcessor.MAX_DIM)
-        return Jpeg(ImageProcessor.jpeg(raster, JPEG_QUALITY), raster.width, raster.height)
+        val text = when {
+            options.redact.isNotEmpty() -> try {
+                textOf(ready)
+            } catch (e: IOException) {
+                // Better no copy than one that shows what was to be hidden.
+                throw IOException("The text on a page couldn't be read, so nothing in it can be hidden. ${e.message.orEmpty()}".trim(), e)
+            }
+            // The words are only an extra: a page is saved without them, too.
+            withWords && reader != null -> runCatching { textOf(ready) }.getOrNull()
+            else -> null
+        }
+        val secret = if (text == null) SensitiveWords.Result(emptySet(), 0) else SensitiveWords.find(text.lines, options.redact)
+        // Hidden words are left out of the text as well, so they can't be copied.
+        fun words(w: Int, h: Int) = if (text == null || !withWords) emptyList() else
+            text.lines.flatMap { it.words }.filter { it !in secret.hidden }.map { it.scaled(w / text.width.toFloat(), h / text.height.toFloat()) }
+
+        val png = format == SaveFormat.PNG
+        if (secret.hidden.isEmpty()) {
+            val own = unchangedFile(ready)?.takeIf { if (png) PictureFiles.isPng(it) else isPlainJpeg(it) }
+            val size = own?.let { PictureFiles.sizeOf(ready.source) }
+            if (own != null && size != null && max(size.first, size.second) <= maxDim) return Ready(own, size.first, size.second, words(size.first, size.second), 0)
+        }
+        // A copy, because the picture itself may be kept for the screen.
+        val picture = render(ready, maxDim).let { if (secret.hidden.isEmpty()) it else it.copy() }
+        for (word in secret.hidden) picture.blackOut(word.scaled(picture.width / text!!.width.toFloat(), picture.height / text.height.toFloat()).box)
+        val bytes = if (png) ImageProcessor.png(picture) else ImageProcessor.jpeg(picture, JPEG_QUALITY)
+        return Ready(bytes, picture.width, picture.height, words(picture.width, picture.height), secret.count)
     }
 
-    private fun pagePng(page: EditPage): ByteArray {
-        val ready = looked(page)
-        return unchangedFile(ready)?.takeIf(PictureFiles::isPng) ?: ImageProcessor.png(render(ready, ImageProcessor.MAX_DIM))
+    private fun Raster.blackOut(box: Box) {
+        val more = box.height * 0.15f
+        val left = (box.left - more).toInt().coerceIn(0, width)
+        val right = ceil(box.right + more).toInt().coerceIn(left, width)
+        for (y in (box.top - more).toInt().coerceIn(0, height) until ceil(box.bottom + more).toInt().coerceIn(0, height)) {
+            pixels.fill(0xFF000000.toInt(), y * width + left, y * width + right)
+        }
     }
 
     private fun looked(page: EditPage) = if (page.looked) page else page.copy(corners = findCorners(page), looked = true)
@@ -326,19 +404,35 @@ class Editor(
     private fun isPlainJpeg(bytes: ByteArray) = Exif.read(bytes).orientation == 1 && PictureFiles.jpegChannels(bytes) == 3
 
     /** As the phone's Exporter lays out its PDFs. */
-    private fun addPage(pdf: JpegPdfWriter, jpeg: Jpeg, paper: PaperSize) {
-        val place = paper.place(jpeg.width, jpeg.height)
+    private fun addPage(pdf: JpegPdfWriter, page: Ready, paper: PaperSize) {
+        val place = paper.place(page.width, page.height)
         pdf.addPage(
-            jpeg = jpeg.bytes,
-            imageWidthPx = jpeg.width,
-            imageHeightPx = jpeg.height,
+            jpeg = page.bytes,
+            imageWidthPx = page.width,
+            imageHeightPx = page.height,
             pageWidth = place.pageWidth,
             pageHeight = place.pageHeight,
             imageX = place.x,
             imageY = place.y,
             imageWidth = place.width,
             imageHeight = place.height,
+            text = TextRun.of(page.words, page.width, page.height, place.x, place.y, place.width, place.height),
         )
+    }
+
+    /** IDs in their real size, as the phone's Exporter lays them out. */
+    private fun addCards(pdf: JpegPdfWriter, pages: List<EditPage>, options: SaveOptions, ready: (Int) -> Ready) {
+        // Small copies have the same shapes, and most of them were made for the list of pages already.
+        val shapes = pages.map { page -> render(looked(page), THUMB_DIM).let { it.width to it.height } }
+        for (sheet in CardPages.of(shapes, options.card, options.layout, options.paper)) {
+            pdf.addCards(sheet.width, sheet.height, sheet.sides.map { side ->
+                val page = ready(side.scan)
+                val (w, h) = if (side.turned) side.height to side.width else side.width to side.height
+                val (wide, high) = CardPages.onCard(page.width, page.height, w, h)
+                val picture = pdf.addPicture(page.bytes, page.width, page.height)
+                JpegPdfWriter.Card(picture, side, wide, high, TextRun.of(page.words, page.width, page.height, (w - wide) / 2, (h - high) / 2, wide, high))
+            })
+        }
     }
 
     /** Removes the pages taken out of PDFs and forgets the pictures kept in memory. */
@@ -347,6 +441,7 @@ class Editor(
         synchronized(thumbnails) { thumbnails.clear() }
         looks.clear()
         blurs.clear()
+        texts.clear()
         ImageProcessor.forget()
         Memory.freeSoon(deep = true)
         work?.let { folder -> runCatching { folder.toFile().deleteRecursively() } }
@@ -357,5 +452,7 @@ class Editor(
         const val THUMB_DIM = 300
         /** The phone's "Full quality". */
         const val JPEG_QUALITY = 90
+        /** Enough detail for small print; larger pictures are only slower to read. */
+        private const val READ_DIM = 3000
     }
 }

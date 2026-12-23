@@ -88,6 +88,10 @@ class ReceiveActions(
     val changeFolder: () -> Unit = {},
     /** Pictures (or PDFs) on this computer, into the editor. */
     val importPictures: () -> Unit = {},
+    /** Pages in front of a webcam, into the editor. */
+    val openCamera: () -> Unit = {},
+    /** ID photos, and both sides of an ID. */
+    val openIds: () -> Unit = {},
     /** A received picture or PDF, into the editor; the edited pages are saved as a new file. */
     val editFile: (ReceivedFile) -> Unit = {},
     /** Whether a file is something the editor can open. */
@@ -183,7 +187,8 @@ private fun HomeBar(now: LocalDateTime, actions: ReceiveActions) {
             }
         }
         PixelButton("Import pictures", actions.importPictures, icon = PixelIcons.Photos, kind = ButtonKind.SECONDARY)
-        PixelIconButton(PixelIcons.Folder, "Open the folder with received files", actions.openFolder)
+        PixelButton("Camera", actions.openCamera, icon = PixelIcons.Camera, kind = ButtonKind.SECONDARY)
+        PixelButton("IDs", actions.openIds, icon = PixelIcons.IdCard, kind = ButtonKind.SECONDARY)
         PixelIconButton(PixelIcons.Gear, "Settings", actions.openSettings)
     }
 }

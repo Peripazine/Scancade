@@ -66,11 +66,11 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         _category.value = value
     }
 
-    fun createFromScan(pages: List<ScannedPage>) {
+    fun createFromScan(pages: List<ScannedPage>, type: DocCategory? = null) {
         viewModelScope.launch {
             _saving.update { it + 1 }
             try {
-                openDocument.send(repository.createFromScan(pages))
+                openDocument.send(repository.createFromScan(pages, type))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

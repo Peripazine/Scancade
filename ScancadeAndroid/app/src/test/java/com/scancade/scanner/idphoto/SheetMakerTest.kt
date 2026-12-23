@@ -11,6 +11,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.scancade.scanner.Pictures
 import com.scancade.scanner.TestApp
 import com.scancade.scanner.export.ExportFormat
+import com.scancade.scanner.export.withResolution
 import com.scancade.scanner.export.ExportResult
 import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.imaging.Spot
@@ -135,9 +136,9 @@ class SheetMakerTest {
     @Test
     fun aFileWithoutTheNoteGetsOne() {
         val plain = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xDB.toByte(), 0, 4, 1, 2)
-        val noted = SheetMaker.withResolution(plain, 300)
+        val noted = withResolution(plain, 300)
         assertEquals(plain.size + 18, noted.size)
-        assertArrayEquals(noted, SheetMaker.withResolution(noted, 300))
+        assertArrayEquals(noted, withResolution(noted, 300))
     }
 
     @Test

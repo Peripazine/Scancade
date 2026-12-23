@@ -134,10 +134,15 @@ object PictureFiles {
             bitmap.close()
             throw IOException("There isn't enough free memory for this picture. Close other programs and try again.")
         }
-        val into = pixelsOf(bitmap)
-        val rowLength = bitmap.rowBytes / 4
-        for (y in 0 until height) into.position(y * rowLength).put(picture.pixels, y * width, width)
-        return bitmap.notifyPixelsChanged().setImmutable()
+        return bitmap.apply { show(picture.pixels) }.setImmutable()
+    }
+
+    /** Puts other pixels, as many as it has, into a bitmap that isn't finished yet. */
+    fun Bitmap.show(pixels: IntArray) {
+        val into = pixelsOf(this)
+        val rowLength = rowBytes / 4
+        for (y in 0 until height) into.position(y * rowLength).put(pixels, y * width, width)
+        notifyPixelsChanged()
     }
 
     /** Skia's memory itself, not a copy: only while [bitmap] is open. */

@@ -27,6 +27,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.scancade.scanner.MainActivity
 import com.scancade.scanner.Pictures
 import com.scancade.scanner.TestApp
+import com.scancade.scanner.data.DocCategory
 import com.scancade.scanner.data.PageFilter
 import com.scancade.scanner.data.filterEnum
 import com.scancade.scanner.imaging.BentPaper
@@ -144,6 +145,64 @@ class ScanFlowTest : ScreenTest() {
         }
         noPhotosLeft()
     }
+
+    private fun savedType() = runBlocking { repository.observeLibrary("").first().single().document }
+
+    @Test
+    fun scansTheFrontAndTheBackOfAnId() {
+        app.reader.lines = listOf("MEMBER CARD", "Expires 3 May 2030")
+        waitFor("ID front and back")
+        tap("Scan ID")
+        camera()
+        waitFor("Front of the ID")
+        waitUntilSeen(1)
+        tap("Next")
+        waitFor("Preview with Magic color")
+        waitFor("Front only")
+        shot("id-1-front")
+        tap("Scan the back")
+        camera()
+        waitFor("Back of the ID")
+        waitUntilSeen(2)
+        tap("Next")
+        waitFor("Preview with Magic color")
+        // There is no third side.
+        ui.onNodeWithText("Scan the back").assertDoesNotExist()
+        ui.onNodeWithText("Add page").assertDoesNotExist()
+        tap("Save")
+        waitFor("Add pages")
+        assertEquals(2, savedPages().size)
+        assertEquals("its type is known from the start", DocCategory.ID_CARD.name to true, savedType().let { it.category to it.typeChosen })
+        waitFor("ID / Card · expires 3 May 2030")
+        shot("id-2-saved")
+        noPhotosLeft()
+    }
+
+    @Test
+    fun anIdCanHaveOnlyAFrontAndTheNextScanIsAnOrdinaryOne() {
+        tap("Scan ID")
+        camera()
+        waitUntilSeen(1)
+        tap("Next")
+        waitFor("Preview with Magic color")
+        tap("Scan the back")
+        // Backing out of the camera keeps the front.
+        camera(takesPhoto = false)
+        waitFor("Add pages")
+        assertEquals(1, savedPages().size)
+        assertEquals(DocCategory.ID_CARD.name, savedType().category)
+        ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        waitFor("Your scans")
+        tap("Scan")
+        camera()
+        waitFor("Page 1")
+        waitUntilSeen(2)
+        tap("Next")
+        waitFor("Add page")
+        noThirdLabel()
+    }
+
+    private fun noThirdLabel() = ui.onNodeWithText("Front only").assertDoesNotExist()
 
     @Test
     fun aBlurryPhotoIsPointedOut() {

@@ -45,6 +45,16 @@ class SharedCodeTest {
     }
 
     @Test
+    fun whatIsMadeOfThePagesIsThePhonesOwn() {
+        val shared = listOf(
+            "data/DocCategory", "export/CardPages", "export/JpegResolution", "idphoto/PhotoFrame", "idphoto/SheetPlan",
+            "smart/DocAnalyzer", "smart/Misreading", "smart/SensitiveDataDetector", "smart/TextLayout", "smart/TitleFixer", "smart/WordList",
+            "ui/capture/PageOutline", "ui/capture/PageWatcher", "ui/idphoto/FrameDrawing", "ui/idphoto/SheetViews",
+        )
+        shared.forEach { same("$it.kt", "src/main/kotlin/com/scancade/scanner/$it.kt") }
+    }
+
+    @Test
     fun pdfWriterIsThePhonesOwn() = same("export/JpegPdfWriter.kt", "src/main/kotlin/com/scancade/scanner/export/JpegPdfWriter.kt")
 
     @Test

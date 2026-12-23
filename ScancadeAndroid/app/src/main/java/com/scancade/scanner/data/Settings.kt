@@ -1,6 +1,8 @@
 package com.scancade.scanner.data
 
 import android.content.Context
+import com.scancade.scanner.export.CardSize
+import com.scancade.scanner.export.PageLayout
 import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.idphoto.SheetPlan
 import com.scancade.scanner.smart.NamingLanguage
@@ -51,6 +53,12 @@ class Settings(context: Context) {
     /** The paper chosen for the last PDF. */
     private val _paperSize = MutableStateFlow(PaperSize.of(prefs.getString(KEY_PAPER, null)))
     val paperSize: StateFlow<PaperSize> = _paperSize.asStateFlow()
+
+    /** How the last ID was laid out, and how large it was. */
+    private val _idLayout = MutableStateFlow(PageLayout.ofId(prefs.getString(KEY_ID_LAYOUT, null)))
+    val idLayout: StateFlow<PageLayout> = _idLayout.asStateFlow()
+    private val _cardSize = MutableStateFlow(CardSize.of(prefs.getString(KEY_CARD, null)))
+    val cardSize: StateFlow<CardSize> = _cardSize.asStateFlow()
 
     /** The sheet that the last ID photos were printed on. */
     private val _sheetPlan = MutableStateFlow(SheetPlan.parse(prefs.getString(KEY_SHEET, null)))
@@ -139,6 +147,16 @@ class Settings(context: Context) {
         _paperSize.value = value
     }
 
+    fun setIdLayout(value: PageLayout) {
+        prefs.edit().putString(KEY_ID_LAYOUT, value.name).apply()
+        _idLayout.value = value
+    }
+
+    fun setCardSize(value: CardSize) {
+        prefs.edit().putString(KEY_CARD, value.name).apply()
+        _cardSize.value = value
+    }
+
     fun setSheetPlan(value: SheetPlan) {
         prefs.edit().putString(KEY_SHEET, value.asText()).apply()
         _sheetPlan.value = value
@@ -161,6 +179,8 @@ class Settings(context: Context) {
         const val KEY_ID_PHOTO_GUIDE = "id_photo_guide"
         const val KEY_FILTER = "default_filter"
         const val KEY_PAPER = "paper_size"
+        const val KEY_ID_LAYOUT = "id_layout"
+        const val KEY_CARD = "id_card_size"
         const val KEY_SHEET = "id_photo_sheet"
         const val KEY_PAIRED = "paired_computer"
         const val KEY_READING = "reading_version"

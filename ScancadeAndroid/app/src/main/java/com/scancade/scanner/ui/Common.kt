@@ -46,17 +46,20 @@ fun Context.findActivity(): Activity {
 class DocumentScanner(
     /** Takes new pictures, the way the user chose under Settings > Auto capture. */
     val scan: () -> Unit,
+    /** Takes both sides of an ID, one after the other. */
+    val scanCard: () -> Unit,
     val importPhotos: () -> Unit,
     /** While photos are being turned into pages, the screen to show instead of the caller's own. */
     val screen: (@Composable () -> Unit)?,
 )
 
 @Composable
-fun rememberDocumentScanner(onScanned: (List<ScannedPage>) -> Unit, onError: (String) -> Unit): DocumentScanner {
+fun rememberDocumentScanner(onScanned: (List<ScannedPage>) -> Unit, onError: (String) -> Unit, onCard: (List<ScannedPage>) -> Unit = onScanned): DocumentScanner {
     val auto by appContainer().settings.autoCapture.collectAsStateWithLifecycle()
     val google = rememberGoogleScanner(onScanned, onError)
-    val photos = rememberPhotoScanner(onScanned, onError)
-    return DocumentScanner(if (auto) google else photos.takePhoto, photos.importPhotos, photos.screen)
+    val photos = rememberPhotoScanner(onScanned, onError, onCard)
+    // Google's scanner can't say which side is next, so IDs are always scanned here.
+    return DocumentScanner(if (auto) google else photos.takePhoto, photos.takeCard, photos.importPhotos, photos.screen)
 }
 
 /**

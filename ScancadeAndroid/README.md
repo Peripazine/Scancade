@@ -33,6 +33,9 @@ No account, no server, no ads, no watermark.
 | Library with type filters and search; scans whose type isn't known are kept under *Unrecognized* | Home screen; `DocCategory.UNKNOWN` is never saved, it is a scan without a chosen or recognized type |
 | ID photos: one photo becomes a print sheet of 1×1, 1.5×1.5, 2×2 inch, passport and wallet photos in their real size, as PDF or JPG | `idphoto/SheetPlan` lays the photos out, `PhotoFrame` holds the framing, `FaceFinder` uses the face search built into Android, `PortraitCamera` shows the outline on the front or back camera, `SheetMaker` writes the files (a PDF stores each size once) |
 
+| IDs, front and back: two scans in one document, and a PDF with both in the card's real size on one page, or on two that line up back to back | `export/CardPages` lays them out (the desktop app has the same file), `Exporter.exportCards` writes them |
+| Preview before sharing or sending: the pages of the file as they will be, with hidden info covered | `export/PreviewPages` uses the same layout rules as the file, `ui/document/ExportPreview` draws it from small pictures, one page at a time |
+
 ### Beyond the basics
 
 1. **Searchable PDFs that stay small.** A custom PDF writer embeds the JPEGs as-is and adds an
@@ -112,18 +115,18 @@ same release into a folder, here `dist`, because its size and SHA-256 are signed
 ./gradlew assembleRelease
 cd ..
 zipalign -p -f 4 ScancadeAndroid/app/build/outputs/apk/release/app-release-unsigned.apk Scancade-aligned.apk
-java -cp <build-tools>/lib/apksigner.jar ScancadeAndroid/tools/SignRelease.java ks=<path to scancade-release.jks> aligned=Scancade-aligned.apk dist=<dist> release=v0.16.1 android=0.16.1 desktop=0.11.1
+java -cp <build-tools>/lib/apksigner.jar ScancadeAndroid/tools/SignRelease.java ks=<path to scancade-release.jks> aligned=Scancade-aligned.apk dist=<dist> release=v0.17.0 android=0.17.0 desktop=0.12.0
 apksigner verify --print-certs <dist>/Scancade-Android.apk
 ```
 
 `tools/SignRelease.java` asks for the password once and writes two files into `dist`: `Scancade-Android.apk` and
-`latest.json`. Upload both to the GitHub release `v0.16.1` under these names, with the installer and the zip of the desktop
+`latest.json`. Upload both to the GitHub release `v0.17.0` under these names, with the installer and the zip of the desktop
 app, so the download links in the guide keep working. Don't change any of the files afterwards.
 
 `latest.json` is what both apps read to find updates:
 
 ```json
-{"android": "0.16.1", "desktop": "0.11.1", "signed": "{\"release\": \"v0.16.1\", …, \"files\": {…}}", "signature": "…"}
+{"android": "0.17.0", "desktop": "0.12.0", "signed": "{\"release\": \"v0.17.0\", …, \"files\": {…}}", "signature": "…"}
 ```
 
 `signed` holds the versions, the tag of the release, the size and SHA-256 of both files, and what is new; `signature` is made from
@@ -142,7 +145,7 @@ scans. Raise `versionCode` and `versionName` in `app/build.gradle.kts` for every
 
 **What's new:** each app has a `whats-new.txt` (here `app/src/main/assets/`, on the desktop `src/main/resources/`): a
 version on a line of its own, then a line beginning with `- ` for each change, the newest version first. People see it
-in the app after an update. `SignRelease.java` also puts both into `latest.json`, so that they see it before the update,
+in the app after an update, at most the five latest versions. `SignRelease.java` also puts both into `latest.json`, so that they see it before the update,
 and stops if one of them doesn't begin with the version that is being released.
 
 ## Send to computer
@@ -196,8 +199,8 @@ To add words of your own, add them to `title-words.txt` or `cebuano-words.txt` t
 
 ## Roadmap
 
-The main plans are in the [front page's roadmap](../README.md#roadmap): large sheets, books, scans to Excel and Word, IDs ready
-to print on both sides, a better expenses spreadsheet and saving to Google Drive. The ideas below come on top of those.
+The main plans are in the [front page's roadmap](../README.md#roadmap): large sheets, books, scans to Excel and Word, a better
+expenses spreadsheet and saving to Google Drive. The ideas below come on top of those.
 
 **Desktop app.** Done for Windows (`../ScancadeDesktop`): receives scans and edits pages. Later:
 send files from the computer to the phone.

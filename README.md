@@ -33,8 +33,8 @@ Scancade is a document scanner in two parts that work together:
 
 - **Scancade for Android** photographs a page, finds its edges, flattens and cleans it, reads the text and
   files it under a sensible name.
-- **Scancade Desktop for Windows** receives your scans over your own Wi-Fi, encrypted, and edits pages on a
-  bigger screen.
+- **Scancade Desktop for Windows** receives your scans over your own Wi-Fi, encrypted, edits pages on a
+  bigger screen, and scans with a webcam.
 
 Everything happens on your own devices, in a navy and yellow pixel-art style.
 
@@ -50,6 +50,12 @@ Everything happens on your own devices, in a navy and yellow pixel-art style.
 | **Android** 8.0 or newer | [**Scancade-Android.apk**](https://github.com/Peripazine/Scancade/releases/latest/download/Scancade-Android.apk) | Open it on the phone, allow installing when asked, tap **Install**. |
 | **Windows** 10 or 11 | [**Scancade-Windows-Setup.exe**](https://github.com/Peripazine/Scancade/releases/latest/download/Scancade-Windows-Setup.exe) | Open it. If Windows warns, choose **More info › Run anyway**. Click through to **Finish**. On first start, allow **Private networks**. |
 | **Windows**, no install | [**Scancade-Windows-Portable.zip**](https://github.com/Peripazine/Scancade/releases/latest/download/Scancade-Windows-Portable.zip) | Extract it and open `Scancade.exe`. |
+
+> [!NOTE]
+> **Version 0.17.0 is a pre-release.** It adds IDs front and back and the preview on the phone, and the camera, ID photos,
+> IDs and text reading on the computer. The camera on the computer hasn't been tried with a real webcam yet. The links
+> above and **Update** in the apps give you 0.16.1 until it has. To try the new version now, get it from
+> [its own page](https://github.com/Peripazine/Scancade/releases/tag/v0.17.0).
 
 **Send your first scan:** put both devices on the same Wi-Fi, open a scan on the phone, tap the computer icon,
 then **Scan QR code on computer**. It arrives in `Downloads\Scancade`.
@@ -96,6 +102,8 @@ versions and changes are on the [Releases page](https://github.com/Peripazine/Sc
 - **ID photos, ready to print:** turn one photo into a sheet of **1×1**, **2×2**, passport or wallet photos. Scancade
   frames the face, you choose how many of each, and it prints in the real size on photo paper, A4 or bond paper.
   The camera can show an outline for your head and shoulders, for selfies too.
+- **IDs, front and back:** scan both sides and get a PDF in the card's real size, with both on one page, or on two pages
+  that line up when you print back to back.
 - **Edit later:** change the filter, corners, background or flattening of any saved page.
 
 ### Organize
@@ -111,6 +119,7 @@ versions and changes are on the [Releases page](https://github.com/Peripazine/Sc
 
 ### Share
 
+- **See it before you send it:** a preview shows the pages of the file with the layout, paper and hidden info you chose.
 - **PDF, JPG, PNG or text**, in full quality or as a smaller file for email.
 - **Paper sizes for PDFs:** A4, Letter, long bond (8.5 × 13 in), Legal or A5, ready to print, or fitted to the scan.
 - **Searchable PDFs:** the text can be searched and copied in any PDF reader.
@@ -124,16 +133,21 @@ versions and changes are on the [Releases page](https://github.com/Peripazine/Sc
 - **History** of received files, to open, find in File Explorer or delete.
 - **Full page editor** with the same filters, corners, flattening and background removal, for received scans
   and for pictures already on the computer.
+- **Scan with a webcam:** the one built into your computer, or any USB camera, with the page's corners shown live.
+- **ID photos and IDs, front and back**, made on the computer too.
+- **Reads the pages** with the text recognition of Windows: searchable PDFs, names from what's on the page, plain text,
+  and personal info blacked out in the copy you save.
 - **Light in the background:** keeps receiving while minimized and uses little memory.
 - **One installer for everything:** run it again to update, repair or uninstall Scancade. Uninstalling can keep
   your settings or remove everything, and never touches the scans you received.
 
 ## Privacy
 
-- Scanning, text recognition, naming and finding personal info all run **on the phone**.
+- Scanning, text recognition, naming and finding personal info all run **on the phone**, or on your computer when you
+  use the desktop app.
 - Scans leave the phone only when **you** share them or send them to your computer.
-- The **camera** is used only while you scan or take a photo. The live view is looked at on the phone, and only the
-  photos you take are kept.
+- The **camera** is used only while you scan or take a photo. The live view is looked at on that device, and only
+  the photos you take are kept.
 - Transfers are encrypted with **AES-256-GCM**, with a key that exists only in the QR code on your screen, and
   never go through the internet. The [transfer protocol](ScancadeAndroid/docs/TRANSFER_PROTOCOL.md) is documented.
 - The **update check** reads one small public file on GitHub with the newest version and what is new in it. It sends nothing
@@ -166,7 +180,7 @@ Planned for later versions, and the order may change. What is ticked is in the a
 
 - [x] **ID photos, ready to print:** turn a formal picture into **1×1 inch**, **2×2 inch** and other common sizes.
   Scancade crops it to the right shape, you choose how many pieces of each size you need, and it fills the sheet.
-- [ ] **IDs, front and back:** scan both sides of an ID and get a PDF in the card's real size, with both sides on one
+- [x] **IDs, front and back:** scan both sides of an ID and get a PDF in the card's real size, with both sides on one
   page, or on two pages that line up when you print back to back.
 - [x] **Paper sizes for PDFs:** choose A4, Letter, Legal, long bond paper (8.5 × 13 in) and more.
 

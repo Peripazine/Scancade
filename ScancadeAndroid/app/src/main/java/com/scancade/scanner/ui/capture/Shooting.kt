@@ -35,7 +35,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -65,14 +64,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.math.min
-
-/** Where a picture that is [proportion] times as wide as tall is, when it is shown as large as fits in the middle. */
-internal fun shownIn(space: Size, proportion: Float): Rect {
-    val h = min(space.height, space.width / proportion)
-    val w = h * proportion
-    return Rect(Offset((space.width - w) / 2, (space.height - h) / 2), Size(w, h))
-}
 
 /** A part of the picture that should be sharp: its middle, and how much of the picture's width it takes up. */
 internal class FocusArea(val middle: Spot, val size: Float)

@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "com.scancade.scanner"
-version = "0.11.1"
+version = "0.12.0"
 
 dependencies {
     implementation(compose.desktop.currentOs)
@@ -39,7 +39,7 @@ kotlin {
 tasks.test {
     maxHeapSize = "2g"
     // Several groups of tests at a time, on computers that have the room for it.
-    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 4)
+    maxParallelForks = (Runtime.getRuntime().availableProcessors() / 4).coerceIn(1, 6)
     // A stuck test fails the run instead of hanging it (all of them together take about a minute).
     timeout.set(Duration.ofMinutes(10))
     // Pictures of every screen, for checking the look: build/screens/*.png
@@ -77,6 +77,7 @@ tasks.register<JavaExec>("memoryCheck") {
     description = "Opens the real window (127.0.0.1 only), edits made-up photos in it and prints the memory it takes"
     classpath = sourceSets["test"].runtimeClasspath
     mainClass.set("com.scancade.scanner.desktop.MemoryCheckKt")
+    System.getProperty("scancade.shot")?.let { systemProperty("scancade.shot", it) }
     jvmArgs(*smallMemory)
 }
 

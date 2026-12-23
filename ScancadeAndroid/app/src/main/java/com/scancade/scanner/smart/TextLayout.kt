@@ -15,7 +15,10 @@ data class Box(val left: Float, val top: Float, val right: Float, val bottom: Fl
 }
 
 /** [sure] is how sure the text reader was of the word, 0 to 1. */
-class OcrWord(val text: String, val box: Box, val sure: Float = 1f)
+class OcrWord(val text: String, val box: Box, val sure: Float = 1f) {
+    /** The same word in the same picture at another size. */
+    fun scaled(sx: Float, sy: Float) = OcrWord(text, Box(box.left * sx, box.top * sy, box.right * sx, box.bottom * sy), sure)
+}
 
 class OcrLine(val words: List<OcrWord>) {
     val text: String = words.joinToString(" ") { it.text }

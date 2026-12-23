@@ -49,8 +49,13 @@ The rest of this guide explains each step and every screen.
 | Windows 10 or 11, 64-bit | [`Scancade-Windows-Setup.exe`][setup] (installer, recommended) |
 | Windows, without installing | [`Scancade-Windows-Portable.zip`][portable] |
 
-The links always give the newest version. All files, and what changed in each version, are on the
+The links always give the newest finished version. All files, and what changed in each version, are on the
 [Releases page][releases].
+
+**0.17.0 is a pre-release.** These parts of the guide are only about that version (0.12.0 on the computer): the ID front
+and back, the preview of a file, and on the computer the camera, IDs, ID photos and the text on the pages. To try it, get
+the files from [its own page](https://github.com/Peripazine/Scancade/releases/tag/v0.17.0) and install them over the
+version you have. Your scans and settings stay.
 
 ---
 
@@ -180,9 +185,12 @@ Tap a scan to open it.
   reminder, and personal info it noticed (card or ID numbers, emails, phone numbers). Tap the type to
   change it.
 - **Add pages:** **Use camera** or **Import photos**.
-- **Share:** choose **PDF**, **Images (JPG)**, **Images (PNG)** or **Text (TXT)**; **Full quality** or
+- **Share** first shows **how the file will look**: its pages with the layout and paper you choose, and with personal
+  info covered if you hide it. Tap a page to see it large. Then choose **PDF**, **Images (JPG)**, **Images (PNG)**
+  or **Text (TXT)**; **Full quality** or
   **Smaller file** (for email limits). PNG keeps every detail of the saved page, but the files are several
-  times larger than JPG. For a PDF, choose the **Paper size**: **A4**, **Letter** (short bond), **Long bond**
+  times larger than JPG. For a PDF, choose the **Layout** (**Full pages**, or one for
+  [IDs](#an-id-front-and-back)) and the **Paper size**: **A4**, **Letter** (short bond), **Long bond**
   (8.5 × 13 inches), **Legal**, **A5**, or **Fit to scan** (no white around the page, for reading on a
   screen). A wide page gets the same paper on its side, and Scancade remembers your choice. When you print
   it, load the same paper and choose "Actual size" or 100%.
@@ -247,6 +255,26 @@ the photos can come out too small. Then cut along the thin grey lines.
 
 Scancade doesn't change the background or the face. Some offices ask for a certain background color, size or head
 height, so check their rules first. The photo isn't added to your scans, and Scancade deletes its copy when you go back.
+
+### An ID, front and back
+
+Scan both sides of an ID and get a PDF in its real size. On the home screen, tap **Scan ID** next to **ID front and
+back**.
+
+1. Take a photo of the **front**, check the corners and the filter as usual, and tap **Scan the back**.
+2. Turn the ID over and take a photo of the **back**. (If only one side matters, tap **Front only** instead.)
+3. Tap **Save**. Both sides are one scan, of the type **ID / Card**.
+4. Open it and tap **Share** or the **computer icon**. For an ID, the PDF starts with the layout you used last:
+   - **ID, one page:** both sides below each other, with room to sign, like a photocopy.
+   - **ID, back to back:** two pages that line up, for printing on both sides of the paper.
+   - **Size of the ID:** **ID card** (8.6 × 5.4 cm: national IDs, licenses, bank and school cards), **Large ID** or
+     **Passport page**.
+
+**When you print:** choose "Actual size" or 100% in the print window, or the ID comes out too small. For back to back,
+switch on printing on both sides; either way of turning the paper lines up.
+
+An ID you scanned earlier works too: open it, tap **Share** and choose one of the ID layouts. Give copies of an ID only
+to people and offices you trust.
 
 ### Reminders
 
@@ -329,7 +357,8 @@ browser, and you replace the folder with the newer one. To remove it, delete the
 1. Put the phone and the computer on the **same Wi-Fi** (not a guest network). In Windows, that Wi-Fi
    should be **Private**: *Settings › Network & internet › Wi-Fi ›* your network *› Network profile type*.
 2. Open Scancade on the computer. It shows a QR code.
-3. On the phone, open a scan and tap the **computer icon** at the top. Choose the format, then tap
+3. On the phone, open a scan and tap the **computer icon** at the top. You see how the file will look. Choose the
+   format, then tap
    **Scan QR code on computer** and point the camera at the code on the screen. (The first time, the
    phone may take a moment to fetch Google's QR reader.)
 4. The files arrive in **Downloads\Scancade** on the computer and appear in the **History**. A scan sent as
@@ -360,7 +389,35 @@ phone, ends that.
   **Flatten page**; **Use on every page** gives all pages one filter; the arrows move pages. **Save**
   makes a new PDF, JPGs or PNGs and never changes the file you opened. For a PDF you choose the same
   **paper sizes** as on the phone. Several pictures are saved together in a folder of their own.
-- Reading the text on a page and turning pages upright by their text work only on the phone.
+- **Text on the pages:** Scancade reads it on your computer with the text recognition that is part of Windows. PDFs can
+  be searched, **Text** saves only the text, a new scan gets a name from what is on it, and **Hide personal info** blacks
+  out card, ID and account numbers, emails and phone numbers. It can't read handwriting, so look at the result before
+  you share it. If your Windows has no text recognition, these choices aren't shown.
+- Turning pages upright by their text and correcting misread words in names work only on the phone.
+
+### Scan with a camera on the computer
+
+Click **Camera** at the top. Scancade uses the camera built into your computer, or a **USB camera** you plug in: it
+appears by itself. With more than one, choose which to use on the right.
+
+1. Hold the page flat in front of the camera, with light on it. A yellow frame shows the page as Scancade sees it. You
+   can switch that off with **Show the corners**.
+2. Click **Take photo** for each page, then **Done**. The pages open in the editor, where you can move the corners,
+   change the filter and save.
+
+In the editor, the camera button beside **Add pictures** adds more pages. Most webcams take smaller photos than a phone,
+so small print looks better when you scan it with the phone.
+
+### IDs and ID photos on the computer
+
+Click **IDs** at the top.
+
+- **ID photos:** **Take photo** opens the camera with an outline for your head and shoulders (switch it off with **Frame
+  guide**), or use **Choose photo**. Drag the photo and turn the mouse wheel until the head fits the oval, then choose
+  how many of each size you need, and the paper. **Save** makes a PDF or JPG. The sizes and tips are the same as
+  [on the phone](#id-photos).
+- **ID front and back:** **Use camera** takes the front, then the back. **Choose pictures** uses two you have already.
+  Then **Save** with one of the [layouts for IDs](#an-id-front-and-back).
 
 ---
 
@@ -375,6 +432,8 @@ phone, ends that.
 | "The computer did not accept the code" | The code changed. Scan the code on the screen again. |
 | "Scancade may not use the camera" | Open the phone's settings, then *Apps › Scancade › Permissions › Camera*, and allow it. You can still use **Import** without it. |
 | The yellow frame doesn't find the page | Keep all four corners in the picture with a little of the table around them, on a table of another colour. **Light** helps in the dark. You can take the photo anyway and set the corners afterwards. |
+| "No camera found" on the computer | Plug in a USB camera, and it appears by itself. If it doesn't, try another USB port, or open the *Camera* app of Windows to see whether it works there. |
+| "The camera isn't available" on the computer | Close other programs that use the camera, such as video calls. If Windows blocks it, click **Open Windows' settings** and allow desktop apps to use the camera. |
 | The page comes out blurry | Take the photo a little farther away, about 30 cm from the page: most cameras can't focus closer. Tap the text to focus on it, and hold still until the next screen opens. More light helps too. |
 | I can't choose 50 MP or more | Many phones keep their largest size for their own camera app. Scancade shows every size it gets, and 12 MP is plenty for a sharp page. If you want to use your phone's app instead, switch off **Live view** in **Settings**, or import the photo. |
 | The corners are wrong | Drag them before tapping **Next**, or later with **Edit › Corners**. |
@@ -398,8 +457,8 @@ phone, ends that.
 ## 8. Privacy
 
 - No account, no ads, no cloud. Scanning, text reading, naming and finding personal info all happen on
-  the phone.
-- The camera is on only while you scan or take a photo. What it sees is looked at on the phone, and only the
+  the phone, or on your computer when you use the desktop app.
+- The camera is on only while you scan or take a photo. What it sees is looked at on that device, and only the
   photos you take are kept.
 - Your scans leave the phone only when you share them, or send them to your own computer over Wi-Fi,
   encrypted.

@@ -7,7 +7,6 @@ import com.scancade.scanner.desktop.receive.ReceiveListener
 import com.scancade.scanner.desktop.receive.ReceiveServer
 import com.scancade.scanner.desktop.receive.ReceivedFile
 import com.scancade.scanner.desktop.receive.ServerConfig
-import com.scancade.scanner.export.PaperSize
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -259,9 +258,10 @@ class ReceiverModel(
         persist()
     }
 
-    fun setPaper(paper: PaperSize) {
-        if (paper == _prefs.value.paper) return
-        _prefs.update { it.copy(paper = paper) }
+    /** Remembers what was chosen on one of the screens. */
+    fun remember(change: (Prefs) -> Prefs) {
+        if (change(_prefs.value) == _prefs.value) return
+        _prefs.update(change)
         persist()
     }
 

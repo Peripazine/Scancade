@@ -67,16 +67,21 @@ import com.scancade.scanner.data.PageFilter
 import com.scancade.scanner.desktop.edit.EditPage
 import com.scancade.scanner.desktop.edit.Editor
 import com.scancade.scanner.desktop.edit.SaveFormat
+import com.scancade.scanner.desktop.edit.SaveOptions
 import com.scancade.scanner.desktop.plural
+import com.scancade.scanner.export.CardSize
+import com.scancade.scanner.export.PageLayout
 import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.imaging.Corners
 import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.imaging.PictureFiles
 import com.scancade.scanner.imaging.Raster
 import com.scancade.scanner.imaging.Spot
+import com.scancade.scanner.smart.SensitiveType
 import com.scancade.scanner.ui.pixel.ButtonKind
 import com.scancade.scanner.ui.pixel.DeckItem
 import com.scancade.scanner.ui.pixel.PixelButton
+import com.scancade.scanner.ui.pixel.PixelCheckRow
 import com.scancade.scanner.ui.pixel.PixelChip
 import com.scancade.scanner.ui.pixel.PixelDialog
 import com.scancade.scanner.ui.pixel.PixelIconButton
@@ -102,7 +107,8 @@ class EditorActions(
     /** Back to the main screen. The editor has already asked, if changes would be lost. */
     val leave: () -> Unit = {},
     val addPictures: () -> Unit = {},
-    val save: (name: String, format: SaveFormat, paper: PaperSize) -> Unit = { _, _, _ -> },
+    val useCamera: () -> Unit = {},
+    val save: (name: String, format: SaveFormat, options: SaveOptions) -> Unit = { _, _, _ -> },
 )
 
 /** How far saving has got: [done] of [total] pages made. */
@@ -125,8 +131,8 @@ fun EditorScreen(
     actions: EditorActions,
     startCropping: Boolean = false,
     startDialog: EditorDialog? = null,
-    /** The paper offered for a PDF. */
-    paper: PaperSize = PaperSize.A4,
+    /** What is chosen already when the Save window opens. */
+    usual: SaveOptions = SaveOptions(),
 ) {
     var cropping by remember(editor) { mutableStateOf(startCropping) }
     var dialog by remember(editor) { mutableStateOf(startDialog) }
@@ -146,6 +152,16 @@ fun EditorScreen(
         }
     }
 
+    /** From what is written on the pages. */
+    var readName by remember(editor) { mutableStateOf<String?>(null) }
+    val readFrom = editor.pages.take(3).filter { it.looked }.map { it.lookKey }
+    LaunchedEffect(editor, readFrom) {
+        if (!editor.isUnnamed || !editor.canRead || readFrom.isEmpty()) return@LaunchedEffect
+        // Corners move many times a second while dragged.
+        delay(400)
+        attempt(readingWork) { editor.nameFromText() }?.let { readName = it }
+    }
+
     val page = editor.selected
     val busy = saving != null
     val back = {
@@ -156,6 +172,7 @@ fun EditorScreen(
     Column(Modifier.fillMaxSize()) {
         PixelTopBar(editor.title, back, busy = busy) {
             PixelButton("Add pictures", actions.addPictures, icon = PixelIcons.AddPage, kind = ButtonKind.SECONDARY, enabled = !busy && !cropping)
+            PixelIconButton(PixelIcons.Camera, "Add pages with the camera", actions.useCamera, enabled = !busy && !cropping)
             Spacer(Modifier.width(6.dp))
             PixelButton("Save", { dialog = EditorDialog.SAVE }, icon = PixelIcons.Check, enabled = !busy && !cropping && editor.pages.isNotEmpty())
         }
@@ -188,7 +205,7 @@ fun EditorScreen(
 
     when (dialog) {
         EditorDialog.SAVE -> SaveDialog(
-            editor.suggestedName, editor.pages.size, folder, paper, saving, saveProblem,
+            readName ?: editor.suggestedName, editor.pages.size, folder, usual, editor.canRead, saving, saveProblem,
             onSave = actions.save,
             onCancel = { if (!busy) dialog = null },
         )
@@ -516,15 +533,22 @@ private fun SaveDialog(
     suggested: String,
     pages: Int,
     folder: Path,
-    usualPaper: PaperSize,
+    usual: SaveOptions,
+    /** Whether the text on the pages can be read, to save it or to find what should be hidden. */
+    canRead: Boolean,
     saving: Saving?,
     problem: String?,
-    onSave: (String, SaveFormat, PaperSize) -> Unit,
+    onSave: (String, SaveFormat, SaveOptions) -> Unit,
     onCancel: () -> Unit,
 ) {
-    var name by remember { mutableStateOf(suggested) }
+    /** Null until the user types: a better name may still be read from the pages. */
+    var typed by remember { mutableStateOf<String?>(null) }
+    val name = typed ?: suggested
     var format by remember { mutableStateOf(SaveFormat.PDF) }
-    var paper by remember { mutableStateOf(usualPaper) }
+    var options by remember { mutableStateOf(usual) }
+    var hide by remember { mutableStateOf(false) }
+    var kinds by remember { mutableStateOf(SensitiveType.entries.toSet()) }
+    val save = { onSave(name.trim(), format, options.copy(redact = if (hide) kinds else emptySet())) }
     val ready = saving == null && name.isNotBlank()
     PixelDialog(
         title = "Save ${plural(pages, "page")}",
@@ -534,41 +558,58 @@ private fun SaveDialog(
         modifier = Modifier.widthIn(max = 620.dp),
         buttons = {
             PixelButton("Cancel", onCancel, kind = ButtonKind.SECONDARY, enabled = saving == null)
-            PixelButton("Save", { onSave(name.trim(), format, paper) }, icon = PixelIcons.Check, enabled = ready)
+            PixelButton("Save", save, icon = PixelIcons.Check, enabled = ready)
         },
     ) {
         // Only this while saving, and a problem first of all: in a low window the rest reaches below the edge.
         if (saving != null) {
-            Text(listOfNotNull(name.trim(), format.label, paper.label.takeIf { format == SaveFormat.PDF }).joinToString(" · "), style = MaterialTheme.typography.bodyLarge)
+            Text(listOfNotNull(name.trim(), format.label, options.paper.label.takeIf { format == SaveFormat.PDF }).joinToString(" · "), style = MaterialTheme.typography.bodyLarge)
             Text("Saving page ${min(saving.done + 1, saving.total)} of ${saving.total}…", style = MaterialTheme.typography.bodyMedium, color = Px.Yellow)
             PixelProgress(progress = if (saving.total == 0) null else saving.done / saving.total.toFloat())
             return@PixelDialog
         }
         if (problem != null) Text(problem, style = MaterialTheme.typography.bodyMedium, color = Px.Coral)
         Text("Name", style = MaterialTheme.typography.labelLarge, color = Px.Muted)
-        FileNameField(name, onChange = { name = it }, onDone = { if (ready) onSave(name.trim(), format, paper) })
+        FileNameField(name, onChange = { typed = it }, onDone = { if (ready) save() })
         Text("Save as", style = MaterialTheme.typography.labelLarge, color = Px.Muted)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            SaveFormat.entries.forEach { option ->
+            SaveFormat.entries.filter { canRead || it != SaveFormat.TEXT }.forEach { option ->
                 PixelChip(option.label, selected = option == format, onClick = { format = option })
             }
         }
         Text(
             when {
-                format == SaveFormat.PDF -> "One PDF with every page, like the phone makes."
+                format == SaveFormat.PDF -> "One PDF with every page, like the phone makes." + if (canRead) " You can search it and copy its text." else ""
+                format == SaveFormat.TEXT -> "Only the text that can be read on ${if (pages == 1) "the page" else "the pages"}. Printed text works best."
                 pages == 1 -> "One ${format.label} picture."
                 else -> "One ${format.label} picture for each page, in a folder of their own."
             } + if (format == SaveFormat.PNG) " PNG keeps every detail, but the files are much larger than JPG." else "",
             style = MaterialTheme.typography.bodyMedium,
         )
         if (format == SaveFormat.PDF) {
-            Text("Paper size", style = MaterialTheme.typography.labelLarge, color = Px.Muted)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PaperSize.entries.forEach { size ->
-                    PixelChip(size.label, selected = size == paper, onClick = { paper = size })
+            val (paper, layout, card) = options
+            Choice("Layout", PageLayout.entries, layout, { it.label }, layout.about) { options = options.copy(layout = it) }
+            if (layout.isId) Choice("Size of the ID", CardSize.entries, card, { it.label }, card.about) { options = options.copy(card = it) }
+            Choice(
+                "Paper size", PaperSize.entries, paper, { it.label },
+                when {
+                    !layout.isId -> paper.about
+                    paper == PaperSize.FIT -> "The page is only as large as the ID: for card printers, or to show it on a screen."
+                    else -> paper.about + " Print it at \"Actual size\" or 100%, or the ID comes out too small."
+                },
+            ) { options = options.copy(paper = it) }
+        }
+        if (canRead) {
+            PixelSwitchRow("Hide personal info", "Blacks out card, ID and account numbers, emails and phone numbers", hide, { hide = it })
+            if (hide) {
+                for (pair in SensitiveType.entries.chunked(2)) Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    for (type in pair) Box(Modifier.weight(1f)) {
+                        PixelCheckRow(type.label, type in kinds, { on -> kinds = if (on) kinds + type else kinds - type })
+                    }
+                    if (pair.size == 1) Spacer(Modifier.weight(1f))
                 }
+                Text("What can't be read, such as handwriting, isn't found. Look at the result before you share it.", style = MaterialTheme.typography.bodyMedium, color = Px.Yellow)
             }
-            Text(paper.about, style = MaterialTheme.typography.bodyMedium)
         }
         Text("Saved in $folder. The files you opened are not changed.", style = MaterialTheme.typography.bodySmall, color = Px.Teal)
     }
@@ -610,6 +651,7 @@ private fun FileNameField(name: String, onChange: (String) -> Unit, onDone: () -
  */
 private val pageWork = Dispatchers.Default.limitedParallelism(2)
 private val thumbnailWork = Dispatchers.Default.limitedParallelism(1)
+private val readingWork = Dispatchers.Default.limitedParallelism(1)
 
 /** Does [work] in the background; null if it fails (the screen then keeps what it shows). */
 private suspend fun <T> attempt(on: CoroutineDispatcher = pageWork, work: () -> T): T? = try {

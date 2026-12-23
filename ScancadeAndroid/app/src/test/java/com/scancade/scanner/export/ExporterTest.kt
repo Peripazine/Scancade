@@ -14,6 +14,7 @@ import com.scancade.scanner.data.ScannedPage
 import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.ocr.TextReader
 import com.scancade.scanner.smart.OcrLine
+import com.scancade.scanner.smart.SensitiveDataDetector
 import com.scancade.scanner.smart.SensitiveType
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -56,6 +57,47 @@ class ExporterTest {
         assertFalse(full.files.single().parentFile!!.exists())
     }
 
+    /** What is shown before sending must be what is then sent. */
+    @Test
+    fun thePreviewIsLaidOutLikeTheFile() {
+        val number = """(-?[\d.]+)"""
+        val sizes = listOf(600 to 400, 600 to 400)
+        for (layout in PageLayout.entries) for (paper in PaperSize.entries) {
+            val options = ExportOptions(paper = paper, layout = layout, searchablePdf = false)
+            val name = "$layout, $paper"
+            val pdf = export(options, 600, 400).files.single().readText(Charsets.ISO_8859_1)
+            val preview = PreviewPages.of(sizes, options)
+            val boxes = Regex("""/MediaBox \[0 0 $number $number]""").findAll(pdf).map { it.groupValues.drop(1).map(String::toFloat) }.toList()
+            assertEquals(name, boxes.size, preview.size)
+            preview.zip(boxes).forEach { (page, box) ->
+                assertEquals(name, box[0], page.width, 0.01f)
+                assertEquals(name, box[1], page.height, 0.01f)
+            }
+            assertEquals(name, listOf(0, 1), preview.flatMap { it.pictures }.map { it.scan })
+            val places = preview.flatMap { page -> page.pictures.map { listOf(it.x, page.height - it.y - it.height) } }
+            val real = (if (layout == PageLayout.FULL) Regex("""q $number 0 0 $number $number $number cm""") else Regex("""q ($number) 0 0 1 $number $number cm"""))
+                .findAll(pdf).map { it.groupValues.takeLast(2).map(String::toFloat) }.toList()
+            assertEquals(name, 2, real.size)
+            places.zip(real).forEach { (a, b) -> for (i in 0..1) assertEquals("$name: $places, $real", b[i], a[i], 0.02f) }
+        }
+        assertEquals("pictures have no paper around them", listOf(600f to 400f, 600f to 400f), PreviewPages.of(sizes, ExportOptions(ExportFormat.JPEG)).map { it.width to it.height })
+        assertTrue(PreviewPages.of(sizes, ExportOptions(ExportFormat.TEXT)).isEmpty())
+    }
+
+    @Test
+    fun thePreviewCoversWhatTheFileHides() = runBlocking {
+        val redact = SensitiveType.entries.toSet()
+        val sent = ImageProcessor.decode(export(ExportOptions(ExportFormat.PNG, redact = redact)).files.first().path, 700)
+        val page = repository.getPages(exported).first()
+        val exporter = app.container.exporter
+        val shown = exporter.preview(page, 700, redact, exporter.read(page))
+        val open = exporter.preview(page, 700, emptySet(), null)
+        assertEquals(sent.width to sent.height, shown.width to shown.height)
+        fun black(b: Bitmap) = IntArray(b.width * b.height).also { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height) }.count { Color.red(it) + Color.green(it) + Color.blue(it) < 60 }
+        assertTrue("something is covered", black(shown) > black(open) + 500)
+        assertEquals("as much as in the file", black(sent).toFloat(), black(shown).toFloat(), black(sent) * 0.05f)
+    }
+
     /** On every paper, the hidden text must lie on the words in the picture, or searching would mark the wrong place. */
     @Test
     fun thePagesOfAPdfHaveTheChosenPaper() {
@@ -77,6 +119,35 @@ class ExporterTest {
             assertEquals(name, h / 20f / w, (wordX - x) / imageW, 0.01f)
             assertEquals(name, 1 - 1.7f / 20, (wordY - y) / imageH, 0.02f)
         }
+    }
+
+    /** An ID's text must lie on the words too, also on a side that had to be turned. */
+    @Test
+    fun idsArePrintedInTheirRealSize() {
+        val number = """(-?[\d.]+)"""
+        for (layout in PageLayout.entries.filter { it.isId }) {
+            val made = export(ExportOptions(layout = layout), 1600, 1000).files.single()
+            System.getenv("SCANCADE_SHOTS")?.let { made.copyTo(java.io.File(it, "id-$layout.pdf"), overwrite = true) }
+            val pdf = made.readText(Charsets.ISO_8859_1)
+            val pages = CardPages.of(List(2) { 1600 to 1000 }, CardSize.CARD, layout, PaperSize.A4)
+            val boxes = Regex("""/MediaBox \[0 0 $number $number]""").findAll(pdf).map { it.groupValues[1].toFloat() to it.groupValues[2].toFloat() }.toList()
+            assertEquals(pages.map { it.width to it.height }, boxes)
+            val places = Regex("""q 1 0 0 1 $number $number cm""").findAll(pdf).map { it.groupValues[1].toFloat() to it.groupValues[2].toFloat() }.toList()
+            assertEquals(2, places.size)
+            pages.flatMap { page -> page.sides.map { page to it } }.zip(places).forEach { (at, place) ->
+                assertEquals(at.second.x, place.first, 0.01f)
+                assertEquals(at.first.height - at.second.y - at.second.height, place.second, 0.01f)
+            }
+            val sizes = Regex("""$number 0 0 $number $number $number cm /Im""").findAll(pdf).map { it.groupValues.drop(1).map(String::toFloat) }.toList()
+            for ((w, h, x, y) in sizes) assertEquals(listOf(242.65f, 153.07f, 0f, 0f), listOf(w, h, x, y))
+            assertEquals("no more detail than a printer shows", List(2) { 1600 to 1000 }, pdfImageSizes(ExportResult(listOf(made), "", 0)))
+            val (wordX, wordY) = Regex("""1 0 0 1 $number $number Tm \(Contact""").find(pdf)!!.groupValues.drop(1).map(String::toFloat)
+            assertEquals(1000 / 20f / 1600, wordX / 242.65f, 0.01f)
+            assertEquals(1 - 1.7f / 20, wordY / 153.07f, 0.02f)
+        }
+        val hidden = export(ExportOptions(layout = PageLayout.ID_ONE_PAGE, redact = setOf(SensitiveType.EMAIL)), 1600, 1000)
+        assertEquals(2, hidden.redactedCount)
+        assertFalse("juan" in hidden.files.single().readText(Charsets.ISO_8859_1))
     }
 
     @Test
@@ -121,7 +192,7 @@ class ExporterTest {
         val pictures = export(ExportOptions(format = ExportFormat.JPEG, redact = setOf(SensitiveType.EMAIL)), 200, 300)
         assertEquals("Contact hidden" to listOf("Contact hidden_1.jpg", "Contact hidden_2.jpg"), pictures.folder to pictures.files.map { it.name })
         assertEquals("one file needs no folder", null, export(ExportOptions(), 200, 300).folder)
-        assertEquals("Call hidden or hidden", Exporter.withoutPersonalInfo("Call 0917 555 0123 or juan@example.com", SensitiveType.entries.toSet()))
+        assertEquals("Call hidden or hidden", SensitiveDataDetector.withoutPersonalInfo("Call 0917 555 0123 or juan@example.com", SensitiveType.entries.toSet()))
     }
 
     @Test
