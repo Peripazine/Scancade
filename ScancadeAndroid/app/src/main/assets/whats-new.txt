@@ -1,0 +1,18 @@
+0.16.1
+- What's new: Scancade now tells you here what has changed, before and after an update. You find it again under Settings › Updates.
+
+0.15.0
+- ID photos, ready to print: turn one photo into a sheet of 1×1, 1.5×1.5, 2×2, passport or wallet photos.
+- Live view: a yellow frame follows the page while you point the camera at it. You can switch it off in Settings.
+- Photo quality: choose HD, FHD, 4K or more, as far as your phone's camera allows.
+- Focus: tap a spot in the camera to make it sharp.
+- Unrecognized: scans whose type Scancade couldn't tell are kept together. Hold one and tap Set type to sort it.
+- Skip on the corners screen keeps the whole photo instead of throwing it away.
+- Pale pages on patterned cloth are found much more reliably.
+
+0.14.0
+- One-tap updates: Scancade downloads a new version by itself and checks that it is the real one.
+- Clearer messages when there is no internet, or when a Wi-Fi wants you to sign in first.
+
+0.13.0
+- Paper sizes for PDFs: A4, Letter, Long bond, Legal, A5, or a page that fits the scan.

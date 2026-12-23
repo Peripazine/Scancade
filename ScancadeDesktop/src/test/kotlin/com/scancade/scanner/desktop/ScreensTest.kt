@@ -5,6 +5,7 @@ import com.scancade.scanner.desktop.receive.ReceivedFile
 import com.scancade.scanner.desktop.ui.AppIcon
 import com.scancade.scanner.desktop.ui.Confirm
 import com.scancade.scanner.desktop.ui.ConfirmDialog
+import com.scancade.scanner.desktop.ui.NewsDialog
 import com.scancade.scanner.desktop.ui.Notice
 import com.scancade.scanner.desktop.ui.NoticeBar
 import com.scancade.scanner.desktop.ui.ReceiveActions
@@ -21,6 +22,7 @@ import com.scancade.scanner.desktop.ui.VERSION
 import com.scancade.scanner.transfer.PairingInfo
 import com.scancade.scanner.ui.pixel.PixelIcons
 import com.scancade.scanner.ui.theme.ScancadeTheme
+import com.scancade.scanner.update.News
 import com.scancade.scanner.update.UpdateState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -150,6 +152,9 @@ class ScreensTest {
         ).forEach { (name, getting) ->
             shoot(name) { ReceiveScreen(ready, Activity.Waiting, emptyList(), prefs, ReceiveActions(), now, notice = { UpdateNotice("0.9.0", UpdateActions(), getting) }) }
         }
+        val news = News.read(UpdateFile.ownNews())
+        shoot("n1-news-after-update") { ReceiveScreen(ready, Activity.Waiting, emptyList(), prefs, ReceiveActions(), now); NewsDialog(news.take(1)) {} }
+        shoot("n2-all-news") { SettingsScreen(prefs, VERSION, 0, SettingsActions()); NewsDialog(news) {} }
         // Too plain for the check that something is drawn.
         ScreenRender.save(ScreenRender.render(1f) { ScancadeTheme { UpdatingScreen() } }, "8-updating@100")
         shoot("8-settings-downloading") {

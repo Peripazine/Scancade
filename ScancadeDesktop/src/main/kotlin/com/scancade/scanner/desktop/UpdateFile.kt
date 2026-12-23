@@ -27,6 +27,14 @@ class UpdateFile(private val file: Path) : UpdateNotes {
         get() = props.getProperty("newest")
         set(value) = keep("newest", value)
 
+    override var news: String?
+        get() = props.getProperty("news")
+        set(value) = keep("news", value)
+
+    override var seen: String?
+        get() = props.getProperty("seen")
+        set(value) = keep("seen", value)
+
     override var quietUntil: Long
         get() = props.getProperty("quietUntil")?.toLongOrNull() ?: 0
         set(value) = keep("quietUntil", value.toString())
@@ -46,5 +54,8 @@ class UpdateFile(private val file: Path) : UpdateNotes {
 
     companion object {
         fun defaultFile(): Path = SettingsStore.homeFolder().resolve("updates.properties")
+
+        /** The whats-new.txt that is packed into the app. */
+        fun ownNews(): String = UpdateFile::class.java.getResourceAsStream("/whats-new.txt")?.use { it.readBytes().toString(Charsets.UTF_8) }.orEmpty()
     }
 }

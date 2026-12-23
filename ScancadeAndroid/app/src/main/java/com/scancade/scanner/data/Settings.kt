@@ -75,6 +75,12 @@ class Settings(context: Context) {
         override var newest: String?
             get() = prefs.getString(KEY_UPDATE_NEWEST, null)
             set(value) = prefs.edit().putString(KEY_UPDATE_NEWEST, value).apply()
+        override var news: String?
+            get() = prefs.getString(KEY_UPDATE_NEWS, null)
+            set(value) = prefs.edit().putString(KEY_UPDATE_NEWS, value).apply()
+        override var seen: String?
+            get() = prefs.getString(KEY_UPDATE_SEEN, null)
+            set(value) = prefs.edit().putString(KEY_UPDATE_SEEN, value).apply()
         override var quietUntil: Long
             get() = prefs.getLong(KEY_UPDATE_QUIET, 0)
             set(value) = prefs.edit().putLong(KEY_UPDATE_QUIET, value).apply()
@@ -161,6 +167,8 @@ class Settings(context: Context) {
         const val KEY_UPDATE_AUTOMATIC = "update_automatic"
         const val KEY_UPDATE_LOOKED = "update_looked_at"
         const val KEY_UPDATE_NEWEST = "update_newest"
+        private const val KEY_UPDATE_NEWS = "update_news"
+        private const val KEY_UPDATE_SEEN = "update_seen"
         const val KEY_UPDATE_QUIET = "update_quiet_until"
     }
 }

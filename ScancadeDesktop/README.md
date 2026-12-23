@@ -36,7 +36,8 @@ and `/SILENT` alone keeps the settings. When Scancade updates itself, it starts 
 `/SILENT /UPDATING`: it waits until Scancade has closed, updates it and opens it again. Received scans are never deleted. Its pictures are drawn by
 `InstallerPicturesTest` into `build\screens`; copies are kept beside the script.
 
-**For a release:** raise `version` in `build.gradle.kts` and `VERSION` in `App.kt`; never change `AppId`
+**For a release:** raise `version` in `build.gradle.kts` and `VERSION` in `App.kt`, and write what is new at the top of
+`src/main/resources/whats-new.txt`, which people see in the app before and after the update; never change `AppId`
 in `installer.iss`, or the new installer won't find the old one. Upload the installer as
 `Scancade-Windows-Setup.exe` and the zipped `Scancade` folder as `Scancade-Windows-Portable.zip`, so
 the download links in the guide keep working. Zip it with `jar cfM Scancade-Windows-Portable.zip -C build\compose\binaries\main\app Scancade`:

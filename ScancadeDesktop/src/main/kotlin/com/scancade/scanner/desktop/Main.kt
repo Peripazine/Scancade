@@ -50,7 +50,7 @@ fun main() {
         SettingsStore(SettingsStore.defaultFile()), HistoryStore(HistoryStore.defaultFile()), scope, loopbackOnly, recycle = recycle,
     )
     model.start()
-    val updates = Updates("desktop", VERSION, UpdateFile(UpdateFile.defaultFile()))
+    val updates = Updates("desktop", VERSION, UpdateFile(UpdateFile.defaultFile()), ownNews = UpdateFile::ownNews)
     // A portable copy is only a folder: its owner replaces it, and the browser gets the new one.
     val download = if (!Platform.isInstalled) null else {
         UpdateDownload("desktop", "Scancade-Windows-Setup.exe", VERSION, SettingsStore.homeFolder().resolve("updates").toFile(), scope)

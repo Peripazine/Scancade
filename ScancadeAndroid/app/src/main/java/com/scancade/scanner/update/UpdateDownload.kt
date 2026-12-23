@@ -23,6 +23,7 @@ import java.security.KeyFactory
 import java.security.MessageDigest
 import java.security.PublicKey
 import java.security.Signature
+import java.security.SignatureException
 import java.security.spec.X509EncodedKeySpec
 import java.util.Base64
 import kotlin.coroutines.coroutineContext
@@ -189,15 +190,7 @@ class UpdateDownload(
 
     private fun releaseIn(answer: String): Release {
         try {
-            val all = JSONObject(answer)
-            val text = all.getString("signed")
-            val real = Signature.getInstance("SHA256withRSA").run {
-                initVerify(key())
-                update(text.toByteArray())
-                verify(Base64.getDecoder().decode(all.getString("signature")))
-            }
-            if (!real) throw notReal()
-            val signed = JSONObject(text)
+            val signed = signed(answer, key())
             val version = signed.getString(app).also { require(Updates.isVersion(it)) }
             val tag = signed.getString("release")
             val about = signed.getJSONObject("files").getJSONObject(file)
@@ -242,6 +235,19 @@ class UpdateDownload(
     companion object {
         /** Unpacked, an update takes more room than its download. */
         private const val ROOM_TO_INSTALL = 100L * 1024 * 1024
+
+        /** The part of latest.json that is signed with [key]. Anything else is an error of one kind or another. */
+        internal fun signed(answer: String, key: PublicKey): JSONObject {
+            val all = JSONObject(answer)
+            val text = all.getString("signed")
+            val real = Signature.getInstance("SHA256withRSA").run {
+                initVerify(key)
+                update(text.toByteArray())
+                verify(Base64.getDecoder().decode(all.getString("signature")))
+            }
+            if (!real) throw SignatureException("The signature is not from the release key.")
+            return JSONObject(text)
+        }
 
         fun megabytes(bytes: Long): Long = (bytes + 1024 * 1024 - 1) / (1024 * 1024)
 

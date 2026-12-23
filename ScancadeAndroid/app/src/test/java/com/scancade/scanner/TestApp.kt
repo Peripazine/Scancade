@@ -51,7 +51,16 @@ class TestApp : ScancadeApp() {
     /** Holds the download back until a test lets it go on. */
     @Volatile var updateMayArrive = CountDownLatch(0)
 
-    private val release get() = TestRelease(newestVersion ?: throw UnknownHostException("github.com"), "Scancade-Android.apk", ByteArray(300_000) { it.toByte() })
+    /** What is new in it, if anything is said about that. */
+    @Volatile var newsOfNewest: String? = null
+
+    private val release get() =
+        TestRelease(newestVersion ?: throw UnknownHostException("github.com"), "Scancade-Android.apk", ByteArray(300_000) { it.toByte() }, news = newsOfNewest)
+
+    /** As if Scancade had been closed and opened again. */
+    fun startAgain() {
+        container = createContainer()
+    }
 
     override fun createContainer() = AppContainer(
         this, reader, alarms, faces = { eyes }, camera = camera,

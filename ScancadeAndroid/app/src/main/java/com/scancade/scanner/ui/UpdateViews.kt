@@ -3,12 +3,16 @@ package com.scancade.scanner.ui
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -17,11 +21,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.Lifecycle
@@ -31,6 +39,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.scancade.scanner.data.DocumentRepository
 import com.scancade.scanner.ui.pixel.ButtonKind
 import com.scancade.scanner.ui.pixel.PixelButton
+import com.scancade.scanner.ui.pixel.PixelDialog
 import com.scancade.scanner.ui.pixel.PixelIcon
 import com.scancade.scanner.ui.pixel.PixelIcons
 import com.scancade.scanner.ui.pixel.PixelPanel
@@ -38,6 +47,7 @@ import com.scancade.scanner.ui.pixel.PixelProgress
 import com.scancade.scanner.ui.pixel.PixelSwitchRow
 import com.scancade.scanner.ui.pixel.Px
 import com.scancade.scanner.update.DownloadState
+import com.scancade.scanner.update.News
 import com.scancade.scanner.update.UpdateDownload
 import com.scancade.scanner.update.UpdateState
 import com.scancade.scanner.update.Updates
@@ -68,6 +78,38 @@ fun InstallWhenReady(download: UpdateDownload) {
     }
 }
 
+/** What has changed: in one version, or in several, the newest first. */
+@Composable
+fun NewsDialog(news: List<News>, onDismiss: () -> Unit) {
+    PixelDialog(
+        title = if (news.size == 1) "What's new in ${news[0].version}" else "What's new",
+        onDismiss = onDismiss,
+        icon = PixelIcons.Sparkle,
+        buttons = { PixelButton("OK", onDismiss) },
+    ) {
+        val style = MaterialTheme.typography.bodyMedium
+        val halfALine = with(LocalDensity.current) { (style.lineHeight / 2).toDp() }
+        for (one in news) {
+            if (news.size > 1) Text("Version ${one.version}", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = Px.Yellow)
+            for (line in one.lines) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.padding(top = halfALine - 3.dp).size(6.dp).background(Px.Cyan))
+                    Text(line, Modifier.weight(1f), style = style)
+                }
+            }
+        }
+    }
+}
+
+/** Tells what is new: in the version that can be had, otherwise in the one that is here. */
+@Composable
+private fun NewsButton(updates: Updates, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    var open by rememberSaveable { mutableStateOf(false) }
+    PixelButton("What's new", { if (updates.news().isEmpty()) openWeb(context, Updates.NEWS) else open = true }, modifier, kind = ButtonKind.SECONDARY)
+    if (open) NewsDialog(remember { updates.news() }) { open = false }
+}
+
 /** Says on the home screen that there is a newer version, until it is put away. */
 @Composable
 fun UpdateNotice(version: String, download: UpdateDownload, onLater: () -> Unit) {
@@ -80,6 +122,7 @@ fun UpdateNotice(version: String, download: UpdateDownload, onLater: () -> Unit)
         }
         if (state == DownloadState.Idle) {
             Text(howItGoes(context), style = MaterialTheme.typography.bodyMedium, color = Px.Muted)
+            NewsButton(appContainer().updates, Modifier.fillMaxWidth())
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 PixelButton("Later", onLater, Modifier.weight(1f), kind = ButtonKind.SECONDARY)
                 PixelButton("Update", download::start, Modifier.weight(1f))
@@ -165,15 +208,13 @@ fun UpdateSettings(updates: Updates, download: UpdateDownload, current: String) 
             Text(howItGoes(context), style = MaterialTheme.typography.bodyMedium, color = Px.Muted)
         }
         FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            if (known is UpdateState.Available) {
-                if (getting == DownloadState.Idle) PixelButton("Update", download::start)
-                PixelButton("What's new", { openWeb(context, Updates.NEWS) }, kind = ButtonKind.SECONDARY)
-            }
+            if (known is UpdateState.Available && getting == DownloadState.Idle) PixelButton("Update", download::start)
+            NewsButton(updates)
             PixelButton("Check now", { scope.launch { updates.look() } }, kind = ButtonKind.SECONDARY, enabled = known != UpdateState.Looking && getting !is DownloadState.Working)
         }
         PixelSwitchRow(
             title = "Check once a day",
-            subtitle = "Asks GitHub for the number of the newest version. Nothing about you or your scans is sent.",
+            subtitle = "Asks GitHub which version is the newest and what is new in it. Nothing about you or your scans is sent.",
             checked = automatic,
             onChange = updates::setAutomatic,
         )

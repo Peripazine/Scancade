@@ -16,6 +16,7 @@ import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
+import java.security.PublicKey
 import javax.net.ssl.SSLException
 
 /** What Scancade knows about newer versions of itself. */
@@ -25,7 +26,8 @@ sealed interface UpdateState {
     data object Looking : UpdateState
     /** This is the newest version. */
     data object UpToDate : UpdateState
-    data class Available(val version: String) : UpdateState
+    /** [news]: what is new since the version that is here. Empty if that isn't known. */
+    data class Available(val version: String, val news: List<News> = emptyList()) : UpdateState
     /** The user asked, and it couldn't be found out. */
     data class Failed(val reason: String) : UpdateState
 }
@@ -37,6 +39,10 @@ interface UpdateNotes {
     /** When the newest version was last found out, and which it was. */
     var lookedAt: Long
     var newest: String?
+    /** What came with it about its news, written like whats-new.txt. */
+    var news: String?
+    /** The version whose news the user has seen, or that was the first one here. */
+    var seen: String?
     /** Until then the notice about a newer version stays away. */
     var quietUntil: Long
 }
@@ -54,6 +60,10 @@ class Updates(
     private val notes: UpdateNotes,
     private val now: () -> Long = System::currentTimeMillis,
     private val read: () -> String = ::fetchNewest,
+    /** Only news that this key vouches for are shown. */
+    private val key: () -> PublicKey = UpdateDownload::releaseKey,
+    /** Reads the whats-new.txt that this version came with. */
+    private val ownNews: () -> String = { "" },
 ) {
     private val busy = Mutex()
 
@@ -66,6 +76,10 @@ class Updates(
     private val _notice = MutableStateFlow(noticeNow())
     /** The newer version to tell the user about without being asked, or null for none. */
     val notice: StateFlow<String?> = _notice.asStateFlow()
+
+    private val _sinceLastTime = MutableStateFlow(notSeenYet())
+    /** The news to show without being asked, once after each update. Empty for none. */
+    val sinceLastTime: StateFlow<List<News>> = _sinceLastTime.asStateFlow()
 
     /** Looks if that is allowed and the last time was a day ago. Not being able to is no reason to disturb anyone. */
     suspend fun lookIfDue() {
@@ -88,8 +102,9 @@ class Updates(
         val before = _state.value
         try {
             if (asked) _state.value = UpdateState.Looking
-            val newest = withContext(Dispatchers.IO) { versionIn(read()) }
+            val (newest, news) = withContext(Dispatchers.IO) { read().let { versionIn(it) to newsIn(it) } }
             notes.newest = newest
+            notes.news = news
             notes.lookedAt = now()
             // Somebody who asks wants to see it.
             if (asked) notes.quietUntil = 0
@@ -117,9 +132,41 @@ class Updates(
         _notice.value = null
     }
 
+    /** The user has read [sinceLastTime]. */
+    fun newsSeen() {
+        notes.seen = current
+        _sinceLastTime.value = emptyList()
+    }
+
+    /** For somebody who asks what is new: in the newer version if there is one, otherwise in this one and those before. */
+    fun news(): List<News> = when (val known = _state.value) {
+        is UpdateState.Available -> known.news
+        else -> own()
+    }
+
+    private fun own(): List<News> = try {
+        News.read(ownNews())
+    } catch (e: IOException) {
+        emptyList()
+    }
+
+    private fun notSeenYet(): List<News> {
+        val seen = notes.seen
+        if (seen == current) return emptyList()
+        val news = when {
+            seen != null -> own().filter { isNewer(it.version, seen) }
+            // Versions before 0.16.1 and 0.11.1 didn't remember this. But if one has been here, it has looked for updates.
+            notes.lookedAt > 0 -> own().filter { it.version == current }
+            else -> emptyList()
+        }
+        if (news.isEmpty()) notes.seen = current
+        return news
+    }
+
     private fun remembered(): UpdateState {
         val newest = notes.newest ?: return UpdateState.Unknown
-        return if (isNewer(newest, current)) UpdateState.Available(newest) else UpdateState.UpToDate
+        if (!isNewer(newest, current)) return UpdateState.UpToDate
+        return UpdateState.Available(newest, News.read(notes.news.orEmpty()).filter { isNewer(it.version, current) && !isNewer(it.version, newest) })
     }
 
     private fun noticeNow(): String? =
@@ -136,6 +183,15 @@ class Updates(
         }
         if (!isVersion(version)) throw IOException("The answer could not be understood.")
         return version
+    }
+
+    /** The update can do without its news, so nothing that is wrong with them matters. */
+    private fun newsIn(answer: String): String? = try {
+        UpdateDownload.signed(answer, key()).getJSONObject("news").getString(app)
+    } catch (e: Exception) {
+        null
+    } catch (e: StackOverflowError) {
+        null
     }
 
     private fun reason(e: Exception): String =

@@ -110,22 +110,23 @@ same release into a folder, here `dist`, because its size and SHA-256 are signed
 
 ```
 ./gradlew assembleRelease
-zipalign -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk Scancade-aligned.apk
-java -cp <build-tools>/lib/apksigner.jar tools/SignRelease.java ks=<path to scancade-release.jks> aligned=Scancade-aligned.apk dist=<dist> release=v0.15.0 android=0.15.0 desktop=0.10.0
+cd ..
+zipalign -p -f 4 ScancadeAndroid/app/build/outputs/apk/release/app-release-unsigned.apk Scancade-aligned.apk
+java -cp <build-tools>/lib/apksigner.jar ScancadeAndroid/tools/SignRelease.java ks=<path to scancade-release.jks> aligned=Scancade-aligned.apk dist=<dist> release=v0.16.1 android=0.16.1 desktop=0.11.1
 apksigner verify --print-certs <dist>/Scancade-Android.apk
 ```
 
 `tools/SignRelease.java` asks for the password once and writes two files into `dist`: `Scancade-Android.apk` and
-`latest.json`. Upload both to the GitHub release `v0.15.0` under these names, with the installer and the zip of the desktop
+`latest.json`. Upload both to the GitHub release `v0.16.1` under these names, with the installer and the zip of the desktop
 app, so the download links in the guide keep working. Don't change any of the files afterwards.
 
 `latest.json` is what both apps read to find updates:
 
 ```json
-{"android": "0.15.0", "desktop": "0.10.0", "signed": "{\"release\": \"v0.15.0\", …, \"files\": {…}}", "signature": "…"}
+{"android": "0.16.1", "desktop": "0.11.1", "signed": "{\"release\": \"v0.16.1\", …, \"files\": {…}}", "signature": "…"}
 ```
 
-`signed` holds the versions, the tag of the release, and the size and SHA-256 of both files; `signature` is made from
+`signed` holds the versions, the tag of the release, the size and SHA-256 of both files, and what is new; `signature` is made from
 that text with the release key (SHA256withRSA). `update/UpdateDownload.kt` has the public half of the key, and
 refuses a release that isn't signed with it, a file that differs, and any version that isn't newer. Versions up to 0.13.0
 read only the two numbers in front. Another key means another `RELEASE_KEY` there, and apps that are installed already
@@ -138,6 +139,11 @@ does the updating there.
 repository and must never be committed. **Keep a copy of it and its password somewhere safe:**
 without them no update can be installed over the released app, only a new install that deletes the
 scans. Raise `versionCode` and `versionName` in `app/build.gradle.kts` for every release.
+
+**What's new:** each app has a `whats-new.txt` (here `app/src/main/assets/`, on the desktop `src/main/resources/`): a
+version on a line of its own, then a line beginning with `- ` for each change, the newest version first. People see it
+in the app after an update. `SignRelease.java` also puts both into `latest.json`, so that they see it before the update,
+and stops if one of them doesn't begin with the version that is being released.
 
 ## Send to computer
 
@@ -157,7 +163,7 @@ app/src/main/java/com/scancade/scanner/
   smart/       DocAnalyzer (type, name, dates, totals), TitleFixer (misread words), SensitiveDataDetector   <- pure Kotlin
   export/      JpegPdfWriter (searchable PDF), PaperSize, Exporter (redaction, JPG/PNG/TXT/CSV), sharing
   idphoto/     ID photos: sizes and sheet layout, framing, finding the face, making the files
-  update/      Updates: the daily look for a newer version. UpdateDownload: gets it and checks its signature (the desktop app has the same files)
+  update/      Updates: the daily look for a newer version, and which news to show. UpdateDownload: gets it and checks its signature. News: reads whats-new.txt (the desktop app has the same files)
   transfer/    PairingInfo (QR payload), TransferCrypto (chunked AES-GCM), TransferClient
   reminders/   WorkManager scheduling + notifications
   ui/          Compose screens: library, capture (crop and filter), document, page viewer, reminders, settings

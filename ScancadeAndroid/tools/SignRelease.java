@@ -22,8 +22,8 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * Signs a release: the phone app, and latest.json, which says how large each file is and what its SHA-256 is. Both apps
- * install only updates that this vouches for. The password is asked for once and kept nowhere.
+ * Signs a release: the phone app, and latest.json, which says how large each file is, what its SHA-256 is, and what is
+ * new. Both apps install only updates that this vouches for. The password is asked for once and kept nowhere.
  *
  *   java -cp <Android SDK>/build-tools/35.0.0/lib/apksigner.jar SignRelease.java
  *     ks=<scancade-release.jks> aligned=<zipaligned, unsigned APK> dist=<folder> release=v0.14.0 android=0.14.0 desktop=0.9.0
@@ -52,6 +52,9 @@ public class SignRelease {
         Path setup = dist.resolve(SETUP);
         if (!Files.isRegularFile(setup)) stop(setup + " is missing.");
 
+        String news = "{\"android\":" + json(news("ScancadeAndroid/app/src/main/assets/whats-new.txt", given.get("android")))
+            + ",\"desktop\":" + json(news("ScancadeDesktop/src/main/resources/whats-new.txt", given.get("desktop"))) + "}";
+
         KeyStore store = open(given.get("ks"), given.get("test-password"));
         String alias = store.aliases().nextElement();
         X509Certificate certificate = (X509Certificate) store.getCertificate(alias);
@@ -70,13 +73,15 @@ public class SignRelease {
             .sign();
 
         String text = "{\"release\":\"" + given.get("release") + "\",\"android\":\"" + given.get("android") + "\",\"desktop\":\"" + given.get("desktop")
-            + "\",\"files\":{" + about(apk.toPath()) + "," + about(setup) + "}}";
+            + "\",\"files\":{" + about(apk.toPath()) + "," + about(setup) + "},\"news\":" + news + "}";
         Signature signature = Signature.getInstance("SHA256withRSA");
         signature.initSign(key);
         signature.update(text.getBytes("UTF-8"));
         // Versions before 0.14.0 and 0.9.0 read only the first two.
         String latest = "{\n  \"android\": \"" + given.get("android") + "\",\n  \"desktop\": \"" + given.get("desktop")
-            + "\",\n  \"signed\": \"" + text.replace("\"", "\\\"") + "\",\n  \"signature\": \"" + Base64.getEncoder().encodeToString(signature.sign()) + "\"\n}\n";
+            + "\",\n  \"signed\": " + json(text) + ",\n  \"signature\": \"" + Base64.getEncoder().encodeToString(signature.sign()) + "\"\n}\n";
+        // The apps read no more than 64 KB. Take out the oldest news if this gets near it.
+        if (latest.length() > 40_000) stop("latest.json would be too long. Shorten the two whats-new.txt.");
         Files.write(dist.resolve("latest.json"), latest.getBytes("UTF-8"));
         System.out.println();
         System.out.println("Signed " + APK + " and latest.json for " + given.get("release") + ".");
@@ -114,6 +119,27 @@ public class SignRelease {
         StringBuilder hex = new StringBuilder();
         for (byte b : hash.digest()) hex.append(String.format("%02x", b));
         return "\"" + file.getFileName() + "\":{\"size\":" + Files.size(file) + ",\"sha256\":\"" + hex + "\"}";
+    }
+
+    /** The whats-new.txt of an app, which must begin with the version that is being released. */
+    private static String news(String file, String version) throws IOException {
+        Path source = Paths.get(file);
+        if (!Files.isRegularFile(source)) stop("Start this in the folder of the repository.");
+        String text = Files.readString(source).replace("\r\n", "\n").trim();
+        if (!text.startsWith(version + "\n- ")) stop(file + " doesn't begin with the news of " + version + ".");
+        return text;
+    }
+
+    /** The text in quotes, as JSON wants it. Everything outside ASCII is written as a number, so it can't be misread. */
+    private static String json(String text) {
+        StringBuilder all = new StringBuilder("\"");
+        for (char c : text.toCharArray()) {
+            if (c == '"' || c == '\\') all.append('\\').append(c);
+            else if (c == '\n') all.append("\\n");
+            else if (c < ' ' || c > '~') all.append(String.format("\\u%04x", (int) c));
+            else all.append(c);
+        }
+        return all.append('"').toString();
     }
 
     /** RELEASE_KEY as it stands in the source code of the apps, from the folder of the repository. */

@@ -2,6 +2,7 @@ package com.scancade.scanner.ui
 
 import android.content.Intent
 import android.net.Uri
+import androidx.activity.ComponentDialog
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasClickAction
@@ -32,6 +33,8 @@ import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.reminders.Notifications
 import com.scancade.scanner.smart.NamingLanguage
 import com.scancade.scanner.update.DownloadState
+import com.scancade.scanner.update.News
+import com.scancade.scanner.update.Updates
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -40,6 +43,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.ShadowDialog
 import java.io.File
 import java.util.concurrent.CountDownLatch
 
@@ -139,16 +143,61 @@ class AppScreensTest : ScreenTest() {
         app.newestVersion = app.container.version
         tap("Check now")
         waitFor("You have the newest version")
+        // What is in this version and the ones before, from the app itself.
+        tap("What's new")
+        waitFor("Version ${app.container.version}")
+        shot("n1-own-news")
+        tap("OK")
+        waitUntilGone("Version ${app.container.version}")
         app.newestVersion = "99.1.0"
+        app.newsOfNewest = "99.1.0\n- Something wonderful\n- Something else"
         tap("Check now")
         waitFor("Version 99.1.0 is here.")
+        scrollTo("What's new")
+        tap("What's new")
+        waitFor("What's new in 99.1.0")
+        waitFor("Something wonderful")
+        shot("n2-news-of-update")
+        tap("OK")
+        waitUntilGone("Something wonderful")
+        assertEquals("no browser", null, shadowOf(ui.activity).peekNextStartedActivity())
         scrollTo("Check once a day")
         shot("u1-settings")
         tap("Back")
         waitFor("Scancade 99.1.0 is here")
         shot("u2-notice")
+        tap("What's new")
+        waitFor("Something wonderful")
+        ui.runOnUiThread { (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher.onBackPressed() }
+        waitUntilGone("Something wonderful")
         tap("Later")
         waitUntilGone("Scancade 99.1.0 is here")
+    }
+
+    @Test
+    fun tellsWhatIsNewOnceAfterAnUpdate() {
+        waitFor("No scans yet")
+        assertTrue("not when it is new here", ui.onAllNodes(hasText("What's new", substring = true)).fetchSemanticsNodes().isEmpty())
+        app.container.settings.updates.seen = "0.13.0"
+        app.startAgain()
+        ui.activityRule.scenario.recreate()
+        waitFor("What's new")
+        waitFor("Version ${app.container.version}")
+        shot("n3-after-update")
+        tap("OK")
+        waitUntilGone("Version ${app.container.version}")
+        app.startAgain()
+        ui.activityRule.scenario.recreate()
+        waitFor("No scans yet")
+        assertTrue("only once", ui.onAllNodes(hasText("What's new", substring = true)).fetchSemanticsNodes().isEmpty())
+    }
+
+    /** Releasing without its news would tell people about the wrong version. */
+    @Test
+    fun theNewsBeginWithThisVersion() {
+        val news = News.read(app.assets.open("whats-new.txt").bufferedReader().readText())
+        assertEquals(app.container.version, news.first().version)
+        news.zipWithNext { newer, older -> assertTrue("newest first", Updates.isNewer(newer.version, older.version)) }
     }
 
     private val installer = "application/vnd.android.package-archive"

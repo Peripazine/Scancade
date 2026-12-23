@@ -56,7 +56,7 @@ then **Scan QR code on computer**. It arrives in `Downloads\Scancade`.
 
 **Updating:** both apps look for a newer version once a day and tell you on their home screen. **Update** there
 downloads and installs it: on the phone Android asks you to confirm, on the computer Scancade closes and opens again by
-itself. Your scans and settings stay. Update both apps together. (Android 0.13.0, Desktop 0.8.0 and older download the
+itself. Your scans and settings stay. **What's new** in the app says what has changed. Update both apps together. (Android 0.13.0, Desktop 0.8.0 and older download the
 file with your browser: open it to install it.)
 
 The [guide](GUIDE.md) explains every step, every screen and what to do when something goes wrong. Older
@@ -136,7 +136,7 @@ versions and changes are on the [Releases page](https://github.com/Peripazine/Sc
   photos you take are kept.
 - Transfers are encrypted with **AES-256-GCM**, with a key that exists only in the QR code on your screen, and
   never go through the internet. The [transfer protocol](ScancadeAndroid/docs/TRANSFER_PROTOCOL.md) is documented.
-- The **update check** reads one small public file on GitHub with the number of the newest version. It sends nothing
+- The **update check** reads one small public file on GitHub with the newest version and what is new in it. It sends nothing
   about you or your scans, and can be switched off in the Settings of each app.
 - **Updates are checked before they are installed.** Scancade installs only a file signed for with the creator's
   release key. One that is incomplete, changed, or older than what you have is refused, and nothing is installed

@@ -25,6 +25,8 @@ class UpdatesTest {
         override var automatic = true
         override var lookedAt = 0L
         override var newest: String? = null
+        override var news: String? = null
+        override var seen: String? = null
         override var quietUntil = 0L
     }
 
@@ -34,7 +36,12 @@ class UpdatesTest {
     private var answer: () -> String = { """{"android": "0.12.0", "desktop": "0.7.0"}""" }
 
     private fun updates(current: String = "0.11.1", app: String = "android") =
-        Updates(app, current, notes, now = { time }, read = { asked++; answer() })
+        Updates(app, current, notes, now = { time }, read = { asked++; answer() }, key = { TestRelease.keys.public }, ownNews = { ownNews() })
+
+    /** The news in the app itself. */
+    private var ownNews: () -> String = { "0.11.1\n- Four\n- Five\n\n0.11.0\n- Three\n\n0.10.0\n- Two\n\n0.9.0\n- One\n" }
+
+    private fun release(version: String, news: String?) = TestRelease(version, "Scancade-Android.apk", ByteArray(10), news = news)
 
     private val day = 24 * 60 * 60 * 1000L
 
@@ -65,6 +72,77 @@ class UpdatesTest {
         time -= 400 * day
         updates.lookIfDue()
         assertEquals(3, asked)
+    }
+
+    @Test
+    fun readsTheNewsAndLeavesOutWhatItDoesNotKnow() {
+        val text = "\uFEFFIntroduction\n- lost\n1.2.0\r\n-  A line \r\nsomething else\n- Another: 1×1\n\n1.1.0\n\n1.0.0\n- Old"
+        assertEquals(listOf(News("1.2.0", listOf("A line", "Another: 1×1")), News("1.0.0", listOf("Old"))), News.read(text))
+        assertEquals(emptyList<News>(), News.read(""))
+    }
+
+    @Test
+    fun aNewerVersionBringsItsNewsAndTheyAreKept() = runBlocking {
+        val updates = updates()
+        answer = { release("0.13.0", "0.14.0\n- Not yet\n\n0.13.0\n- New\n\n0.12.0\n- Newer than here\n\n0.11.1\n- Known").answer() }
+        updates.look()
+        val news = listOf(News("0.13.0", listOf("New")), News("0.12.0", listOf("Newer than here")))
+        assertEquals(news, updates.news())
+        assertEquals("also after a restart", UpdateState.Available("0.13.0", news), updates().state.value)
+        // Once it is installed, its own news count.
+        ownNews = { "0.13.0\n- Own" }
+        assertEquals(listOf(News("0.13.0", listOf("Own"))), updates("0.13.0").news())
+    }
+
+    /** The update itself is checked elsewhere; here it only goes without its news. */
+    @Test
+    fun newsThatAreNotFromTheRealScancadeAreNotShown() = runBlocking {
+        val real = release("0.13.0", "0.13.0\n- Real")
+        val answers = listOf(
+            TestRelease("0.13.0", "Scancade-Android.apk", ByteArray(10), TestRelease.newKeys(), news = "0.13.0\n- Fake").answer(),
+            real.answer(signed = real.text.replace("Real", "Fake")),
+            release("0.13.0", null).answer(),
+            """{"android": "0.13.0", "news": {"android": "0.13.0\n- Fake"}}""",
+            """{"android": "0.13.0", "signed": 7, "signature": "?"}""",
+        )
+        for (each in answers) {
+            answer = { each }
+            val updates = updates()
+            updates.look()
+            assertEquals(each, UpdateState.Available("0.13.0"), updates.state.value)
+            assertEquals(emptyList<News>(), updates.news())
+        }
+    }
+
+    @Test
+    fun showsTheNewsOnceAfterAnUpdate() = runBlocking {
+        assertEquals("new here: everything is new", emptyList<News>(), updates("0.10.0").sinceLastTime.value)
+        assertEquals("0.10.0", notes.seen)
+        val updated = updates()
+        val news = listOf(News("0.11.1", listOf("Four", "Five")), News("0.11.0", listOf("Three")))
+        assertEquals(news, updated.sinceLastTime.value)
+        assertEquals("until it is put away", news, updates().sinceLastTime.value)
+        updated.newsSeen()
+        assertEquals(emptyList<News>(), updated.sinceLastTime.value)
+        assertEquals(emptyList<News>(), updates().sinceLastTime.value)
+        assertEquals("still there for whoever asks", 4, updates().news().size)
+    }
+
+    @Test
+    fun showsTheNewsAfterAnUpdateFromAVersionThatHadNone() {
+        notes.lookedAt = time - day
+        assertEquals(listOf(News("0.11.1", listOf("Four", "Five"))), updates().sinceLastTime.value)
+    }
+
+    @Test
+    fun missingNewsDisturbNobody() {
+        notes.seen = "0.10.0"
+        ownNews = { throw IOException("gone") }
+        assertEquals(emptyList<News>(), updates().sinceLastTime.value)
+        assertEquals("0.11.1", notes.seen)
+        assertEquals(emptyList<News>(), updates().news())
+        // An older version on top of a newer one.
+        assertEquals(emptyList<News>(), updates("0.9.0").sinceLastTime.value)
     }
 
     @Test

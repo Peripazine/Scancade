@@ -14,11 +14,14 @@ class TestRelease(
     val content: ByteArray,
     private val pair: KeyPair = keys,
     private val tag: String = "v$version",
+    /** Written like whats-new.txt, the same for both apps. Null for a release from before there were any. */
+    private val news: String? = null,
     private val sha256: String = MessageDigest.getInstance("SHA-256").digest(content).joinToString("") { "%02x".format(it) },
 ) {
     val text: String = JSONObject()
         .put("release", tag).put("android", version).put("desktop", version)
         .put("files", JSONObject().put(file, JSONObject().put("size", content.size).put("sha256", sha256)))
+        .apply { if (news != null) put("news", JSONObject().put("android", news).put("desktop", news)) }
         .toString()
 
     fun answer(signed: String = text): String = JSONObject()

@@ -68,6 +68,7 @@ import com.scancade.scanner.smart.Money
 import com.scancade.scanner.ui.HandleEvents
 import com.scancade.scanner.ui.InstallWhenReady
 import com.scancade.scanner.ui.LookForUpdates
+import com.scancade.scanner.ui.NewsDialog
 import com.scancade.scanner.ui.UpdateNotice
 import com.scancade.scanner.ui.appContainer
 import com.scancade.scanner.ui.document.CategoryDialog
@@ -120,6 +121,8 @@ fun LibraryScreen(
     val newerVersion by container.updates.notice.collectAsStateWithLifecycle()
     LookForUpdates(container.updates)
     InstallWhenReady(container.updateDownload)
+    val news by container.updates.sinceLastTime.collectAsStateWithLifecycle()
+    if (news.isNotEmpty()) NewsDialog(news, container.updates::newsSeen)
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()

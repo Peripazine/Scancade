@@ -3,12 +3,15 @@ package com.scancade.scanner.desktop.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -16,9 +19,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.scancade.scanner.ui.pixel.ButtonKind
 import com.scancade.scanner.ui.pixel.PixelButton
+import com.scancade.scanner.ui.pixel.PixelDialog
 import com.scancade.scanner.ui.pixel.PixelIcon
 import com.scancade.scanner.ui.pixel.PixelIcons
 import com.scancade.scanner.ui.pixel.PixelProgress
@@ -26,6 +33,7 @@ import com.scancade.scanner.ui.pixel.PixelSwitchRow
 import com.scancade.scanner.ui.pixel.Px
 import com.scancade.scanner.ui.pixel.pixelPanel
 import com.scancade.scanner.update.DownloadState
+import com.scancade.scanner.update.News
 import com.scancade.scanner.update.UpdateDownload
 import com.scancade.scanner.update.UpdateState
 
@@ -37,7 +45,7 @@ class UpdateActions(
     val install: () -> Unit = {},
     /** The way around, when Scancade can't get or install it by itself. */
     val useBrowser: () -> Unit = {},
-    /** Opens the page that says what changed. */
+    /** Tells what is new: in the version that can be had, otherwise in the one that is here. */
     val showNews: () -> Unit = {},
     val later: () -> Unit = {},
     val lookNow: () -> Unit = {},
@@ -75,6 +83,30 @@ fun UpdateNotice(version: String, actions: UpdateActions, getting: DownloadState
                 PixelButton("Later", actions.later, kind = ButtonKind.SECONDARY)
                 if (getting.byHand) PixelButton("Use the browser", actions.useBrowser, kind = ButtonKind.SECONDARY)
                 PixelButton("Try again", actions.get)
+            }
+        }
+    }
+}
+
+/** What has changed: in one version, or in several, the newest first. */
+@Composable
+fun NewsDialog(news: List<News>, onDismiss: () -> Unit) {
+    PixelDialog(
+        title = if (news.size == 1) "What's new in ${news[0].version}" else "What's new",
+        onDismiss = onDismiss,
+        icon = PixelIcons.Sparkle,
+        modifier = Modifier.widthIn(max = 560.dp),
+        buttons = { PixelButton("OK", onDismiss) },
+    ) {
+        val style = MaterialTheme.typography.bodyMedium
+        val halfALine = with(LocalDensity.current) { (style.lineHeight / 2).toDp() }
+        for (one in news) {
+            if (news.size > 1) Text("Version ${one.version}", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleSmall, color = Px.Yellow)
+            for (line in one.lines) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Box(Modifier.padding(top = halfALine - 3.dp).size(6.dp).background(Px.Cyan))
+                    Text(line, Modifier.weight(1f), style = style)
+                }
             }
         }
     }
@@ -135,14 +167,12 @@ fun UpdateSettings(current: String, state: UpdateState, automatic: Boolean, acti
                     if (getting.byHand) PixelButton("Use the browser", actions.useBrowser, kind = ButtonKind.SECONDARY)
                 }
             }
-            if (state is UpdateState.Available) {
-                PixelButton("What's new", actions.showNews, kind = ButtonKind.SECONDARY)
-            }
+            PixelButton("What's new", actions.showNews, kind = ButtonKind.SECONDARY)
             PixelButton("Check now", actions.lookNow, kind = ButtonKind.SECONDARY, enabled = state != UpdateState.Looking && getting !is DownloadState.Working)
         }
         PixelSwitchRow(
             title = "Check once a day",
-            subtitle = "Asks GitHub for the number of the newest version. Nothing about you or your files is sent.",
+            subtitle = "Asks GitHub which version is the newest and what is new in it. Nothing about you or your files is sent.",
             checked = automatic,
             onChange = actions.setAutomatic,
         )

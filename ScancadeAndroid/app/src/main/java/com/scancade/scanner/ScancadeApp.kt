@@ -32,7 +32,7 @@ import kotlin.concurrent.thread
 
 open class ScancadeApp : Application() {
     lateinit var container: AppContainer
-        private set
+        protected set
 
     override fun onCreate() {
         super.onCreate()
@@ -73,7 +73,10 @@ class AppContainer(
     val sheetMaker = SheetMaker(files)
     val transfer = TransferClient()
     val version: String = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0"
-    val updates = Updates("android", version, settings.updates, read = readNewest)
+    val updates = Updates(
+        "android", version, settings.updates, read = readNewest, key = updateKey,
+        ownNews = { context.assets.open("whats-new.txt").bufferedReader().use { it.readText() } },
+    )
     val updateDownload = UpdateDownload(
         "android", "Scancade-Android.apk", version, File(context.cacheDir, "updates"),
         CoroutineScope(SupervisorJob() + Dispatchers.IO), readNewest, openUpdate, updateKey,

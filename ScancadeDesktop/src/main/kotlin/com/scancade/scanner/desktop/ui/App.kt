@@ -58,6 +58,7 @@ import java.net.URI
 import java.nio.file.Path
 import java.nio.file.Paths
 import com.scancade.scanner.update.DownloadState
+import com.scancade.scanner.update.News
 import com.scancade.scanner.update.UpdateDownload
 import com.scancade.scanner.update.UpdateState
 import com.scancade.scanner.update.Updates
@@ -67,7 +68,7 @@ import javax.swing.SwingUtilities
 
 enum class Screen { RECEIVE, SETTINGS, EDIT }
 
-const val VERSION = "0.10.0"
+const val VERSION = "0.11.1"
 
 /** How often an open window sees whether a day has passed since the last look for a newer version. */
 private const val LOOK_AGAIN_MS = 60 * 60 * 1000L
@@ -123,6 +124,8 @@ fun ScancadeApp(
 
     val updateState by (updates?.state ?: remember { MutableStateFlow(UpdateState.Unknown) }).collectAsState()
     val updateNotice by (updates?.notice ?: remember { MutableStateFlow(null) }).collectAsState()
+    val unreadNews by (updates?.sinceLastTime ?: remember { MutableStateFlow(emptyList()) }).collectAsState()
+    var news by remember { mutableStateOf<List<News>>(emptyList()) }
     val updateAutomatic by (updates?.automatic ?: remember { MutableStateFlow(false) }).collectAsState()
     LaunchedEffect(updates) {
         while (updates != null) {
@@ -176,7 +179,7 @@ fun ScancadeApp(
             browse(Updates.download("Scancade-Windows-Setup.exe"))
             notice = Notice("Your browser downloads the installer. Open it and choose Update.", problem = false)
         },
-        showNews = { browse(Updates.NEWS) },
+        showNews = { updates?.news().orEmpty().let { if (it.isEmpty()) browse(Updates.NEWS) else news = it } },
         later = { updates?.later() },
         lookNow = { scope.launch { updates?.look() } },
         setAutomatic = { updates?.setAutomatic(it) },
@@ -361,6 +364,8 @@ fun ScancadeApp(
             if (dropping) DropHint(adding = screen == Screen.EDIT)
             if (updating) UpdatingScreen()
         }
+        if (news.isNotEmpty()) NewsDialog(news) { news = emptyList() }
+        else if (unreadNews.isNotEmpty() && !updating) NewsDialog(unreadNews) { updates?.newsSeen() }
         confirm?.let { asked ->
             ConfirmDialog(
                 asked,

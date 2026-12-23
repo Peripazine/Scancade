@@ -1,0 +1,14 @@
+0.11.1
+- What's new: Scancade now tells you here what has changed, before and after an update. You find it again under Settings › Updates.
+
+0.10.0
+- Pale pages on patterned cloth are found much more reliably in the editor.
+- The phone app makes ID photos now, and can send the finished sheets here.
+
+0.9.0
+- One-click updates: Scancade downloads a new version by itself, checks that it is the real one, and opens again.
+- "Phone connected" no longer stays on the screen when the phone sends nothing.
+
+0.8.0
+- Paper sizes for PDFs: A4, Letter, Long bond, Legal, A5, or a page that fits the scan.
+- While the editor saves, its window shows only the progress, and a problem is shown at the top.

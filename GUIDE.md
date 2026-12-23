@@ -75,6 +75,9 @@ When there is a newer version, the home screen says so. Tap **Update**: Scancade
 the real one. Then Android asks you to confirm: tap **Update** (or **Install**). Your scans stay. **Later** puts the
 message away for three days.
 
+**What's new** tells you what the newer version brings before you decide. After an update, Scancade shows it once more
+by itself. To read it again, open **Settings › Updates** and tap **What's new**.
+
 The first time, Android also asks whether Scancade may install apps. Tap **Settings**, switch on **Allow from this
 source** and go back. Scancade uses this only for its own updates.
 
@@ -261,7 +264,7 @@ after the phone restarts. Delete one with its bin button.
   named yourself get their names again. With none chosen, names stay exactly as they were read.
 - **Filter:** the filter new scans start with.
 - **Computer:** the computer this phone remembers, and **Forget this computer**.
-- **Updates:** whether there is a newer version, **Check now**, and the switch for looking once a day.
+- **Updates:** whether there is a newer version, **What's new**, **Check now**, and the switch for looking once a day.
 
 ---
 
@@ -284,6 +287,9 @@ after the phone restarts. Delete one with its bin button.
 downloads it, checks that it is the real one, closes, updates and opens again by itself. Your settings, history and
 scans stay. If you are editing pages, it waits until you have saved them and click **Update now**. You can also look
 yourself with **Settings › Updates › Check now**, or switch off **Check once a day** there.
+
+**What's new** tells you what the newer version brings. After an update, Scancade shows it once by itself, and it stays
+under **Settings › Updates**.
 
 If the internet drops, or Scancade is closed before the download is finished, nothing is installed and the version
 you have keeps working. Click **Update** again.
@@ -397,8 +403,8 @@ phone, ends that.
   photos you take are kept.
 - Your scans leave the phone only when you share them, or send them to your own computer over Wi-Fi,
   encrypted.
-- The update check reads one small public file on GitHub with the number of the newest version, once a day at most.
-  It sends nothing about you or your scans, and you can switch it off in the Settings of each app. The new version
+- The update check reads one small public file on GitHub with the newest version and what is new in it, once a day at
+  most. It sends nothing about you or your scans, and you can switch it off in the Settings of each app. The new version
   itself is downloaded only when you choose **Update**.
 - Google's scanning parts (text recognition, the optional auto capture and the QR reader) may send
   Google usage and performance statistics.

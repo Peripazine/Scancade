@@ -12,6 +12,7 @@ import androidx.compose.ui.test.runComposeUiTest
 import com.scancade.scanner.desktop.ui.ScancadeApp
 import com.scancade.scanner.desktop.ui.VERSION
 import com.scancade.scanner.update.DownloadState
+import com.scancade.scanner.update.News
 import com.scancade.scanner.update.TestRelease
 import com.scancade.scanner.update.UpdateDownload
 import com.scancade.scanner.update.UpdateState
@@ -91,6 +92,40 @@ class UpdateFlowTest {
         waitUntil("the notice is gone", 10_000) { !shown("99.1.0 is here") }
         assertNull(updates().notice.value, "nor after a restart")
         assertEquals(UpdateState.Available("99.1.0"), updates().state.value)
+    }
+
+    /** The news of a newer version, and those of this one: in the window, not in the browser. */
+    @Test
+    fun tellsWhatIsNewBeforeAndAfterAnUpdate() = runComposeUiTest {
+        val before = Updates("desktop", VERSION, UpdateFile(file), key = { TestRelease.keys.public }, ownNews = UpdateFile::ownNews, read = {
+            TestRelease("99.1.0", "Scancade-Windows-Setup.exe", ByteArray(10), news = "99.1.0\n- Something wonderful").answer()
+        })
+        assertEquals(emptyList(), before.sinceLastTime.value, "Scancade is new here")
+        UpdateFile(file).seen = "0.9.0"
+        val updates = Updates("desktop", VERSION, UpdateFile(file), key = { TestRelease.keys.public }, ownNews = UpdateFile::ownNews, read = {
+            TestRelease("99.1.0", "Scancade-Windows-Setup.exe", ByteArray(10), news = "99.1.0\n- Something wonderful").answer()
+        })
+        setContent { ScancadeApp(model, null, updates, openWeb = { address, _ -> opened += address }) }
+        waitFor("Version $VERSION")
+        assertTrue(shown("Version 0.10.0"))
+        assertFalse(shown("Version 0.9.0"), "that one was here before")
+        onNodeWithText("OK").performClick()
+        waitUntil("the news are gone", 10_000) { !shown("Version $VERSION") }
+        assertEquals(VERSION, UpdateFile(file).seen)
+        waitFor("Scancade Desktop 99.1.0 is here")
+        onNodeWithText("What's new").performClick()
+        waitFor("What's new in 99.1.0")
+        assertTrue(shown("Something wonderful"))
+        onNodeWithText("OK").performClick()
+        waitUntil("the news are gone", 10_000) { !shown("Something wonderful") }
+        assertEquals(emptyList(), opened, "no browser")
+    }
+
+    @Test
+    fun theNewsBeginWithThisVersion() {
+        val news = News.read(UpdateFile.ownNews())
+        assertEquals(VERSION, news.first().version)
+        news.zipWithNext { newer, older -> assertTrue(Updates.isNewer(newer.version, older.version), "newest first") }
     }
 
     private val setup = ByteArray(300_000) { it.toByte() }

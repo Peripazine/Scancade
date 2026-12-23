@@ -136,7 +136,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     "Scancade has no account, no cloud and no ads. Scanning, text recognition, smart naming and " +
                         "personal-info detection all run on this phone, and your scans leave it only when you share " +
                         "them or send them to your own computer, encrypted with a key from its QR code. The update check " +
-                        "only reads the number of the newest version from GitHub. Google's scanning components may send " +
+                        "only reads from GitHub which version is the newest and what is new in it. Google's scanning components may send " +
                         "Google usage and performance statistics.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = Px.Muted,

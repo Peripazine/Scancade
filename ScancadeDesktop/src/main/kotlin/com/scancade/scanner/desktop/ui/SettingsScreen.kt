@@ -137,7 +137,7 @@ fun SettingsScreen(prefs: Prefs, version: String, historySize: Int, actions: Set
                             "or an account. Each file is encrypted with a key that exists only in the QR code on this screen, so " +
                             "others on the network can't read or change it. Scancade only listens while this window is open. " +
                             "The history keeps only names, sizes and times, on this computer. Only updates use the internet: " +
-                            "Scancade reads the number of the newest version from GitHub, and gets it from there when you want it.",
+                            "Scancade reads from GitHub which version is the newest and what is new in it, and gets it from there when you want it.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = Px.Muted,
                     )

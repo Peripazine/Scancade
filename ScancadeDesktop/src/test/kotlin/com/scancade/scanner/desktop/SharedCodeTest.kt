@@ -54,6 +54,9 @@ class SharedCodeTest {
     fun updateCheckIsThePhonesOwn() = same("update/Updates.kt", "src/main/kotlin/com/scancade/scanner/update/Updates.kt")
 
     @Test
+    fun newsReaderIsThePhonesOwn() = same("update/News.kt", "src/main/kotlin/com/scancade/scanner/update/News.kt")
+
+    @Test
     fun updateDownloadIsThePhonesOwn() = same("update/UpdateDownload.kt", "src/main/kotlin/com/scancade/scanner/update/UpdateDownload.kt")
 
     @Test
