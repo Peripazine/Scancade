@@ -15,7 +15,7 @@ No account, no server, no ads, no watermark.
 |---|---|
 | Scan with the phone's own camera at its full resolution, then crop (corners are found for you, also the round ones of an ID), straighten, turn upright by itself, and pick a filter with a live preview | `ui/capture` + `imaging/PageFinder`; the text on a page tells which way up it goes; the camera app takes the photo, so no camera permission is needed |
 | Pages come out like flat paper: in their real proportions (A4, letter, long bond and cards exactly) however the phone was tilted, and curved paper is flattened; *Flatten page* switches that off | `imaging/PageBend` works out the shape from the corners, the camera's focal length, the curve of the paper's sides and its lines of text (`imaging/TextLines`) |
-| Remove background: hides what shows around curled, torn or crooked paper and the round corners of cards, on new scans and (with *Edit*) on saved ones; it can be switched off again | `imaging/PageEdges` follows the background's colour inwards from around the page. The page as scanned is always kept |
+| Remove background: hides what shows around curled, torn or crooked paper and the round corners of cards, on new scans and (with *Edit*) on saved ones; it can be switched off again | `imaging/PageEdges` follows the background's colour inwards from around the page. It divides the page into areas of one colour first, so print that touches the background is told apart from it as a whole; fingers are found by their colour and shape. The page as scanned is always kept |
 | Import photos taken earlier and turn them into scans the same way | Android photo picker |
 | Optional auto capture (off by default, under Settings) | ML Kit Document Scanner (Google Play services) |
 | Multi-page documents, add pages later, reorder, delete | Document screen (long-press a page) |
@@ -110,7 +110,7 @@ apksigner verify --print-certs Scancade-Android.apk
 ```
 
 Upload it to the GitHub release as `Scancade-Android.apk`, so the download links in the guide keep
-working, together with `latest.json`: `{"android": "0.12.0", "desktop": "0.7.0"}`, the newest version of both
+working, together with `latest.json`: `{"android": "0.12.1", "desktop": "0.7.1"}`, the newest version of both
 apps. Without it the update check finds nothing.
 
 `zipalign` and `apksigner` are in the Android SDK's `build-tools`. The key file lives outside the

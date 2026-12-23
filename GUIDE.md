@@ -102,7 +102,8 @@ them as PDFs before you do.
      Invert, Pixel art**. Magic color makes paper white and text dark, and keeps the real colours of
      IDs and cards. Swipe the row to see them all.
    - **Flatten page** shows up when the paper is curved, and straightens it.
-   - **Remove background** hides what shows around the page (the table, a hand, a curled corner).
+   - **Remove background** hides what shows around the page (the table, a curled corner) and the
+     fingers that hold it. Headings and boxes printed up to the edge of the page stay.
    - The round arrow at the top right turns the page a quarter turn.
    - A yellow note **"A bit blurry"** means the photo is out of focus. The filters sharpen it a little,
      but a new photo from a bit farther away is better.
@@ -288,7 +289,9 @@ phone, ends that.
 | "The computer did not accept the code" | The code changed. Scan the code on the screen again. |
 | The page comes out blurry | Take the photo a little farther away, and tap the screen to focus before taking it. |
 | The corners are wrong | Drag them before tapping **Next**, or later with **Edit › Corners**. |
-| Some background still shows | Open the page, **Edit**, switch on **Remove background**. |
+| Some background still shows | Open the page, **Edit**, switch on **Remove background**. A table almost as white as the paper is hard to tell from it, so a darker one works best. |
+| A finger or a missing heading on a page saved with an older version | Open the page, tap **Edit**, check that **Remove background** is on, then tap **Save**. The page is measured again. |
+| A printed photo of a hand or an arm at the edge of the page disappears | It looks like a finger holding the page. Open the page, tap **Edit** and switch off **Remove background**. |
 | Text isn't found, or search misses a word | Better light helps. Text reading works for Latin letters (English, Filipino, …). |
 | A reminder didn't show | Allow Scancade's notifications in the phone's settings, and don't put Scancade to sleep in battery settings. |
 | "The newest version couldn't be found out" | GitHub can't be reached just now. Try again later, or look at the [Releases page][releases]. |

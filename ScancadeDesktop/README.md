@@ -38,13 +38,14 @@ and `/SILENT` alone keeps the settings. Received scans are never deleted. Its pi
 **For a release:** raise `version` in `build.gradle.kts` and `VERSION` in `App.kt`; never change `AppId`
 in `installer.iss`, or the new installer won't find the old one. Upload the installer as
 `Scancade-Windows-Setup.exe` and the zipped `Scancade` folder as `Scancade-Windows-Portable.zip`, so
-the download links in the guide keep working.
+the download links in the guide keep working. Zip it with `jar cfM Scancade-Windows-Portable.zip -C build\compose\binaries\main\app Scancade`:
+zips made by Windows PowerShell have backslashes in their names, which some programs can't unpack.
 
 Every release, of either app, also needs a file `latest.json` with the newest version of both, which is where the
 apps look for updates (`update/Updates.kt`, the same file in both projects):
 
 ```json
-{"android": "0.12.0", "desktop": "0.7.0"}
+{"android": "0.12.1", "desktop": "0.7.1"}
 ```
 
 To try the app without the Windows firewall question (the phone can't connect then):

@@ -75,7 +75,7 @@ versions and changes are on the [Releases page](https://github.com/Peripazine/Sc
 - **Flat, true-to-size pages.** Straightens photos taken at an angle and flattens curved paper.
 - **Ten filters** with a live preview: Original, Magic color, No shadows, Lighten, Sharpen, Grayscale, B&W,
   Warm paper, Invert and Pixel art. IDs and cards keep their real colors.
-- **Remove background** hides the table, a hand or anything else around the page.
+- **Remove background** hides the table around the page and the fingers that hold it, and keeps headings printed up to the edge.
 - **Blur check** warns you before you save a photo that is out of focus, and sharpens slight blur.
 - **Import photos** you already have, or let the optional auto capture take the picture.
 - **Edit later:** change the filter, corners, background or flattening of any saved page.

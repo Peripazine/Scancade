@@ -118,10 +118,13 @@ internal class PaperColour private constructor(
         private const val GRID = 32
         private const val LEVELS = 32
 
-        /** Null if the page isn't paper. [connectedOnly] leaves out a grey table around the page, [skip] single pixels. */
+        /**
+         * Null if the page isn't paper. [connectedOnly] leaves out a grey table around the page, [skip] single
+         * pixels. Both look for the paper between coloured boxes too, however much of the page those fill.
+         */
         fun measure(w: Int, h: Int, connectedOnly: Boolean = false, skip: ((Int, Int) -> Boolean)? = null, read: RowReader): PaperColour? {
-            val cells = cells(w, h, skip, read) ?: return null
-            if (connectedOnly) cells.keepConnected()
+            val cells = cells(w, h, skip, read, betweenBoxes = true) ?: return null
+            if (connectedOnly) cells.keepConnected() else cells.dropPictures()
             if (cells.isPaper.none { it }) return null
             cells.fillGaps()
             fun grid(channel: Int) = cells.grid(channel, w, h) { it }
@@ -129,7 +132,7 @@ internal class PaperColour private constructor(
         }
 
         /** Finds the paper, or null if most of the page is something else: a book cover, a photo. */
-        fun cells(w: Int, h: Int, skip: ((Int, Int) -> Boolean)?, read: RowReader): Cells? {
+        fun cells(w: Int, h: Int, skip: ((Int, Int) -> Boolean)?, read: RowReader, betweenBoxes: Boolean = false): Cells? {
             val cols = SmoothGrid.columnsFor(w, GRID)
             val rows = SmoothGrid.rowsFor(w, h, cols)
             val colour = brightestColour(w, h, cols, rows, skip, read)
@@ -137,26 +140,47 @@ internal class PaperColour private constructor(
             val lit = level.indices.filter { level[it] >= 12f }
             if (lit.isEmpty()) return null
 
-            // Most of a page is paper, so the middle value of the colour proportions is the paper's.
             fun green(i: Int) = colour[i * 3 + 1] / colour[i * 3].coerceAtLeast(1f)
             fun blue(i: Int) = colour[i * 3 + 2] / colour[i * 3].coerceAtLeast(1f)
             fun List<Float>.middle() = sorted()[size / 2]
-            val g = lit.map(::green).middle()
-            val b = lit.map(::blue).middle()
-            // White paper, in anything from lamp light to blue daylight.
-            if (g !in 0.80f..1.20f || b !in 0.52f..1.35f) return null
-
-            val sameColour = lit.filter { abs(green(it) - g) < 0.10f && abs(blue(it) - b) < 0.13f }
-            if (sameColour.isEmpty()) return null
-            val wellLit = sameColour.map { level[it] }.sorted()[(sameColour.size * 0.8f).toInt().coerceAtMost(sameColour.size - 1)]
-            // Much darker than the rest is not paper in a shadow but ink, or the table.
-            val paper = BooleanArray(level.size)
-            for (i in sameColour) if (level[i] >= wellLit * 0.3f) paper[i] = true
             // Cells that were skipped altogether say nothing either way.
             val seen = if (skip == null) level.size else level.count { it > 0f }
-            if (paper.count { it } < seen * 0.5f) return null
-            val largest = maxOf(1f, g, b)
-            return Cells(cols, rows, colour, paper, floatArrayOf(1f / largest, g / largest, b / largest))
+
+            /** The page, if the paper has these proportions of green and blue to red and covers at least [share] of it. */
+            fun paperLike(g: Float, b: Float, share: Float): Cells? {
+                // White paper, in anything from lamp light to blue daylight.
+                if (g !in 0.80f..1.20f || b !in 0.52f..1.35f) return null
+                val sameColour = lit.filter { abs(green(it) - g) < 0.10f && abs(blue(it) - b) < 0.13f }
+                if (sameColour.isEmpty()) return null
+                val wellLit = sameColour.map { level[it] }.sorted()[(sameColour.size * 0.8f).toInt().coerceAtMost(sameColour.size - 1)]
+                // Much darker than the rest is not paper in a shadow but ink, or the table.
+                val paper = BooleanArray(level.size)
+                for (i in sameColour) if (level[i] >= wellLit * 0.3f) paper[i] = true
+                if (paper.count { it } < seen * share) return null
+                val largest = maxOf(1f, g, b)
+                return Cells(cols, rows, colour, paper, floatArrayOf(1f / largest, g / largest, b / largest))
+            }
+
+            // Most of a page is paper, so the middle value of the colour proportions is the paper's.
+            val usual = paperLike(lit.map(::green).middle(), lit.map(::blue).middle(), 0.5f)
+            if (!betweenBoxes) return usual
+            // Unless large boxes are printed on it. Then the paper is the brightest of the colours on the page.
+            fun light(i: Int) = 0.3f * colour[i * 3] + 0.59f * colour[i * 3 + 1] + 0.11f * colour[i * 3 + 2]
+            val brightest = lit.sortedByDescending(::light).take((lit.size * 0.1f).toInt().coerceAtLeast(1))
+            val between = paperLike(brightest.map(::green).middle(), brightest.map(::blue).middle(), 0.25f) ?: return usual
+            if (usual == null) return between
+            // Light of two colours looks much the same, but it changes gradually from the one to the other.
+            var atBoxes = 0
+            var brighter = 0
+            for (i in lit) for (next in intArrayOf(i + 1, i + cols)) {
+                if (next >= level.size || (next == i + 1 && next % cols == 0) || level[next] < 12f) continue
+                val (box, paper) = if (between.isPaper[i]) next to i else i to next
+                if (between.isPaper[box] || !between.isPaper[paper] || !usual.isPaper[box]) continue
+                if (abs(green(box) - green(paper)) < 0.04f && abs(blue(box) - blue(paper)) < 0.08f) continue
+                atBoxes++
+                if (light(paper) > light(box) * 1.02f) brighter++
+            }
+            return if (atBoxes > cols && brighter > atBoxes * 0.8f) between else usual
         }
 
         /**
