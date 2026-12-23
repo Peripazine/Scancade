@@ -23,6 +23,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -75,7 +77,24 @@ class DocumentRepository(
      * Runs [block] to its end even if the caller is gone: leaving a screen half-way through saving
      * 20 scanned pages must not lose the rest of them.
      */
-    private suspend fun <T> toTheEnd(block: suspend () -> T): T = scope.async { block() }.await()
+    private suspend fun <T> toTheEnd(block: suspend () -> T): T {
+        underWay.update { it + 1 }
+        return scope.async {
+            try {
+                block()
+            } finally {
+                underWay.update { it - 1 }
+            }
+        }.await()
+    }
+
+    /** How many changes are being made right now. */
+    private val underWay = MutableStateFlow(0)
+
+    /** Waits until every page and change is safely stored: Android closes the app to update it. */
+    suspend fun allSaved() {
+        underWay.first { it == 0 }
+    }
 
     /** At app start: picks up whatever was left unfinished when the app was last closed. */
     fun resume(): Job = scope.launch {

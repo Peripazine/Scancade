@@ -90,10 +90,10 @@ object Platform {
         Desktop.getDesktop().browse(URI(address))
     }
 
-    /** False for the portable copy, which has no uninstaller beside it. */
+    /** False for the portable copy, which has no uninstaller beside it, and when started from the source code. */
     val isInstalled: Boolean by lazy {
         val program = System.getProperty("jpackage.app-path")?.let { Paths.get(it) }
-        program == null || Files.exists(program.resolveSibling("unins000.exe"))
+        program != null && Files.exists(program.resolveSibling("unins000.exe"))
     }
 
     fun openFolder(folder: Path, onError: (String) -> Unit = {}) = background(onError) {

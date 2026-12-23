@@ -54,6 +54,9 @@ class SharedCodeTest {
     fun updateCheckIsThePhonesOwn() = same("update/Updates.kt", "src/main/kotlin/com/scancade/scanner/update/Updates.kt")
 
     @Test
+    fun updateDownloadIsThePhonesOwn() = same("update/UpdateDownload.kt", "src/main/kotlin/com/scancade/scanner/update/UpdateDownload.kt")
+
+    @Test
     fun filtersAreThePhonesOwn() {
         val entities = File(phoneCode, "data/Entities.kt")
         assumeTrue("the Android project is not beside this one", entities.isFile)

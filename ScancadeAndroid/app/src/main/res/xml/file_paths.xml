@@ -4,4 +4,6 @@
     <cache-path name="exports" path="exports/" />
     <!-- With auto capture off, the phone's camera app saves its photo here. -->
     <cache-path name="camera" path="camera/" />
+    <!-- A new version of Scancade, for Android's installer to read. -->
+    <cache-path name="updates" path="updates/" />
 </paths>

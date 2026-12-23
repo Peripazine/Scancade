@@ -136,8 +136,8 @@ fun SettingsScreen(prefs: Prefs, version: String, historySize: Int, actions: Set
                         "Scancade receives files only from your own phone, over your own Wi-Fi: no file goes through the internet " +
                             "or an account. Each file is encrypted with a key that exists only in the QR code on this screen, so " +
                             "others on the network can't read or change it. Scancade only listens while this window is open. " +
-                            "The history keeps only names, sizes and times, on this computer. Only the update check uses the " +
-                            "internet: it reads the number of the newest version from GitHub.",
+                            "The history keeps only names, sizes and times, on this computer. Only updates use the internet: " +
+                            "Scancade reads the number of the newest version from GitHub, and gets it from there when you want it.",
                         style = MaterialTheme.typography.bodyMedium,
                         color = Px.Muted,
                     )

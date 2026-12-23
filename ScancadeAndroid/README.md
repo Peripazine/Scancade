@@ -101,18 +101,34 @@ The debug build is several times slower than the released app. To test and time 
 ## Making a release
 
 The release build is shrunk (R8) and not debuggable. Gradle leaves it unsigned; it is signed by hand
-so that the key's password is only ever typed, never stored:
+so that the key's password is only ever typed, never stored. First put the finished `Scancade-Windows-Setup.exe` of the
+same release into a folder, here `dist`, because its size and SHA-256 are signed too:
 
 ```
 ./gradlew assembleRelease
 zipalign -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk Scancade-aligned.apk
-apksigner sign --ks <path to scancade-release.jks> --out Scancade-Android.apk Scancade-aligned.apk
-apksigner verify --print-certs Scancade-Android.apk
+java -cp <build-tools>/lib/apksigner.jar tools/SignRelease.java ks=<path to scancade-release.jks> aligned=Scancade-aligned.apk dist=<dist> release=v0.14.0 android=0.14.0 desktop=0.9.0
+apksigner verify --print-certs <dist>/Scancade-Android.apk
 ```
 
-Upload it to the GitHub release as `Scancade-Android.apk`, so the download links in the guide keep
-working, together with `latest.json`: `{"android": "0.13.0", "desktop": "0.8.0"}`, the newest version of both
-apps. Without it the update check finds nothing.
+`tools/SignRelease.java` asks for the password once and writes two files into `dist`: `Scancade-Android.apk` and
+`latest.json`. Upload both to the GitHub release `v0.14.0` under these names, with the installer and the zip of the desktop
+app, so the download links in the guide keep working. Don't change any of the files afterwards.
+
+`latest.json` is what both apps read to find updates:
+
+```json
+{"android": "0.14.0", "desktop": "0.9.0", "signed": "{\"release\": \"v0.14.0\", …, \"files\": {…}}", "signature": "…"}
+```
+
+`signed` holds the versions, the tag of the release, and the size and SHA-256 of both files; `signature` is made from
+that text with the release key (SHA256withRSA). `update/UpdateDownload.kt` has the public half of the key, and
+refuses a release that isn't signed with it, a file that differs, and any version that isn't newer. Versions up to 0.13.0
+read only the two numbers in front. Another key means another `RELEASE_KEY` there, and apps that are installed already
+won't accept its updates.
+
+A version for the Play Store must leave out the in-app update and the permission `REQUEST_INSTALL_PACKAGES`: Google Play
+does the updating there.
 
 `zipalign` and `apksigner` are in the Android SDK's `build-tools`. The key file lives outside the
 repository and must never be committed. **Keep a copy of it and its password somewhere safe:**
@@ -136,12 +152,13 @@ app/src/main/java/com/scancade/scanner/
   ocr/         ML Kit text recognition wrapper
   smart/       DocAnalyzer (type, name, dates, totals), TitleFixer (misread words), SensitiveDataDetector   <- pure Kotlin
   export/      JpegPdfWriter (searchable PDF), PaperSize, Exporter (redaction, JPG/PNG/TXT/CSV), sharing
-  update/      Updates: the daily look for a newer version (the desktop app has the same file)
+  update/      Updates: the daily look for a newer version. UpdateDownload: gets it and checks its signature (the desktop app has the same files)
   transfer/    PairingInfo (QR payload), TransferCrypto (chunked AES-GCM), TransferClient
   reminders/   WorkManager scheduling + notifications
   ui/          Compose screens: library, capture (crop and filter), document, page viewer, reminders, settings
 docs/TRANSFER_PROTOCOL.md       phone <-> desktop protocol, v1
 tools/desktop-receiver/         reference desktop receiver (Python)
+tools/SignRelease.java          signs a release: the phone app, and latest.json for the updates of both apps
 tools/word-list/                makes assets/words.txt, the words that names are corrected with
 ```
 
@@ -168,8 +185,8 @@ To add words of your own, add them to `title-words.txt` or `cebuano-words.txt` t
 
 ## Roadmap
 
-The main plans are in the [front page's roadmap](../README.md#roadmap): ID photos and IDs ready to print, paper sizes,
-a better expenses spreadsheet and saving to Google Drive. The ideas below come on top of those.
+The main plans are in the [front page's roadmap](../README.md#roadmap): large sheets, books, scans to Excel and Word, ID photos
+and IDs ready to print, a better expenses spreadsheet and saving to Google Drive. The ideas below come on top of those.
 
 **Desktop app.** Done for Windows (`../ScancadeDesktop`): receives scans and edits pages. Later:
 send files from the computer to the phone.

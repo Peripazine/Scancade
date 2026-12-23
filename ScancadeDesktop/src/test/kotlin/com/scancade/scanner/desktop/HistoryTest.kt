@@ -64,6 +64,7 @@ class HistoryTest {
             Files.deleteIfExists(path)
         },
         checkMs = 100,
+        helloMs = 500,
     )
 
     private fun restart() {
@@ -84,6 +85,18 @@ class HistoryTest {
 
     private fun names() = model.received.value.map { it.name }
     private fun saved() = HistoryStore(home.resolve("history.json")).load().map { it.name }
+
+    /** It would say "Phone connected" for good, and an update would wait for that phone. */
+    @Test
+    fun aPhoneThatConnectsAndSendsNothingIsForgotten() {
+        model.onHello("Sample Test Phone")
+        assertEquals(Activity.Connected("Sample Test Phone"), model.activity.value)
+        waitFor { model.activity.value == Activity.Waiting }
+        model.onHello("Sample Test Phone")
+        model.onFileStarted("Sample Test Phone", "Long.pdf", 1_000)
+        Thread.sleep(900)
+        assertTrue("but not one that is sending", model.activity.value is Activity.Receiving)
+    }
 
     @Test
     fun theHistoryIsKeptAfterARestart() {

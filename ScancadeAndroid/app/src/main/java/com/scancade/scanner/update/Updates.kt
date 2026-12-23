@@ -12,9 +12,11 @@ import org.json.JSONObject
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.SocketException
 import java.net.SocketTimeoutException
 import java.net.URL
 import java.net.UnknownHostException
+import javax.net.ssl.SSLException
 
 /** What Scancade knows about newer versions of itself. */
 sealed interface UpdateState {
@@ -41,8 +43,8 @@ interface UpdateNotes {
 
 /**
  * Finds out whether there is a newer Scancade than this one, [current]. It only reads a small public file on
- * GitHub, the same for everybody: nothing about the user, the device or the scans is sent. Installing the update
- * is left to the user: Scancade only opens the download in the browser.
+ * GitHub, the same for everybody: nothing about the user, the device or the scans is sent. UpdateDownload gets the
+ * new version, once the user wants it.
  *
  * This file is the same in the phone app and the desktop app; [app] says which of the two is asking.
  */
@@ -128,23 +130,40 @@ class Updates(
             JSONObject(answer).getString(app)
         } catch (e: JSONException) {
             throw IOException("The answer could not be understood.", e)
+        } catch (e: StackOverflowError) {
+            // Thousands of brackets in each other.
+            throw IOException("The answer could not be understood.", e)
         }
-        if (!VERSION.matches(version)) throw IOException("The answer could not be understood.")
+        if (!isVersion(version)) throw IOException("The answer could not be understood.")
         return version
     }
 
-    private fun reason(e: Exception): String = when (e) {
-        is UnknownHostException -> "There is no internet connection."
-        is SocketTimeoutException -> "GitHub didn't answer in time. Try again later."
-        else -> "The newest version couldn't be found out. ${e.message ?: e.javaClass.simpleName}"
-    }
+    private fun reason(e: Exception): String =
+        connectionProblem(e) ?: "The newest version couldn't be found out. ${e.message ?: e.javaClass.simpleName}"
 
     companion object {
+        /** What is wrong with the connection, in words for the user; null if it is something else. */
+        fun connectionProblem(e: Exception): String? = when (e) {
+            is UnknownHostException -> "There is no internet connection."
+            is SocketTimeoutException -> "GitHub didn't answer in time. Try again later."
+            is SSLException -> "A secure connection to GitHub wasn't possible. If this Wi-Fi asks you to sign in, do that first. The date and time must also be right."
+            is SocketException -> "The connection to GitHub didn't work. Check your internet connection and try again."
+            else -> null
+        }
+
         /** The newest release: what changed, and every file. */
         const val NEWS = "https://github.com/Peripazine/Scancade/releases/latest"
 
         /** The address of a [file] of the newest release. The names never change. */
         fun download(file: String) = "$NEWS/download/$file"
+
+        /** The address of a [file] of one release, by its [tag]: that never turns into another version meanwhile. */
+        fun address(tag: String, file: String): String {
+            require(tag.startsWith("v") && isVersion(tag.drop(1)))
+            return "https://github.com/Peripazine/Scancade/releases/download/$tag/$file"
+        }
+
+        fun isVersion(text: String) = VERSION.matches(text)
 
         /** Whether [version] comes after [other]; 0.10.0 comes after 0.9.2. */
         fun isNewer(version: String, other: String): Boolean {
@@ -162,18 +181,27 @@ class Updates(
         private const val PATIENCE_MS = 10_000
         private const val MOST_BYTES = 64 * 1024
 
-        /** latest.json lies beside the downloads of each release: {"android": "0.12.0", "desktop": "0.7.0"} */
+        /** latest.json lies beside the downloads of each release: {"android": "0.12.0", "desktop": "0.7.0", …} */
         fun fetchNewest(): String = fetch(download("latest.json"))
 
-        internal fun fetch(address: String): String {
+        /** Asks for [address] without waiting forever. Whoever reads the answer also closes it. */
+        fun open(address: String, patienceMs: Int = PATIENCE_MS): HttpURLConnection {
             val connection = URL(address).openConnection() as HttpURLConnection
+            connection.connectTimeout = patienceMs
+            connection.readTimeout = patienceMs
+            connection.useCaches = false
+            connection.setRequestProperty("User-Agent", "Scancade")
+            val code = connection.responseCode
+            if (code != HttpURLConnection.HTTP_OK) {
+                connection.disconnect()
+                throw IOException("GitHub answered with error $code.")
+            }
+            return connection
+        }
+
+        internal fun fetch(address: String, patienceMs: Int = PATIENCE_MS): String {
+            val connection = open(address, patienceMs)
             try {
-                connection.connectTimeout = PATIENCE_MS
-                connection.readTimeout = PATIENCE_MS
-                connection.useCaches = false
-                connection.setRequestProperty("User-Agent", "Scancade")
-                val code = connection.responseCode
-                if (code != HttpURLConnection.HTTP_OK) throw IOException("GitHub answered with error $code.")
                 val answer = ByteArrayOutputStream()
                 connection.inputStream.use { input ->
                     val part = ByteArray(4096)

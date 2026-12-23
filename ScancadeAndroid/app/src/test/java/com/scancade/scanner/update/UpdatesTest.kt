@@ -137,13 +137,13 @@ class UpdatesTest {
     fun oddAnswersAreRefused() = runBlocking {
         val updates = updates()
         val odd = listOf(
-            "", "<html>Not found</html>", "[]", "{}", """{"android": ""}""", """{"android": "newest"}""", """{"android": null}""",
+            "[".repeat(60_000), "{\"a\":".repeat(12_000), "\u0000\uFFFF", "", "<html>Not found</html>", "[]", "{}", """{"android": ""}""", """{"android": "newest"}""", """{"android": null}""",
             """{"android": "1"}""", """{"android": "1.2.3.4.5"}""", """{"android": "999999999999.0"}""", """{"android": "1.0; rm"}""", """{"desktop": "9.0"}""",
         )
         for (text in odd) {
             answer = { text }
             updates.look()
-            assertEquals(text, UpdateState.Failed("The newest version couldn't be found out. The answer could not be understood."), updates.state.value)
+            assertEquals(text.take(50), UpdateState.Failed("The newest version couldn't be found out. The answer could not be understood."), updates.state.value)
         }
         assertNull(notes.newest)
         // What was written down by hand, or by a damaged disk, must not stop the app either.
@@ -182,19 +182,67 @@ class UpdatesTest {
         assertEquals(UpdateState.Failed("There is no internet connection."), updates.state.value)
     }
 
-    /** Answers one request with [response], as a web server would. */
-    private fun server(response: String): String {
+    /** Answers one request with [response], as a web server would. [atOnce]: without understanding what was asked. */
+    private fun server(response: String, atOnce: Boolean = false): String {
         val socket = ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())
         thread(isDaemon = true) {
             socket.use { s ->
                 s.accept().use { client ->
                     val input = client.getInputStream().bufferedReader()
-                    while (!input.readLine().isNullOrEmpty()) Unit
+                    if (atOnce) client.getInputStream().read() else while (!input.readLine().isNullOrEmpty()) Unit
                     runCatching { client.getOutputStream().apply { write(response.toByteArray()); flush() } }
                 }
             }
         }
         return "http://127.0.0.1:${socket.localPort}/latest.json"
+    }
+
+    /** Every way a real connection can go wrong: it ends in a sentence for the user, never in a crash. */
+    @Test
+    fun noBadConnectionBringsTheAppDown() = runBlocking {
+        val noInternet = "There is no internet connection."
+        val broken = "The connection to GitHub didn't work. Check your internet connection and try again."
+        val late = "GitHub didn't answer in time. Try again later."
+        val insecure = "A secure connection to GitHub wasn't possible."
+        val odd = "The newest version couldn't be found out."
+        val closed = ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress()).use { it.localPort }
+        val silent = ServerSocket(0, 5, java.net.InetAddress.getLoopbackAddress())
+        val signIn = "<html><body>Sign in to this Wi-Fi</body></html>"
+        val cases = listOf<Pair<String, () -> String>>(
+            noInternet to { Updates.fetch("https://this-name-is-nowhere.invalid/latest.json") },
+            broken to { Updates.fetch("http://127.0.0.1:$closed/latest.json") },
+            late to { Updates.fetch("http://127.0.0.1:${silent.localPort}/latest.json", patienceMs = 300) },
+            // The page of a hotel's Wi-Fi, answering instead of GitHub: without TLS, and as an ordinary page.
+            insecure to { Updates.fetch(server("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n$signIn", atOnce = true).replace("http:", "https:")) },
+            odd to { Updates.fetch(server("HTTP/1.1 200 OK\r\nContent-Length: ${signIn.length}\r\nConnection: close\r\n\r\n$signIn")) },
+            odd to { Updates.fetch(server("HTTP/1.1 511 Network Authentication Required\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")) },
+            // Cut off halfway.
+            odd to { Updates.fetch(server("HTTP/1.1 200 OK\r\nContent-Length: 500\r\nConnection: close\r\n\r\n{\"andr")) },
+            "" to { Updates.fetch(server("")) },
+            "" to { Updates.fetch(server("nonsense\r\n\r\n")) },
+            "" to { throw SecurityException("Permission denied (missing INTERNET permission?)") },
+            "" to { throw IllegalStateException() },
+        )
+        for ((expected, connect) in cases) {
+            answer = connect
+            val updates = updates()
+            updates.lookIfDue()
+            assertEquals("the daily look stays quiet", UpdateState.Unknown, updates.state.value)
+            assertNull(updates.notice.value)
+        }
+        for ((expected, connect) in cases) {
+            answer = connect
+            val updates = updates()
+            updates.look()
+            val state = updates.state.value
+            assertTrue("$expected: $state", state is UpdateState.Failed && state.reason.startsWith(expected) && state.reason.length > 20)
+        }
+        silent.close()
+        // Afterwards it works again.
+        answer = { """{"android": "0.12.0"}""" }
+        val updates = updates()
+        updates.look()
+        assertEquals(UpdateState.Available("0.12.0"), updates.state.value)
     }
 
     @Test

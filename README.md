@@ -52,8 +52,10 @@ Everything happens on your own devices, in a navy and yellow pixel-art style.
 **Send your first scan:** put both devices on the same Wi-Fi, open a scan on the phone, tap the computer icon,
 then **Scan QR code on computer**. It arrives in `Downloads\Scancade`.
 
-**Updating:** both apps look for a newer version once a day and tell you on their home screen; **Update** there
-downloads it. Open the file to install it: your scans and settings stay. Update both apps together.
+**Updating:** both apps look for a newer version once a day and tell you on their home screen. **Update** there
+downloads and installs it: on the phone Android asks you to confirm, on the computer Scancade closes and opens again by
+itself. Your scans and settings stay. Update both apps together. (Android 0.13.0, Desktop 0.8.0 and older download the
+file with your browser: open it to install it.)
 
 The [guide](GUIDE.md) explains every step, every screen and what to do when something goes wrong. Older
 versions and changes are on the [Releases page](https://github.com/Peripazine/Scancade/releases).
@@ -125,11 +127,29 @@ versions and changes are on the [Releases page](https://github.com/Peripazine/Sc
   never go through the internet. The [transfer protocol](ScancadeAndroid/docs/TRANSFER_PROTOCOL.md) is documented.
 - The **update check** reads one small public file on GitHub with the number of the newest version. It sends nothing
   about you or your scans, and can be switched off in the Settings of each app.
+- **Updates are checked before they are installed.** Scancade installs only a file signed for with the creator's
+  release key. One that is incomplete, changed, or older than what you have is refused, and nothing is installed
+  unless you choose **Update**.
+- **Why the phone app may ask to install apps:** Android wants that permission from any app that updates itself outside
+  the Play Store. Scancade uses it only for its own updates, and Android asks you to confirm them. You can
+  refuse it and install new versions by hand.
 - Google's ML Kit, which reads text and QR codes, may send Google usage and performance statistics.
 
 ## Roadmap
 
 Planned for later versions, and the order may change. What is ticked is in the apps already.
+
+### Scanning
+
+- [ ] **Large sheets:** scan posters, plans and drawings that are too big for one photo. You take them piece by piece,
+  and Scancade joins the pieces into one picture in which small print stays sharp.
+- [ ] **Books, hands-free:** leaf through a book with the phone above it. Scancade takes a picture of each new pair of
+  pages without a tap, and saves the left and the right page separately.
+
+### Scans you can edit
+
+- [ ] **To Excel:** turn a scanned table into a spreadsheet, with its rows and columns in place.
+- [ ] **To Word:** turn a scan into a Word document you can edit, with its headings and paragraphs kept.
 
 ### Printing
 

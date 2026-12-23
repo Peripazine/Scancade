@@ -70,8 +70,18 @@ picture. It asks to show notifications the first time you add a reminder.
 
 ### Updating
 
-When there is a newer version, the home screen says so. Tap **Update**: your browser downloads it. Open the
-downloaded file and tap **Update** or **Install**. Your scans stay. **Later** puts the message away for three days.
+When there is a newer version, the home screen says so. Tap **Update**: Scancade downloads it and checks that it is
+the real one. Then Android asks you to confirm: tap **Update** (or **Install**). Your scans stay. **Later** puts the
+message away for three days.
+
+The first time, Android also asks whether Scancade may install apps. Tap **Settings**, switch on **Allow from this
+source** and go back. Scancade uses this only for its own updates.
+
+If the internet drops, or Scancade is closed before the download is finished, nothing is installed and the version
+you have keeps working. Tap **Update** again: the download starts from the beginning.
+
+**Coming from 0.13.0 or older:** those versions can't install the update themselves, so this works one more time as
+before. **Update** opens your browser, which downloads the file. Open that file and tap **Update**.
 
 To look yourself, open **Settings › Updates** and tap **Check now**. There you can also switch off **Check once
 a day**.
@@ -211,10 +221,16 @@ after the phone restarts. Delete one with its bin button.
 
 ### Update, repair or uninstall
 
-**Updating:** when there is a newer version, Scancade says so at the top of its window. Click **Update**: your
-browser downloads the installer. Save what you are working on, close Scancade, open the installer and choose
-**Update**. Your settings, history and scans stay. You can also look yourself with **Settings › Updates › Check
-now**, or switch off **Check once a day** there.
+**Updating:** when there is a newer version, Scancade says so at the top of its window. Click **Update**: Scancade
+downloads it, checks that it is the real one, closes, updates and opens again by itself. Your settings, history and
+scans stay. If you are editing pages, it waits until you have saved them and click **Update now**. You can also look
+yourself with **Settings › Updates › Check now**, or switch off **Check once a day** there.
+
+If the internet drops, or Scancade is closed before the download is finished, nothing is installed and the version
+you have keeps working. Click **Update** again.
+
+**Coming from 0.8.0 or older:** those versions can't install the update themselves. **Update** opens your browser,
+which downloads the installer. Save what you are working on, close Scancade, open the installer and choose **Update**.
 
 When Scancade is already on the computer, the installer asks what you want to do:
 
@@ -237,8 +253,9 @@ want them.
 
 **Without installing:** download [`Scancade-Windows-Portable.zip`][portable], right-click it ›
 **Extract All…**, and open **Scancade.exe** in the extracted **Scancade** folder (not from inside the
-zip). Steps 2 and 5 above apply as well. To update it, replace the folder with the newer one. To remove it, delete the folder,
-and `%USERPROFILE%\.scancade` for its settings and history.
+zip). Steps 2 and 5 above apply as well. This copy doesn't update itself: **Update** downloads the new zip with your
+browser, and you replace the folder with the newer one. To remove it, delete the folder, and
+`%USERPROFILE%\.scancade` for its settings and history.
 
 ---
 
@@ -298,7 +315,11 @@ phone, ends that.
 | A printed photo of a hand or an arm at the edge of the page disappears | It looks like a finger holding the page. Open the page, tap **Edit** and switch off **Remove background**. |
 | Text isn't found, or search misses a word | Better light helps. Text reading works for Latin letters (English, Filipino, …). |
 | A reminder didn't show | Allow Scancade's notifications in the phone's settings, and don't put Scancade to sleep in battery settings. |
+| "There is no internet connection" | Only updates need the internet. Connect, then try again. Everything else keeps working. |
+| "A secure connection to GitHub wasn't possible" | Some Wi-Fi, in a hotel for example, wants you to sign in first: open your browser and do that. Also check that the date and time are right. |
 | "The newest version couldn't be found out" | GitHub can't be reached just now. Try again later, or look at the [Releases page][releases]. |
+| "The update couldn't be confirmed as the real Scancade" | The download was damaged or changed, or a release is just being published. Nothing was installed. Try again later. |
+| The computer went off while Scancade was being updated | If Scancade doesn't start any more, run `Scancade-Windows-Setup.exe` and choose **Update** or **Repair Scancade**. |
 | Scancade doesn't start any more on the computer | Run `Scancade-Windows-Setup.exe` and choose **Repair Scancade**. |
 | "Windows protected your PC" | **More info › Run anyway**. |
 | The browser won't keep `Scancade-Windows-Setup.exe` | Choose **Keep** (Edge: **…** › **Keep**, then **Keep anyway**). |
@@ -313,7 +334,8 @@ phone, ends that.
 - Your scans leave the phone only when you share them, or send them to your own computer over Wi-Fi,
   encrypted.
 - The update check reads one small public file on GitHub with the number of the newest version, once a day at most.
-  It sends nothing about you or your scans, and you can switch it off in the Settings of each app.
+  It sends nothing about you or your scans, and you can switch it off in the Settings of each app. The new version
+  itself is downloaded only when you choose **Update**.
 - Google's scanning parts (text recognition, the optional auto capture and the QR reader) may send
   Google usage and performance statistics.
 - **Hide personal info** blacks out card numbers, ID and account numbers, emails and phone numbers in

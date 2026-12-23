@@ -29,6 +29,7 @@ import com.scancade.scanner.data.filterEnum
 import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.reminders.Notifications
 import com.scancade.scanner.smart.NamingLanguage
+import com.scancade.scanner.update.DownloadState
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -38,6 +39,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import java.io.File
+import java.util.concurrent.CountDownLatch
 
 @RunWith(AndroidJUnit4::class)
 class AppScreensTest : ScreenTest() {
@@ -140,16 +142,90 @@ class AppScreensTest : ScreenTest() {
         waitFor("Version 99.1.0 is here.")
         scrollTo("Check once a day")
         shot("u1-settings")
-        tap("Update")
-        val opened = shadowOf(ui.activity).nextStartedActivity
-        assertEquals(Intent.ACTION_VIEW, opened.action)
-        assertEquals("https://github.com/Peripazine/Scancade/releases/latest/download/Scancade-Android.apk", opened.dataString)
-
         tap("Back")
         waitFor("Scancade 99.1.0 is here")
         shot("u2-notice")
         tap("Later")
         waitUntilGone("Scancade 99.1.0 is here")
+    }
+
+    private val installer = "application/vnd.android.package-archive"
+
+    /** What was handed to Android's installer, read the way the installer reads it. */
+    private fun handedOver(): ByteArray {
+        ui.waitUntil(20_000) { shadowOf(ui.activity).peekNextStartedActivity() != null }
+        val opened = shadowOf(ui.activity).nextStartedActivity
+        assertEquals(Intent.ACTION_VIEW, opened.action)
+        assertEquals(installer, opened.type)
+        assertTrue("the installer may read it", opened.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+        val file = File(opened.data!!.path!!)
+        assertEquals("the folder that file_paths.xml lets the installer read", File(app.cacheDir, "updates").canonicalPath, file.parentFile!!.canonicalPath)
+        return file.readBytes()
+    }
+
+    @Test
+    fun updatesItselfWithOneTap() {
+        waitFor("No scans yet")
+        app.newestVersion = "99.1.0"
+        runBlocking { app.container.updates.look() }
+        waitFor("Scancade 99.1.0 is here")
+        waitFor("allow Scancade to install apps")
+        app.updateMayArrive = CountDownLatch(1)
+        tap("Update")
+        waitFor("Downloading")
+        shot("u3-downloading")
+        assertEquals("nothing opens before it is here", null, shadowOf(ui.activity).peekNextStartedActivity())
+        app.updateMayArrive.countDown()
+        assertTrue(handedOver().contentEquals(app.updateFile))
+        // The user said no to Android: it can be tried again without another download, or left for later.
+        waitFor("Version 99.1.0 is downloaded.")
+        shot("u4-downloaded")
+        assertEquals("opens only once by itself", null, shadowOf(ui.activity).peekNextStartedActivity())
+        shadowOf(app.packageManager).setCanRequestPackageInstalls(true)
+        tap("Install")
+        assertTrue(handedOver().contentEquals(app.updateFile))
+        tap("Later")
+        waitUntilGone("is downloaded.")
+    }
+
+    @Test
+    fun anUpdateThatIsNotRealIsNeverInstalled() {
+        waitFor("No scans yet")
+        app.newestVersion = "99.1.0"
+        app.updateFile = ByteArray(300_000)
+        tap("Settings")
+        scrollTo("Check now")
+        tap("Check now")
+        waitFor("Version 99.1.0 is here.")
+        scrollTo("Update")
+        tap("Update")
+        waitFor("couldn't be confirmed as the real Scancade")
+        scrollTo("Try again")
+        shot("u5-refused")
+        assertTrue(ui.onAllNodes(hasText("Use the browser")).fetchSemanticsNodes().isEmpty())
+        assertEquals(null, shadowOf(ui.activity).peekNextStartedActivity())
+        app.updateFile = ByteArray(300_000) { it.toByte() }
+        tap("Try again")
+        assertTrue(handedOver().contentEquals(app.updateFile))
+    }
+
+    /** Android closes Scancade to update it, so it must not ask while pages are being worked on. */
+    @Test
+    fun waitsWithTheInstallerUntilTheUserIsBackHome() {
+        save(1)
+        app.newestVersion = "99.1.0"
+        runBlocking { app.container.updates.look() }
+        waitFor("Scancade 99.1.0 is here")
+        app.updateMayArrive = CountDownLatch(1)
+        tap("Update")
+        waitFor("Downloading")
+        openBill()
+        app.updateMayArrive.countDown()
+        ui.waitUntil(20_000) { app.container.updateDownload.state.value is DownloadState.Ready }
+        ui.waitForIdle()
+        assertEquals(null, shadowOf(ui.activity).peekNextStartedActivity())
+        phoneBack()
+        assertTrue(handedOver().contentEquals(app.updateFile))
     }
 
     private val question = "Save your changes?"

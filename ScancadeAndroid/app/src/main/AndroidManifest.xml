@@ -6,6 +6,8 @@
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Reminders for expiry / due dates found in scans. -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- For updating Scancade itself: it may only open Android's installer, which asks the user each time. -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
     <!-- Since Android 11 an app must say that it looks for the phone's voice, or "Read aloud" finds none. -->
     <queries>

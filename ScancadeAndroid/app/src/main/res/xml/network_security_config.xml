@@ -6,4 +6,9 @@
 -->
 <network-security-config>
     <base-config cleartextTrafficPermitted="true" />
+    <!-- Updates come from here, and never without TLS. -->
+    <domain-config cleartextTrafficPermitted="false">
+        <domain includeSubdomains="true">github.com</domain>
+        <domain includeSubdomains="true">githubusercontent.com</domain>
+    </domain-config>
 </network-security-config>

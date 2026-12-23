@@ -32,8 +32,10 @@ import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.DragData
 import androidx.compose.ui.draganddrop.dragData
 import androidx.compose.ui.unit.dp
+import com.scancade.scanner.desktop.Activity
 import com.scancade.scanner.desktop.Platform
 import com.scancade.scanner.desktop.ReceiverModel
+import com.scancade.scanner.desktop.UpdateInstaller
 import com.scancade.scanner.desktop.edit.Editor
 import com.scancade.scanner.desktop.edit.Opening
 import com.scancade.scanner.desktop.edit.SaveFormat
@@ -50,9 +52,13 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.awt.Component
+import java.io.File
+import java.io.IOException
 import java.net.URI
 import java.nio.file.Path
 import java.nio.file.Paths
+import com.scancade.scanner.update.DownloadState
+import com.scancade.scanner.update.UpdateDownload
 import com.scancade.scanner.update.UpdateState
 import com.scancade.scanner.update.Updates
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,7 +67,7 @@ import javax.swing.SwingUtilities
 
 enum class Screen { RECEIVE, SETTINGS, EDIT }
 
-const val VERSION = "0.8.0"
+const val VERSION = "0.9.0"
 
 /** How often an open window sees whether a day has passed since the last look for a newer version. */
 private const val LOOK_AGAIN_MS = 60 * 60 * 1000L
@@ -76,6 +82,11 @@ fun ScancadeApp(
     window: Component?,
     /** Null where nothing is to be looked for: in most tests. */
     updates: Updates? = null,
+    /** Null where Scancade can't update itself: then the browser gets the new version. */
+    download: UpdateDownload? = null,
+    /** Closes Scancade, so that the installer can put the new version in its place. */
+    close: () -> Unit = {},
+    startInstaller: (File) -> Unit = UpdateInstaller::start,
     /** Asks which pictures to edit: Windows' own picker, except in tests. */
     choosePictures: () -> List<Path> = { Platform.choosePictures(window) },
     /** Where an editor keeps the pages it takes out of PDFs. */
@@ -94,6 +105,7 @@ fun ScancadeApp(
     var saveProblem by remember { mutableStateOf<String?>(null) }
     var dropping by remember { mutableStateOf(false) }
     var opening by remember { mutableStateOf(false) }
+    var updating by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     // The window can stay open for days: "Today" and the greeting follow the clock.
     val now by produceState(LocalDateTime.now()) {
@@ -119,14 +131,50 @@ fun ScancadeApp(
         }
     }
     val browse: (String) -> Unit = { address -> openWeb(address) { complain("Windows couldn't open your browser: $it") } }
+    val getting by (download?.state ?: remember { MutableStateFlow(DownloadState.Idle) }).collectAsState()
+
+    /** Why Scancade can't be closed for an update just now; null if it can. */
+    fun busy(): String? = when {
+        editor != null || opening -> "Save or leave the pages you are editing first, then update."
+        model.activity.value.let { it is Activity.Receiving || it is Activity.Connected } -> "Your phone is sending something. Update when it is finished."
+        else -> null
+    }
+
+    fun install() {
+        if (download == null || updating) return
+        busy()?.let { return complain(it) }
+        updating = true
+        scope.launch {
+            try {
+                val setup = download.checked() ?: return@launch
+                withContext(Dispatchers.IO) { startInstaller(setup) }
+                // A phone may have begun meanwhile. The installer waits as well, and asks if it takes long.
+                while (busy() != null) delay(200)
+                close()
+            } catch (e: IOException) {
+                download.couldNotInstall("Windows didn't start the update (${e.message ?: e.javaClass.simpleName}). Your Scancade is unchanged.")
+            } finally {
+                updating = false
+            }
+        }
+    }
+    // Straight on after the download, unless something else was begun meanwhile: then the button waits.
+    LaunchedEffect(getting) { if (getting is DownloadState.Ready && download?.takeUntouched() == true && busy() == null) install() }
+
     val updateActions = UpdateActions(
         get = {
-            browse(Updates.download(if (Platform.isInstalled) "Scancade-Windows-Setup.exe" else "Scancade-Windows-Portable.zip"))
-            notice = Notice(
-                if (Platform.isInstalled) "Your browser downloads the installer. Open it and choose Update."
-                else "Your browser downloads the new version. Close Scancade, then replace its folder with the one in the zip.",
-                problem = false,
-            )
+            if (download != null) {
+                download.start()
+            } else {
+                browse(Updates.download("Scancade-Windows-Portable.zip"))
+                notice = Notice("Your browser downloads the new version. Close Scancade, then replace its folder with the one in the zip.", problem = false)
+            }
+        },
+        cancel = { download?.cancel() },
+        install = ::install,
+        useBrowser = {
+            browse(Updates.download("Scancade-Windows-Setup.exe"))
+            notice = Notice("Your browser downloads the installer. Open it and choose Update.", problem = false)
         },
         showNews = { browse(Updates.NEWS) },
         later = { updates?.later() },
@@ -156,7 +204,7 @@ fun ScancadeApp(
 
     /** Opens files in the editor: added to the one that is open, or in a new one. One lot at a time. */
     fun edit(paths: List<Path>, finished: Boolean) {
-        if (paths.isEmpty() || opening) return
+        if (paths.isEmpty() || opening || updating) return
         val adding = editor.takeIf { screen == Screen.EDIT }
         // The second click of a double click on Edit can come when the editor is open already.
         if (finished && adding != null) return
@@ -285,7 +333,7 @@ fun ScancadeApp(
                         forget = model::newCode,
                         clearHistory = askToClear,
                     ),
-                    updates = if (updates == null) null else ({ UpdateSettings(VERSION, updateState, updateAutomatic, updateActions) }),
+                    updates = if (updates == null) null else ({ UpdateSettings(VERSION, updateState, updateAutomatic, updateActions, getting) }),
                 )
                 else -> ReceiveScreen(
                     status, activity, received, prefs,
@@ -307,10 +355,11 @@ fun ScancadeApp(
                         canEdit = { file -> Opening.isEditable(file.path) },
                     ),
                     now = now,
-                    notice = updateNotice?.let { version -> { UpdateNotice(version, updateActions) } },
+                    notice = updateNotice?.let { version -> { UpdateNotice(version, updateActions, getting) } },
                 )
             }
             if (dropping) DropHint(adding = screen == Screen.EDIT)
+            if (updating) UpdatingScreen()
         }
         confirm?.let { asked ->
             ConfirmDialog(

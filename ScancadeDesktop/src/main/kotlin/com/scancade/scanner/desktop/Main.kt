@@ -15,6 +15,7 @@ import androidx.compose.ui.window.rememberWindowState
 import com.scancade.scanner.desktop.ui.AppIcon
 import com.scancade.scanner.desktop.ui.ScancadeApp
 import com.scancade.scanner.desktop.ui.VERSION
+import com.scancade.scanner.update.UpdateDownload
 import com.scancade.scanner.update.Updates
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,6 +23,7 @@ import kotlinx.coroutines.SupervisorJob
 import java.awt.Dimension
 import java.awt.Taskbar
 import javax.swing.SwingUtilities
+import kotlin.concurrent.thread
 
 /**
  * Scancade for Windows: shows a QR code, receives scans from the Scancade phone app over the
@@ -49,6 +51,12 @@ fun main() {
     )
     model.start()
     val updates = Updates("desktop", VERSION, UpdateFile(UpdateFile.defaultFile()))
+    // A portable copy is only a folder: its owner replaces it, and the browser gets the new one.
+    val download = if (!Platform.isInstalled) null else {
+        UpdateDownload("desktop", "Scancade-Windows-Setup.exe", VERSION, SettingsStore.homeFolder().resolve("updates").toFile(), scope)
+    }
+    // The installer that has just updated Scancade may still be closing.
+    thread(isDaemon = true, name = "scancade-tidy") { for (attempt in 1..10) if (download == null || download.tidy()) break else Thread.sleep(3_000) }
     // Copies of PDF pages left behind if Scancade was closed while editing.
     com.scancade.scanner.desktop.edit.Opening.cleanUp()
 
@@ -56,11 +64,12 @@ fun main() {
         val state = rememberWindowState(width = 1080.dp, height = 780.dp, position = WindowPosition(Alignment.Center))
         val icon = remember { BitmapPainter(AppIcon.image(), filterQuality = FilterQuality.None) }
         val activity by model.activity.collectAsState()
+        val close = {
+            model.stop()
+            exitApplication()
+        }
         Window(
-            onCloseRequest = {
-                model.stop()
-                exitApplication()
-            },
+            onCloseRequest = close,
             state = state,
             title = titleFor(activity),
             icon = icon,
@@ -86,7 +95,7 @@ fun main() {
                     }
                 }
             }
-            ScancadeApp(model, window, updates)
+            ScancadeApp(model, window, updates, download, close)
         }
     }
 }

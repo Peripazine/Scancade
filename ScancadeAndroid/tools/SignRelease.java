@@ -1,0 +1,134 @@
+import com.android.apksig.ApkSigner;
+
+import java.io.Console;
+import java.io.File;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.security.KeyStore;
+import java.security.MessageDigest;
+import java.security.PrivateKey;
+import java.security.Signature;
+import java.security.UnrecoverableKeyException;
+import java.security.cert.X509Certificate;
+import java.util.Arrays;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Signs a release: the phone app, and latest.json, which says how large each file is and what its SHA-256 is. Both apps
+ * install only updates that this vouches for. The password is asked for once and kept nowhere.
+ *
+ *   java -cp <Android SDK>/build-tools/35.0.0/lib/apksigner.jar SignRelease.java
+ *     ks=<scancade-release.jks> aligned=<zipaligned, unsigned APK> dist=<folder> release=v0.14.0 android=0.14.0 desktop=0.9.0
+ *
+ * The folder must hold the finished Scancade-Windows-Setup.exe. Scancade-Android.apk and latest.json are written to it.
+ */
+public class SignRelease {
+    private static final String APK = "Scancade-Android.apk";
+    private static final String SETUP = "Scancade-Windows-Setup.exe";
+
+    public static void main(String[] args) throws Exception {
+        Map<String, String> given = new HashMap<>();
+        for (String arg : args) {
+            int equals = arg.indexOf('=');
+            if (equals < 0) stop("I don't understand \"" + arg + "\".");
+            given.put(arg.substring(0, equals), arg.substring(equals + 1));
+        }
+        for (String name : List.of("ks", "aligned", "dist", "release", "android", "desktop")) {
+            if (!given.containsKey(name)) stop(name + "= is missing.");
+        }
+        for (String version : List.of(given.get("release").replaceFirst("^v", ""), given.get("android"), given.get("desktop"))) {
+            if (!version.matches("\\d+(\\.\\d+){1,3}")) stop("\"" + version + "\" is not a version.");
+        }
+        if (!given.get("release").startsWith("v")) stop("The release must look like v0.14.0.");
+        Path dist = Paths.get(given.get("dist"));
+        Path setup = dist.resolve(SETUP);
+        if (!Files.isRegularFile(setup)) stop(setup + " is missing.");
+
+        KeyStore store = open(given.get("ks"), given.get("test-password"));
+        String alias = store.aliases().nextElement();
+        X509Certificate certificate = (X509Certificate) store.getCertificate(alias);
+        String knownToTheApps = given.getOrDefault("test-key", keyInTheApps());
+        if (!knownToTheApps.equals(Base64.getEncoder().encodeToString(certificate.getPublicKey().getEncoded()))) {
+            stop("This is not the key the apps check updates with (RELEASE_KEY in UpdateDownload.kt).");
+        }
+
+        File apk = dist.resolve(APK).toFile();
+        ApkSigner.SignerConfig signer = new ApkSigner.SignerConfig.Builder("scancade", key, List.of(certificate)).build();
+        new ApkSigner.Builder(List.of(signer))
+            .setInputApk(new File(given.get("aligned")))
+            .setOutputApk(apk)
+            .setV4SigningEnabled(false)
+            .build()
+            .sign();
+
+        String text = "{\"release\":\"" + given.get("release") + "\",\"android\":\"" + given.get("android") + "\",\"desktop\":\"" + given.get("desktop")
+            + "\",\"files\":{" + about(apk.toPath()) + "," + about(setup) + "}}";
+        Signature signature = Signature.getInstance("SHA256withRSA");
+        signature.initSign(key);
+        signature.update(text.getBytes("UTF-8"));
+        // Versions before 0.14.0 and 0.9.0 read only the first two.
+        String latest = "{\n  \"android\": \"" + given.get("android") + "\",\n  \"desktop\": \"" + given.get("desktop")
+            + "\",\n  \"signed\": \"" + text.replace("\"", "\\\"") + "\",\n  \"signature\": \"" + Base64.getEncoder().encodeToString(signature.sign()) + "\"\n}\n";
+        Files.write(dist.resolve("latest.json"), latest.getBytes("UTF-8"));
+        System.out.println();
+        System.out.println("Signed " + APK + " and latest.json for " + given.get("release") + ".");
+    }
+
+    private static PrivateKey key;
+
+    /** Opens the key file and takes the key out of it, asking again when the password was mistyped. */
+    private static KeyStore open(String file, String testPassword) throws Exception {
+        Console console = System.console();
+        if (testPassword == null && console == null) stop("Start this in a terminal: the password must be typed.");
+        for (int attempt = 1; ; attempt++) {
+            char[] password = testPassword != null ? testPassword.toCharArray() : console.readPassword("Keystore password (nothing shows as you type): ");
+            if (password == null) stop("Not signed.");
+            try (InputStream input = Files.newInputStream(Paths.get(file))) {
+                KeyStore store = KeyStore.getInstance(new File(file), password);
+                key = (PrivateKey) store.getKey(store.aliases().nextElement(), password);
+                return store;
+            } catch (IOException e) {
+                if (!(e.getCause() instanceof UnrecoverableKeyException)) throw e;
+                if (testPassword != null || attempt == 3) stop("That is not the password. Not signed.");
+                System.out.println("That is not the password. Try again.");
+            } finally {
+                Arrays.fill(password, ' ');
+            }
+        }
+    }
+
+    private static String about(Path file) throws Exception {
+        MessageDigest hash = MessageDigest.getInstance("SHA-256");
+        try (InputStream input = Files.newInputStream(file)) {
+            byte[] bytes = new byte[65536];
+            for (int n; (n = input.read(bytes)) >= 0; ) hash.update(bytes, 0, n);
+        }
+        StringBuilder hex = new StringBuilder();
+        for (byte b : hash.digest()) hex.append(String.format("%02x", b));
+        return "\"" + file.getFileName() + "\":{\"size\":" + Files.size(file) + ",\"sha256\":\"" + hex + "\"}";
+    }
+
+    /** RELEASE_KEY as it stands in the source code of the apps, from the folder of the repository. */
+    private static String keyInTheApps() throws IOException {
+        Path source = Paths.get("ScancadeAndroid/app/src/main/java/com/scancade/scanner/update/UpdateDownload.kt");
+        if (!Files.isRegularFile(source)) stop("Start this in the folder of the repository.");
+        String text = Files.readString(source);
+        Matcher piece = Pattern.compile("\"([A-Za-z0-9+/=]+)\"").matcher(text.substring(text.indexOf("RELEASE_KEY =")));
+        StringBuilder all = new StringBuilder();
+        while (piece.find()) all.append(piece.group(1));
+        return all.toString();
+    }
+
+    private static void stop(String why) {
+        System.out.println(why);
+        System.exit(1);
+    }
+}

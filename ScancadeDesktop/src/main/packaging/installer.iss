@@ -3,6 +3,7 @@
 ; AppImage (the folder createDistributable makes) and Output.
 ; Where Scancade is installed already, it offers to update, repair or uninstall it. Uninstalling can keep the
 ; settings or remove everything; "unins000.exe /SILENT /EVERYTHING" does the latter without asking.
+; Scancade updates itself with "/SILENT /UPDATING": Setup waits until it is closed, and opens the new one afterwards.
 
 #ifndef AppName
   #define AppName "Scancade"
@@ -35,6 +36,8 @@ DefaultDirName={localappdata}\{#AppName}
 DirExistsWarning=no
 DisableProgramGroupPage=yes
 RestartApplications=no
+; Stopped halfway, an update would leave some old and some new files.
+AllowCancelDuringInstall=no
 UninstallDisplayIcon={app}\Scancade.exe
 WizardStyle=modern
 SetupIconFile=scancade.ico
@@ -75,6 +78,7 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\Scancade.exe"; Tasks: desktop
 
 [Run]
 Filename: "{app}\Scancade.exe"; Description: "Open {#AppName}"; Flags: nowait postinstall skipifsilent
+Filename: "{app}\Scancade.exe"; Flags: nowait; Check: Updating
 
 [Code]
 const
@@ -130,10 +134,27 @@ begin
   end;
 end;
 
+{ Whether Scancade itself started this, to be updated and opened again. }
+function Updating: Boolean;
+begin
+  Result := Pos('/UPDATING', Uppercase(GetCmdTail)) > 0;
+end;
+
 { Asks until Scancade is closed, rather than closing it: pages may be open in the editor. }
 function WaitUntilClosed: Boolean;
+var
+  Waits: Integer;
 begin
   Result := not IsOpen;
+  { It is just closing by itself. }
+  if Updating then
+    for Waits := 1 to 60 do
+    begin
+      if Result then
+        Break;
+      Sleep(500);
+      Result := not IsOpen;
+    end;
   while not Result do
   begin
     if SuppressibleMsgBox('Scancade is open. Save what you are working on and close it, then click Retry.', mbInformation, MB_RETRYCANCEL, IDCANCEL) <> IDRETRY then
@@ -427,6 +448,7 @@ begin
   end;
   DelTree(DataFolder + '\editing', True, True, True);
   DelTree(DataFolder + '\native', True, True, True);
+  DelTree(DataFolder + '\updates', True, True, True);
   DelTree(DataFolder + '\*.properties', False, True, False);
   DelTree(DataFolder + '\*.new', False, True, False);
   DeleteFile(DataFolder + '\history.json');

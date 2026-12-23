@@ -15,6 +15,8 @@ import com.scancade.scanner.desktop.ui.SettingsScreen
 import com.scancade.scanner.desktop.ui.UpdateActions
 import com.scancade.scanner.desktop.ui.UpdateNotice
 import com.scancade.scanner.desktop.ui.UpdateSettings
+import com.scancade.scanner.desktop.ui.UpdatingScreen
+import com.scancade.scanner.update.DownloadState
 import com.scancade.scanner.desktop.ui.VERSION
 import com.scancade.scanner.transfer.PairingInfo
 import com.scancade.scanner.ui.pixel.PixelIcons
@@ -140,6 +142,18 @@ class ScreensTest {
     fun settings() {
         shoot("8-update") {
             ReceiveScreen(ready, Activity.Waiting, emptyList(), prefs, ReceiveActions(), now, notice = { UpdateNotice("0.8.0", UpdateActions()) })
+        }
+        listOf(
+            "8-update-downloading" to DownloadState.Working(23_500_000, 52_334_096),
+            "8-update-ready" to DownloadState.Ready("0.9.0"),
+            "8-update-failed" to DownloadState.Failed("Windows didn't start the update (Access is denied). Your Scancade is unchanged.", byHand = true),
+        ).forEach { (name, getting) ->
+            shoot(name) { ReceiveScreen(ready, Activity.Waiting, emptyList(), prefs, ReceiveActions(), now, notice = { UpdateNotice("0.9.0", UpdateActions(), getting) }) }
+        }
+        // Too plain for the check that something is drawn.
+        ScreenRender.save(ScreenRender.render(1f) { ScancadeTheme { UpdatingScreen() } }, "8-updating@100")
+        shoot("8-settings-downloading") {
+            SettingsPanel(PixelIcons.Sparkle, "Updates") { UpdateSettings(VERSION, UpdateState.Available("0.9.0"), true, UpdateActions(), DownloadState.Working(23_500_000, 52_334_096)) }
         }
         shoot("8-settings-update") {
             SettingsPanel(PixelIcons.Sparkle, "Updates") { UpdateSettings(VERSION, UpdateState.Available("0.8.0"), true, UpdateActions()) }

@@ -3,6 +3,7 @@ package com.scancade.scanner.desktop
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -10,6 +11,9 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
 import com.scancade.scanner.desktop.ui.ScancadeApp
 import com.scancade.scanner.desktop.ui.VERSION
+import com.scancade.scanner.update.DownloadState
+import com.scancade.scanner.update.TestRelease
+import com.scancade.scanner.update.UpdateDownload
 import com.scancade.scanner.update.UpdateState
 import com.scancade.scanner.update.Updates
 import kotlinx.coroutines.CoroutineScope
@@ -19,9 +23,17 @@ import kotlinx.coroutines.cancel
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
+import java.awt.image.BufferedImage
+import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.IOException
 import java.net.UnknownHostException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import javax.imageio.ImageIO
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -69,9 +81,9 @@ class UpdateFlowTest {
         // The message at the bottom goes away after a few seconds of the test's own, faster clock.
         mainClock.autoAdvance = false
         onNodeWithText("Update").performClick()
-        assertEquals(listOf("https://github.com/Peripazine/Scancade/releases/latest/download/Scancade-Windows-Setup.exe"), opened)
+        assertEquals(listOf("https://github.com/Peripazine/Scancade/releases/latest/download/Scancade-Windows-Portable.zip"), opened)
         repeat(3) { mainClock.advanceTimeByFrame() }
-        assertTrue(shown("Open it and choose Update."))
+        assertTrue(shown("replace its folder with the one in the zip."), "a portable copy is replaced by hand")
         mainClock.autoAdvance = true
         onNodeWithText("What's new").performClick()
         assertEquals("https://github.com/Peripazine/Scancade/releases/latest", opened.last())
@@ -79,6 +91,116 @@ class UpdateFlowTest {
         waitUntil("the notice is gone", 10_000) { !shown("99.1.0 is here") }
         assertNull(updates().notice.value, "nor after a restart")
         assertEquals(UpdateState.Available("99.1.0"), updates().state.value)
+    }
+
+    private val setup = ByteArray(300_000) { it.toByte() }
+    @Volatile private var mayArrive = CountDownLatch(0)
+    @Volatile private var served = setup
+    private val started = CopyOnWriteArrayList<File>()
+    @Volatile private var closed = 0
+
+    /** An installed Scancade that hears of 99.1.0. Its installer and its closing are played by the test. */
+    private fun ComposeUiTest.showInstalled(startInstaller: (File) -> Unit = { started += it }): UpdateDownload {
+        newest = "99.1.0"
+        val download = UpdateDownload(
+            "desktop", "Scancade-Windows-Setup.exe", VERSION, home.resolve("updates").toFile(), scope,
+            read = { TestRelease(newest!!, "Scancade-Windows-Setup.exe", setup).answer() },
+            open = { mayArrive.await(20, TimeUnit.SECONDS); ByteArrayInputStream(served) },
+            key = { TestRelease.keys.public },
+        )
+        setContent {
+            ScancadeApp(model, null, updates(), download, close = { closed++ }, startInstaller = startInstaller, openWeb = { address, _ -> opened += address })
+        }
+        waitFor("Scancade Desktop 99.1.0 is here")
+        return download
+    }
+
+    @Test
+    fun updatesItselfWithOneClick() = runComposeUiTest {
+        mayArrive = CountDownLatch(1)
+        showInstalled()
+        onNodeWithText("Update").performClick()
+        waitFor("Downloading")
+        assertEquals(0, closed)
+        mayArrive.countDown()
+        waitUntil("it closes for the installer", 10_000) { closed == 1 }
+        assertEquals("99.1.0-Scancade-Windows-Setup.exe", started.single().name)
+        assertTrue(started.single().readBytes().contentEquals(setup))
+        assertEquals(emptyList(), opened, "no browser")
+    }
+
+    @Test
+    fun aDownloadCanBeCancelled() = runComposeUiTest {
+        mayArrive = CountDownLatch(1)
+        val download = showInstalled()
+        onNodeWithText("Update").performClick()
+        waitFor("Downloading")
+        onNodeWithText("Cancel").performClick()
+        waitFor("Scancade Desktop 99.1.0 is here")
+        mayArrive.countDown()
+        waitUntil("nothing is left behind", 10_000) { home.resolve("updates").toFile().list().orEmpty().isEmpty() }
+        assertEquals(DownloadState.Idle, download.state.value)
+        assertEquals(0, started.size)
+    }
+
+    @Test
+    fun aFakeUpdateIsNeverStarted() = runComposeUiTest {
+        served = ByteArray(300_000)
+        showInstalled()
+        onNodeWithText("Update").performClick()
+        waitFor("couldn't be confirmed as the real Scancade")
+        assertFalse(shown("Use the browser"), "the browser would get the same file")
+        assertEquals(0, started.size + closed)
+        served = setup
+        onNodeWithText("Try again").performClick()
+        waitUntil("the real one is installed", 10_000) { closed == 1 }
+    }
+
+    @Test
+    fun staysOpenWhenWindowsRefusesTheInstaller() = runComposeUiTest {
+        showInstalled(startInstaller = { throw IOException("Access is denied") })
+        onNodeWithText("Update").performClick()
+        waitFor("Windows didn't start the update (Access is denied). Your Scancade is unchanged.")
+        assertEquals(0, closed)
+        onNodeWithText("Use the browser").performClick()
+        assertEquals(listOf("https://github.com/Peripazine/Scancade/releases/latest/download/Scancade-Windows-Setup.exe"), opened)
+    }
+
+    /** Pages in the editor would be lost: the update waits, and is offered again afterwards. */
+    @Test
+    fun neverClosesWhilePagesAreBeingEdited() = runComposeUiTest {
+        mayArrive = CountDownLatch(1)
+        newest = "99.1.0"
+        val picture = home.resolve("photo.png")
+        ImageIO.write(BufferedImage(300, 400, BufferedImage.TYPE_INT_RGB), "png", picture.toFile())
+        val download = UpdateDownload(
+            "desktop", "Scancade-Windows-Setup.exe", VERSION, home.resolve("updates").toFile(), scope,
+            read = { TestRelease(newest!!, "Scancade-Windows-Setup.exe", setup).answer() },
+            open = { mayArrive.await(20, TimeUnit.SECONDS); ByteArrayInputStream(served) },
+            key = { TestRelease.keys.public },
+        )
+        setContent {
+            ScancadeApp(
+                model, null, updates(), download, close = { closed++ }, startInstaller = { started += it },
+                choosePictures = { listOf(picture) }, newWorkFolder = { Files.createDirectories(home.resolve("work")) },
+            )
+        }
+        waitFor("Scancade Desktop 99.1.0 is here")
+        onNodeWithText("Update").performClick()
+        waitFor("Downloading")
+        onNodeWithText("Import pictures").performClick()
+        waitFor("Imported pictures")
+        mayArrive.countDown()
+        waitUntil("it has arrived", 10_000) { download.state.value is DownloadState.Ready }
+        waitForIdle()
+        assertEquals(0, started.size + closed)
+        onNodeWithContentDescription("Back").performClick()
+        waitForIdle()
+        if (shown("Leave")) onAllNodes(hasText("Leave", substring = true)).onLast().performClick()
+        waitFor("Version 99.1.0 is downloaded.")
+        assertEquals(0, started.size + closed, "nor by surprise afterwards")
+        onNodeWithText("Update now").performClick()
+        waitUntil("now it does", 10_000) { closed == 1 && started.size == 1 }
     }
 
     @Test

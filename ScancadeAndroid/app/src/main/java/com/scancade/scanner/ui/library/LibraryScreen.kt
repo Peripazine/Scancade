@@ -66,6 +66,7 @@ import com.scancade.scanner.data.shop
 import com.scancade.scanner.export.ShareUtil
 import com.scancade.scanner.smart.Money
 import com.scancade.scanner.ui.HandleEvents
+import com.scancade.scanner.ui.InstallWhenReady
 import com.scancade.scanner.ui.LookForUpdates
 import com.scancade.scanner.ui.UpdateNotice
 import com.scancade.scanner.ui.appContainer
@@ -116,6 +117,7 @@ fun LibraryScreen(
     val stats by vm.stats.collectAsStateWithLifecycle()
     val newerVersion by container.updates.notice.collectAsStateWithLifecycle()
     LookForUpdates(container.updates)
+    InstallWhenReady(container.updateDownload)
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -179,7 +181,7 @@ fun LibraryScreen(
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
             if (!searching) wide { HomeBanner(counts) }
-            newerVersion?.takeIf { !searching }?.let { version -> wide { UpdateNotice(version, onLater = container.updates::later) } }
+            newerVersion?.takeIf { !searching }?.let { version -> wide { UpdateNotice(version, container.updateDownload, onLater = container.updates::later) } }
             if (counts.scans == 0) {
                 wide { FirstScanHint() }
                 return@LazyVerticalGrid

@@ -14,8 +14,16 @@ import com.scancade.scanner.reminders.ReminderAlarms
 import com.scancade.scanner.reminders.ReminderScheduler
 import com.scancade.scanner.smart.WordList
 import com.scancade.scanner.transfer.TransferClient
+import com.scancade.scanner.update.UpdateDownload
 import com.scancade.scanner.update.Updates
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import java.io.File
+import java.io.InputStream
 import java.lang.ref.SoftReference
+import java.security.PublicKey
+import kotlin.concurrent.thread
 
 open class ScancadeApp : Application() {
     lateinit var container: AppContainer
@@ -26,6 +34,7 @@ open class ScancadeApp : Application() {
         container = createContainer()
         Notifications.createChannel(this)
         container.repository.resume()
+        thread(name = "scancade-tidy") { container.updateDownload.tidy() }
     }
 
     protected open fun createContainer() = AppContainer(this)
@@ -46,6 +55,8 @@ class AppContainer(
     alarms: ReminderAlarms = ReminderScheduler(context),
     /** Reads which version is the newest. */
     readNewest: () -> String = Updates::fetchNewest,
+    openUpdate: (String) -> InputStream = { Updates.open(it).inputStream },
+    updateKey: () -> PublicKey = UpdateDownload::releaseKey,
 ) {
     val database: ScancadeDatabase = ScancadeDatabase.create(context)
     val files = FileStore(context)
@@ -55,4 +66,8 @@ class AppContainer(
     val transfer = TransferClient()
     val version: String = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0"
     val updates = Updates("android", version, settings.updates, read = readNewest)
+    val updateDownload = UpdateDownload(
+        "android", "Scancade-Android.apk", version, File(context.cacheDir, "updates"),
+        CoroutineScope(SupervisorJob() + Dispatchers.IO), readNewest, openUpdate, updateKey,
+    )
 }

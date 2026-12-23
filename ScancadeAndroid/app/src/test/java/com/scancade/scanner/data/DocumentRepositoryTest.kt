@@ -82,6 +82,21 @@ class DocumentRepositoryTest {
         assertTrue(File(app.filesDir, "docs").listFiles().orEmpty().isEmpty())
     }
 
+    /** An update closes the app: it has to wait for this. */
+    @Test
+    fun knowsWhenEverythingIsSaved() = runBlocking<Unit> {
+        withTimeout(1_000) { repository.allSaved() }
+        val pages = List(5) { scanned(1600, 2200) }
+        val screen = async(kotlinx.coroutines.Dispatchers.Default) { repository.createFromScan(pages) }
+        while (dao.getUnreadPages().isEmpty()) delay(5)
+        screen.cancelAndJoin()
+        withTimeout(30_000) { repository.allSaved() }
+        assertEquals(List(5) { PageFilter.MAGIC }, repository.getPages(1).map { it.filterEnum })
+        runCatching { repository.createFromScan(listOf(broken())) }
+        withTimeout(1_000) { repository.allSaved() }
+        textRead()
+    }
+
     @Test
     fun leavingTheScreenDoesNotStopSaving() = runBlocking<Unit> {
         val pages = List(6) { scanned(1600, 2200) }

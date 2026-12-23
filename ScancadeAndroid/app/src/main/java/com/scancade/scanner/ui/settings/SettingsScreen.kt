@@ -117,7 +117,7 @@ fun SettingsScreen(onBack: () -> Unit) {
                     PixelButton("Forget this computer", { settings.setPairedComputer(null) }, kind = ButtonKind.SECONDARY)
                 }
             }
-            SettingsPanel(PixelIcons.Sparkle, "Updates") { UpdateSettings(container.updates, container.version) }
+            SettingsPanel(PixelIcons.Sparkle, "Updates") { UpdateSettings(container.updates, container.updateDownload, container.version) }
             SettingsPanel(PixelIcons.Shield, "Privacy") {
                 Text(
                     "Scancade has no account, no cloud and no ads. Scanning, text recognition, smart naming and " +

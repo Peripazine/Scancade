@@ -51,6 +51,8 @@ class ReceiverModel(
     private val addresses: () -> List<String> = { LocalNetwork.addresses() },
     /** After the last file, how long to wait for the phone's "done" before calling it finished. */
     private val quietMs: Long = 8_000,
+    /** How long a phone may be connected without sending anything before it counts as gone. */
+    private val helloMs: Long = 60_000,
     /** Where Delete sends a file: the Recycle Bin, except in tests. */
     private val recycle: (Path) -> Unit = Platform::moveToRecycleBin,
     /** How often to look for files that were deleted or moved away in Explorer. */
@@ -280,6 +282,10 @@ class ReceiverModel(
         batch = mutableListOf()
         batchDevice = device
         _activity.value = Activity.Connected(device)
+        quietJob = scope.launch {
+            delay(helloMs)
+            synchronized(this@ReceiverModel) { if (isActive) _activity.update { if (it is Activity.Connected) Activity.Waiting else it } }
+        }
     }
 
     @Synchronized

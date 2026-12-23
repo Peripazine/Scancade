@@ -32,7 +32,8 @@ and an entry in *Settings › Apps*. It asks to close Scancade if it is open, an
 installed by the earlier kind of installer (up to the first 0.4.0). Where Scancade is installed already, it
 offers to update, repair or uninstall it. The uninstaller asks whether to keep `%USERPROFILE%\.scancade` or to
 remove everything, the firewall entry included; `unins000.exe /SILENT /EVERYTHING` does the latter without asking,
-and `/SILENT` alone keeps the settings. Received scans are never deleted. Its pictures are drawn by
+and `/SILENT` alone keeps the settings. When Scancade updates itself, it starts the downloaded installer with
+`/SILENT /UPDATING`: it waits until Scancade has closed, updates it and opens it again. Received scans are never deleted. Its pictures are drawn by
 `InstallerPicturesTest` into `build\screens`; copies are kept beside the script.
 
 **For a release:** raise `version` in `build.gradle.kts` and `VERSION` in `App.kt`; never change `AppId`
@@ -41,12 +42,11 @@ in `installer.iss`, or the new installer won't find the old one. Upload the inst
 the download links in the guide keep working. Zip it with `jar cfM Scancade-Windows-Portable.zip -C build\compose\binaries\main\app Scancade`:
 zips made by Windows PowerShell have backslashes in their names, which some programs can't unpack.
 
-Every release, of either app, also needs a file `latest.json` with the newest version of both, which is where the
-apps look for updates (`update/Updates.kt`, the same file in both projects):
-
-```json
-{"android": "0.13.0", "desktop": "0.8.0"}
-```
+Every release, of either app, also needs a file `latest.json`, which is where the apps look for updates. It holds the
+newest version of both, and the size and SHA-256 of the files, signed with the release key: Scancade installs nothing
+else (`update/UpdateDownload.kt`, the same file in both projects). `SignRelease.java` makes it once the installer is
+finished: see *Making a release* in [`../ScancadeAndroid/README.md`](../ScancadeAndroid/README.md). An installer that
+is built again afterwards needs a new `latest.json`.
 
 To try the app without the Windows firewall question (the phone can't connect then):
 

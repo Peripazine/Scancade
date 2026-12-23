@@ -7,7 +7,11 @@ import com.scancade.scanner.reminders.ReminderAlarms
 import com.scancade.scanner.smart.Box
 import com.scancade.scanner.smart.OcrLine
 import com.scancade.scanner.smart.OcrWord
+import com.scancade.scanner.update.TestRelease
+import java.io.ByteArrayInputStream
 import java.net.UnknownHostException
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /** The real app, except that tests decide what a page reads as, and no alarms are really set. */
 class TestApp : ScancadeApp() {
@@ -17,10 +21,22 @@ class TestApp : ScancadeApp() {
     /** What GitHub would say the newest version is; null when it can't be reached. */
     @Volatile var newestVersion: String? = null
 
-    override fun createContainer() = AppContainer(this, reader, alarms, readNewest = {
-        val version = newestVersion ?: throw UnknownHostException("github.com")
-        "{\"android\": \"$version\", \"desktop\": \"0.1.0\"}"
-    })
+    /** What its download gives: the real file, unless a test wants something else. */
+    @Volatile var updateFile: ByteArray = ByteArray(300_000) { it.toByte() }
+    /** Holds the download back until a test lets it go on. */
+    @Volatile var updateMayArrive = CountDownLatch(0)
+
+    private val release get() = TestRelease(newestVersion ?: throw UnknownHostException("github.com"), "Scancade-Android.apk", ByteArray(300_000) { it.toByte() })
+
+    override fun createContainer() = AppContainer(
+        this, reader, alarms,
+        readNewest = { release.answer() },
+        openUpdate = {
+            updateMayArrive.await(20, TimeUnit.SECONDS)
+            ByteArrayInputStream(updateFile)
+        },
+        updateKey = { TestRelease.keys.public },
+    )
 }
 
 class FakeReader : TextReader {
