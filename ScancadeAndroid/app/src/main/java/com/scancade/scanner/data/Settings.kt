@@ -2,6 +2,7 @@ package com.scancade.scanner.data
 
 import android.content.Context
 import com.scancade.scanner.export.PaperSize
+import com.scancade.scanner.idphoto.SheetPlan
 import com.scancade.scanner.smart.NamingLanguage
 import com.scancade.scanner.transfer.PairingInfo
 import com.scancade.scanner.update.UpdateNotes
@@ -20,9 +21,29 @@ class Settings(context: Context) {
     private val _namingLanguages = MutableStateFlow(languagesFrom(prefs.getStringSet(KEY_NAMING_LANGUAGES, null)))
     val namingLanguages: StateFlow<Set<NamingLanguage>> = _namingLanguages.asStateFlow()
 
-    /** On: Google's scanner takes the picture by itself. Off: the user does, with the camera app. */
+    /** On: Google's scanner takes the picture by itself. Off: the user does. */
     private val _autoCapture = MutableStateFlow(prefs.getBoolean(KEY_AUTO_CAPTURE, false))
     val autoCapture: StateFlow<Boolean> = _autoCapture.asStateFlow()
+
+    /** Whether the user takes pictures in Scancade's own live view, or else with the phone's camera app. */
+    private val _liveCamera = MutableStateFlow(prefs.getBoolean(KEY_LIVE_CAMERA, true))
+    val liveCamera: StateFlow<Boolean> = _liveCamera.asStateFlow()
+
+    /** Whether the live view draws the page's corners. */
+    private val _liveCorners = MutableStateFlow(prefs.getBoolean(KEY_LIVE_CORNERS, true))
+    val liveCorners: StateFlow<Boolean> = _liveCorners.asStateFlow()
+
+    /** How large the photos taken in the live view are, as far as the phone's camera allows. */
+    private val _photoQuality = MutableStateFlow(PhotoQuality.of(prefs.getString(KEY_PHOTO_QUALITY, null)))
+    val photoQuality: StateFlow<PhotoQuality> = _photoQuality.asStateFlow()
+
+    /** Whether ID photos are taken with the camera beside the screen, or else with the one on the back. */
+    private val _idPhotoFront = MutableStateFlow(prefs.getBoolean(KEY_ID_PHOTO_FRONT, true))
+    val idPhotoFront: StateFlow<Boolean> = _idPhotoFront.asStateFlow()
+
+    /** Whether the camera for ID photos shows an outline for the head and shoulders. */
+    private val _idPhotoGuide = MutableStateFlow(prefs.getBoolean(KEY_ID_PHOTO_GUIDE, true))
+    val idPhotoGuide: StateFlow<Boolean> = _idPhotoGuide.asStateFlow()
 
     private val _defaultFilter = MutableStateFlow(PageFilter.of(prefs.getString(KEY_FILTER, PageFilter.MAGIC.name)))
     val defaultFilter: StateFlow<PageFilter> = _defaultFilter.asStateFlow()
@@ -30,6 +51,10 @@ class Settings(context: Context) {
     /** The paper chosen for the last PDF. */
     private val _paperSize = MutableStateFlow(PaperSize.of(prefs.getString(KEY_PAPER, null)))
     val paperSize: StateFlow<PaperSize> = _paperSize.asStateFlow()
+
+    /** The sheet that the last ID photos were printed on. */
+    private val _sheetPlan = MutableStateFlow(SheetPlan.parse(prefs.getString(KEY_SHEET, null)))
+    val sheetPlan: StateFlow<SheetPlan> = _sheetPlan.asStateFlow()
 
     private val _pairedComputer = MutableStateFlow(PairingInfo.fromJson(prefs.getString(KEY_PAIRED, null)))
     val pairedComputer: StateFlow<PairingInfo?> = _pairedComputer.asStateFlow()
@@ -73,6 +98,31 @@ class Settings(context: Context) {
         _autoCapture.value = value
     }
 
+    fun setLiveCamera(value: Boolean) {
+        prefs.edit().putBoolean(KEY_LIVE_CAMERA, value).apply()
+        _liveCamera.value = value
+    }
+
+    fun setLiveCorners(value: Boolean) {
+        prefs.edit().putBoolean(KEY_LIVE_CORNERS, value).apply()
+        _liveCorners.value = value
+    }
+
+    fun setPhotoQuality(value: PhotoQuality) {
+        prefs.edit().putString(KEY_PHOTO_QUALITY, value.name).apply()
+        _photoQuality.value = value
+    }
+
+    fun setIdPhotoFront(value: Boolean) {
+        prefs.edit().putBoolean(KEY_ID_PHOTO_FRONT, value).apply()
+        _idPhotoFront.value = value
+    }
+
+    fun setIdPhotoGuide(value: Boolean) {
+        prefs.edit().putBoolean(KEY_ID_PHOTO_GUIDE, value).apply()
+        _idPhotoGuide.value = value
+    }
+
     fun setDefaultFilter(value: PageFilter) {
         prefs.edit().putString(KEY_FILTER, value.name).apply()
         _defaultFilter.value = value
@@ -81,6 +131,11 @@ class Settings(context: Context) {
     fun setPaperSize(value: PaperSize) {
         prefs.edit().putString(KEY_PAPER, value.name).apply()
         _paperSize.value = value
+    }
+
+    fun setSheetPlan(value: SheetPlan) {
+        prefs.edit().putString(KEY_SHEET, value.asText()).apply()
+        _sheetPlan.value = value
     }
 
     /** Only stored when the computer said it trusts this phone for later transfers. */
@@ -93,8 +148,14 @@ class Settings(context: Context) {
         const val KEY_AUTO_NAME = "auto_name"
         const val KEY_NAMING_LANGUAGES = "naming_languages"
         const val KEY_AUTO_CAPTURE = "auto_capture"
+        const val KEY_LIVE_CAMERA = "live_camera"
+        const val KEY_LIVE_CORNERS = "live_corners"
+        const val KEY_PHOTO_QUALITY = "photo_quality"
+        const val KEY_ID_PHOTO_FRONT = "id_photo_front"
+        const val KEY_ID_PHOTO_GUIDE = "id_photo_guide"
         const val KEY_FILTER = "default_filter"
         const val KEY_PAPER = "paper_size"
+        const val KEY_SHEET = "id_photo_sheet"
         const val KEY_PAIRED = "paired_computer"
         const val KEY_READING = "reading_version"
         const val KEY_UPDATE_AUTOMATIC = "update_automatic"

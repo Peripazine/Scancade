@@ -1,8 +1,13 @@
 package com.scancade.scanner.ui
 
+import android.Manifest
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -15,6 +20,7 @@ import com.scancade.scanner.MainActivity
 import com.scancade.scanner.TestApp
 import org.junit.Before
 import org.junit.Rule
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowSystemClock
 import java.io.File
 import java.time.Duration
@@ -29,15 +35,37 @@ abstract class ScreenTest {
     @Before
     fun phoneHasBeenOnForAWhile() = ShadowSystemClock.advanceBy(Duration.ofHours(1))
 
+    /** Most tests play the phone's camera app. [LiveCameraTest] is about the live view. */
+    @Before
+    fun useThePhonesCameraApp() {
+        shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
+        app.container.settings.setLiveCamera(false)
+    }
+
     protected fun button(text: String) = (hasText(text) or hasContentDescription(text)) and hasClickAction() and isEnabled()
 
     protected fun tap(text: String) {
-        ui.waitUntil("\"$text\" can be tapped", 20_000) { ui.onAllNodes(button(text)).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil("\"$text\" can be tapped") { ui.onAllNodes(button(text)).fetchSemanticsNodes().isNotEmpty() }
         ui.onAllNodes(button(text)).onLast().performClick() // The last one is on top, in a menu or dialog.
         ui.waitForIdle()
     }
 
-    protected fun waitFor(text: String) = ui.waitUntil("\"$text\" is shown", 20_000) {
+    /** Waits up to 20 seconds. If that isn't enough, the error also says what was on the screen instead. */
+    private fun waitUntil(what: String, condition: () -> Boolean) {
+        try {
+            ui.waitUntil(what, 20_000, condition)
+        } catch (e: ComposeTimeoutException) {
+            throw AssertionError("${e.message} On the screen: ${onScreen()}", e)
+        }
+    }
+
+    private fun onScreen(): String =
+        ui.onAllNodes(SemanticsMatcher("everything") { true }).fetchSemanticsNodes().mapNotNull { node ->
+            val said = node.config.getOrNull(SemanticsProperties.Text)?.joinToString() ?: node.config.getOrNull(SemanticsProperties.ContentDescription)?.joinToString()
+            said?.let { if (node.config.getOrNull(SemanticsProperties.Selected) == true) "[$it]" else it }
+        }.joinToString(" | ")
+
+    protected fun waitFor(text: String) = waitUntil("\"$text\" is shown") {
         ui.onAllNodes(hasText(text, substring = true) or hasContentDescription(text)).fetchSemanticsNodes().isNotEmpty()
     }
 
@@ -58,7 +86,7 @@ abstract class ScreenTest {
         }
     }
 
-    protected fun waitUntilGone(text: String) = ui.waitUntil("\"$text\" is gone", 20_000) {
+    protected fun waitUntilGone(text: String) = waitUntil("\"$text\" is gone") {
         ui.onAllNodes(hasText(text, substring = true) or hasContentDescription(text)).fetchSemanticsNodes().isEmpty()
     }
 }

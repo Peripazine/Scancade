@@ -110,6 +110,7 @@ object Px {
         DocCategory.LETTER -> Teal
         DocCategory.NOTES -> Orange
         DocCategory.OTHER -> Muted
+        DocCategory.UNKNOWN -> Color.White
     }
 }
 

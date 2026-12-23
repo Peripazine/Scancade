@@ -15,10 +15,15 @@ enum class DocCategory(val label: String) {
     CONTRACT("Contract"),
     LETTER("Letter"),
     NOTES("Notes"),
-    OTHER("Document");
+    OTHER("Document"),
+    /** Nobody has said what it is yet: Scancade couldn't tell, and the user hasn't chosen. Never saved by this name. */
+    UNKNOWN("Unrecognized");
 
     companion object {
         fun of(name: String?): DocCategory = entries.firstOrNull { it.name == name } ?: OTHER
+
+        /** Those that a scan can be given. */
+        val toChoose: List<DocCategory> get() = entries - UNKNOWN
     }
 }
 
@@ -59,7 +64,8 @@ data class DocumentEntity(
 )
 
 /** Kept outside the entity so Room never tries to store it. */
-val DocumentEntity.categoryEnum: DocCategory get() = DocCategory.of(category)
+/** A scan is saved as "Document" until its type is known; it only is one if the user says so. */
+val DocumentEntity.categoryEnum: DocCategory get() = DocCategory.of(category).let { if (it == DocCategory.OTHER && !typeChosen) DocCategory.UNKNOWN else it }
 
 /** The shop as read from a receipt, or as the user corrected it by renaming the receipt. */
 val DocumentEntity.shop: String? get() = if (autoNamed) merchant else DocAnalyzer.shopInTitle(title, merchant) ?: merchant

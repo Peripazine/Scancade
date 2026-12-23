@@ -42,6 +42,23 @@ class JpegPdfWriterTest {
     }
 
     @Test
+    fun aSheetHoldsEachPictureOnlyOnce() {
+        val out = ByteArrayOutputStream()
+        JpegPdfWriter(out).use { pdf ->
+            val a = pdf.addPicture(fakeJpeg, 100, 100)
+            val b = pdf.addPicture(fakeJpeg, 70, 90)
+            repeat(2) { pdf.addSheet(288f, 432f, List(6) { JpegPdfWriter.Placed(if (it < 4) a else b, it * 10f, 20f, 72f, 72f) }) }
+        }
+        val text = String(out.toByteArray(), Charsets.ISO_8859_1)
+        assertEquals(2, Regex("/Subtype /Image").findAll(text).count())
+        assertEquals("every photo is drawn, and has its line", 12 to 12, Regex(" Do Q").findAll(text).count() to Regex(" re S").findAll(text).count())
+        assertTrue(text.contains("/MediaBox [0 0 288.00 432.00]") && text.contains("/Count 2"))
+        Regex("(\\d{10}) 00000 n ").findAll(text).forEachIndexed { index, entry ->
+            assertTrue("object ${index + 1}", text.startsWith("${index + 1} 0 obj", entry.groupValues[1].toInt()))
+        }
+    }
+
+    @Test
     fun textLayerKeepsWordsApartAndReadable() {
         val out = ByteArrayOutputStream()
         JpegPdfWriter(out).use { pdf ->

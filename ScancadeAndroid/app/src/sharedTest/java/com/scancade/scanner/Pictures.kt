@@ -77,6 +77,35 @@ object Pictures {
         return file
     }
 
+    /** A drawn person in front of a light wall; nobody real. The eyes are at 0.42 and 0.58 of the width, 0.36 down. */
+    fun portrait(w: Int = 1500, h: Int = 2000): Bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).also { picture ->
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG)
+        fun use(colour: Int) = paint.apply { color = colour }
+        with(Canvas(picture)) {
+            drawColor(Color.rgb(232, 238, 243))
+            scale(w / 100f, w / 100f)
+            val down = 100f * h / w * 0.36f
+            fun oval(colour: Int, x: Float, y: Float, across: Float, tall: Float) = drawOval(x - across / 2, down + y - tall / 2, x + across / 2, down + y + tall / 2, use(colour))
+            val (hair, skin, shade) = Triple(Color.rgb(52, 38, 34), Color.rgb(226, 178, 142), Color.rgb(206, 154, 118))
+            oval(hair, 50f, -6f, 47f, 54f)
+            drawRoundRect(12f, down + 40f, 88f, down + 140f, 22f, 22f, use(Color.rgb(28, 46, 84)))
+            drawRect(42f, down + 20f, 58f, down + 46f, use(shade))
+            drawPath(android.graphics.Path().apply { moveTo(40f, down + 39f); lineTo(50f, down + 62f); lineTo(60f, down + 39f); close() }, use(Color.WHITE))
+            drawPath(android.graphics.Path().apply { moveTo(48f, down + 50f); lineTo(52f, down + 50f); lineTo(54f, down + 76f); lineTo(50f, down + 82f); lineTo(46f, down + 76f); close() }, use(Color.rgb(172, 40, 52)))
+            oval(skin, 50f, 2f, 38f, 52f)
+            oval(skin, 30f, 3f, 6f, 11f)
+            oval(skin, 70f, 3f, 6f, 11f)
+            drawArc(30f, down - 28f, 70f, down + 6f, 180f, 180f, true, use(hair))
+            for (x in listOf(42f, 58f)) {
+                oval(Color.WHITE, x, 0f, 7f, 4f)
+                oval(Color.rgb(48, 34, 28), x, 0f, 3.4f, 3.8f)
+                drawRect(x - 4f, down - 6f, x + 4f, down - 4.8f, use(hair))
+            }
+            oval(shade, 50f, 9f, 4f, 5f)
+            oval(Color.rgb(188, 84, 84), 50f, 17f, 13f, 3f)
+        }
+    }
+
     /** A made-up ID, 1000 x 631: pale blue on the left to cream on the right, with a face on white, a red and a blue bar. */
     fun card(): Bitmap = Bitmap.createBitmap(1000, 631, Bitmap.Config.ARGB_8888).also { card ->
         Canvas(card).apply {

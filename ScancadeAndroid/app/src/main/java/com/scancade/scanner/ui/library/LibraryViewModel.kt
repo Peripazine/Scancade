@@ -83,6 +83,8 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
 
     fun rename(documentId: Long, title: String) = act("Could not rename it.") { repository.rename(documentId, title) }
 
+    fun setCategory(documentId: Long, category: DocCategory) = act("Could not change the type.") { repository.setCategory(documentId, category) }
+
     fun delete(documentId: Long, title: String) = act("Could not delete it.") {
         repository.deleteDocument(documentId)
         messages.send("Deleted \"$title\".")

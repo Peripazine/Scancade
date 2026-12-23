@@ -14,21 +14,20 @@ import com.scancade.scanner.data.reason
 import com.scancade.scanner.export.ExportOptions
 import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.export.ExportResult
-import com.scancade.scanner.export.Exporter
 import com.scancade.scanner.reminders.ReminderScheduler
 import com.scancade.scanner.smart.DetectedDate
 import com.scancade.scanner.smart.DocAnalyzer
 import com.scancade.scanner.smart.DocInsights
 import com.scancade.scanner.transfer.PairingInfo
+import com.scancade.scanner.ui.ComputerTransfer
 import com.scancade.scanner.ui.Events
+import com.scancade.scanner.ui.TransferState
 import com.scancade.scanner.ui.formatDayTime
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
@@ -39,15 +38,6 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.LocalTime
-
-sealed interface TransferState {
-    data object Idle : TransferState
-    data object Preparing : TransferState
-    data class Connecting(val computer: String) : TransferState
-    data class Sending(val computer: String, val index: Int, val count: Int, val progress: Float) : TransferState
-    data class Done(val computer: String, val count: Int, val redacted: Int) : TransferState
-    data class Failed(val message: String) : TransferState
-}
 
 class DocumentViewModel(
     private val documentId: Long,
@@ -79,7 +69,7 @@ class DocumentViewModel(
     val insights: StateFlow<DocInsights?> = combine(
         repository.observePages(documentId).map { pages -> pages.joinToString("\n\n") { it.ocrText.orEmpty() } }.distinctUntilChanged(),
         repository.observeDocument(documentId)
-            .map { doc -> doc?.categoryEnum?.takeIf { it != DocCategory.OTHER || doc.typeChosen } }.distinctUntilChanged(),
+            .map { doc -> doc?.categoryEnum?.takeIf { it != DocCategory.UNKNOWN } }.distinctUntilChanged(),
     ) { text, type ->
         if (text.isBlank()) null else DocAnalyzer.analyze(text, knownType = type)
     }
@@ -92,9 +82,8 @@ class DocumentViewModel(
     private val running = MutableStateFlow(0)
     val busy: StateFlow<Boolean> = running.map { it > 0 }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-    private val _transfer = MutableStateFlow<TransferState>(TransferState.Idle)
-    val transfer: StateFlow<TransferState> = _transfer.asStateFlow()
-    private var transferJob: Job? = null
+    private val computer = ComputerTransfer(container, viewModelScope)
+    val transfer: StateFlow<TransferState> = computer.state
 
     val messages = Events<String>()
     val share = Events<ExportResult>()
@@ -175,59 +164,16 @@ class DocumentViewModel(
         if (info == null) messages.send("That is not a Scancade desktop QR code.") else sendToComputer(options, info)
     }
 
-    fun sendToComputer(options: ExportOptions, info: PairingInfo) {
-        transferJob?.cancel()
-        _transfer.value = TransferState.Preparing
-        transferJob = viewModelScope.launch {
-            var exported: ExportResult? = null
-            try {
-                val doc = repository.getDocument(documentId) ?: throw IllegalStateException("The document was deleted.")
-                val result = container.exporter.export(doc, repository.getPages(documentId), options)
-                exported = result
-
-                _transfer.value = TransferState.Connecting(info.name)
-                val connection = container.transfer.connect(info)
-                val count = result.files.size
-                result.files.forEachIndexed { index, file ->
-                    container.transfer.sendFile(connection, info, file, result.mime, result.folder) { sent, total ->
-                        val progress = if (total == 0L) 1f else sent.toFloat() / total
-                        // Comes from another thread; after "Cancel" it must not bring the window back.
-                        _transfer.update { state ->
-                            if (state == TransferState.Idle) state else TransferState.Sending(connection.name, index + 1, count, progress)
-                        }
-                    }
-                }
-                container.transfer.finish(connection, info, count)
-
-                // Remember the computer only if it said it trusts this phone.
-                if (connection.trusted) {
-                    val hosts = listOf(connection.host) + info.hosts.filter { it != connection.host }
-                    settings.setPairedComputer(info.copy(name = connection.name, hosts = hosts, trusted = true))
-                }
-                _transfer.value = TransferState.Done(connection.name, count, result.redactedCount)
-            } catch (e: CancellationException) {
-                // Whoever cancelled (the user, or a newer transfer) has already set the state.
-                throw e
-            } catch (e: Exception) {
-                _transfer.value = TransferState.Failed(e.reason())
-            } finally {
-                exported?.delete()
-            }
-        }
+    fun sendToComputer(options: ExportOptions, info: PairingInfo) = computer.send(info) {
+        val doc = repository.getDocument(documentId) ?: throw IllegalStateException("The document was deleted.")
+        container.exporter.export(doc, repository.getPages(documentId), options)
     }
 
-    fun cancelTransfer() {
-        transferJob?.cancel()
-        _transfer.value = TransferState.Idle
-    }
+    fun cancelTransfer() = computer.cancel()
 
-    fun dismissTransfer() {
-        _transfer.value = TransferState.Idle
-    }
+    fun dismissTransfer() = computer.dismiss()
 
-    fun forgetComputer() {
-        settings.setPairedComputer(null)
-    }
+    fun forgetComputer() = computer.forgetComputer()
 
     private fun work(whenItFails: String, block: suspend () -> Unit) {
         viewModelScope.launch {

@@ -18,7 +18,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.scancade.scanner.Pictures
 import com.scancade.scanner.data.PageFilter
 import com.scancade.scanner.data.ScannedPage
+import com.scancade.scanner.idphoto.Eyes
+import com.scancade.scanner.idphoto.PhotoPaper
+import com.scancade.scanner.idphoto.PhotoSize
+import com.scancade.scanner.idphoto.SheetPlan
 import com.scancade.scanner.imaging.ImageProcessor
+import com.scancade.scanner.imaging.Spot
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assume.assumeTrue
@@ -31,7 +36,7 @@ import java.util.Random
 
 /**
  * Makes the phone pictures for the README, with made-up documents only. It runs only if SCANCADE_SHOTS says
- * where to put them: readme-home, readme-corners, readme-filter and readme-document.
+ * where to put them: readme-home, readme-live, readme-corners, readme-filter, readme-document and readme-idphotos.
  */
 @RunWith(AndroidJUnit4::class)
 class ReadmePictures : ScreenTest() {
@@ -109,6 +114,18 @@ class ReadmePictures : ScreenTest() {
     }
 
     @Test
+    fun liveView() {
+        waitFor("No scans yet")
+        app.container.settings.setLiveCamera(true)
+        app.camera.sees = onATable(sheet(receipt, 900, 1500, 42f, Typeface.MONOSPACE))
+        tap("Scan")
+        waitFor("Point the camera at the page")
+        app.camera.look(2)
+        waitFor("Page found")
+        shotWhenLoaded("readme-live")
+    }
+
+    @Test
     fun scanning() {
         waitFor("No scans yet")
         app.reader.lines = receipt
@@ -124,6 +141,22 @@ class ReadmePictures : ScreenTest() {
         tap("Next")
         waitFor("Preview with Magic color")
         shotWhenLoaded("readme-filter")
+    }
+
+    @Test
+    fun idPhotos() {
+        app.eyes = Eyes(Spot(0.5f, 0.36f), 0.16f)
+        app.container.settings.setSheetPlan(SheetPlan(PhotoPaper.LETTER, false, mapOf(PhotoSize.TWO to 8, PhotoSize.ONE to 8, PhotoSize.PASSPORT to 4)))
+        waitFor("No scans yet")
+        tap("Make")
+        tap("Choose photo")
+        val request = shadowOf(ui.activity).nextStartedActivityForResult
+        val photo = File.createTempFile("portrait", ".jpg").also { ImageProcessor.save(Pictures.portrait(), it) }
+        ui.runOnUiThread { shadowOf(ui.activity).callOnActivityResult(request.requestCode, Activity.RESULT_OK, Intent().setData(Uri.fromFile(photo))) }
+        waitFor("Your photo in the frame")
+        tap("Next")
+        waitFor("on 1 sheet")
+        shotWhenLoaded("readme-idphotos")
     }
 
     @Test

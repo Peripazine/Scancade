@@ -86,7 +86,7 @@ class DocAnalyzerTest {
         assertEquals("Wavecrest Market", DocAnalyzer.findMerchant(listOf("WAVECREST MARKET")))
         assertEquals("St. Sample's Pharmacy", DocAnalyzer.findMerchant(listOf("Example St., Manila", "St. Sample's Pharmacy")))
         // "private" and "exchange" must not count as "vat" and "change".
-        assertEquals(DocCategory.OTHER, DocAnalyzer.classify("A private exchange of notes"))
+        assertEquals(DocCategory.UNKNOWN, DocAnalyzer.classify("A private exchange of notes"))
     }
 
     @Test
@@ -106,7 +106,7 @@ class DocAnalyzerTest {
 
     @Test
     fun plainTextIsOther() {
-        assertEquals(DocCategory.OTHER, DocAnalyzer.classify("Shopping list: eggs, milk, bread"))
+        assertEquals(DocCategory.UNKNOWN, DocAnalyzer.classify("Shopping list: eggs, milk, bread"))
     }
 
     private fun total(vararg lines: String) = DocAnalyzer.analyze(lines.joinToString("\n"), knownType = DocCategory.RECEIPT).total?.amount

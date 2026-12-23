@@ -13,8 +13,8 @@ android {
         applicationId = "com.scancade.scanner"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "0.14.0"
+        versionCode = 20
+        versionName = "0.15.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -36,6 +36,8 @@ android {
             // -PtryRelease: a copy that installs beside the real app, to check that the shrunk build runs.
             if (providers.gradleProperty("tryRelease").isPresent) {
                 applicationIdSuffix = ".check"
+                // Called "Scancade Test", to tell the two apart.
+                sourceSets.getByName("release").res.srcDir("src/tryRelease/res")
                 signingConfig = signingConfigs.getByName("debug")
             }
         }
@@ -83,6 +85,10 @@ dependencies {
 
     implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.exifinterface)
+    // The camera with the page's corners drawn on it.
+    implementation(libs.androidx.camera.camera2)
+    implementation(libs.androidx.camera.lifecycle)
+    implementation(libs.androidx.camera.view)
     implementation(libs.coil.compose)
     implementation(libs.kotlinx.coroutines.play.services)
 

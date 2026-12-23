@@ -151,10 +151,13 @@ object ImageProcessor {
         return Small(upright, w, h)
     }
 
-    /** A first guess at where the page is in a photo. If it can't be seen, a frame that leans as much as the text does. */
-    fun findPage(path: String): Corners = withMemory {
+    /**
+     * A first guess at where the page is in a photo, perhaps where it was [before]. If it can't be seen, a frame that
+     * leans as much as the text does.
+     */
+    fun findPage(path: String, before: Corners? = null): Corners = withMemory {
         val photo = small(path)
-        PageFinder.find(photo.pixels, photo.w, photo.h) ?: run {
+        PageFinder.find(photo.pixels, photo.w, photo.h, before) ?: run {
             val slopes = textLines(path, Corners.WHOLE).map { line ->
                 Math.toDegrees(atan2((line.last().y - line.first().y) * photo.h, (line.last().x - line.first().x) * photo.w).toDouble()).toFloat()
             }.sorted()

@@ -29,6 +29,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -37,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
@@ -65,10 +67,13 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import kotlin.math.min
 
-private val cornersSaver = listSaver<Corners, Float>(
-    save = { corners -> corners.list.flatMap { listOf(it.x, it.y) } },
-    restore = { numbers -> Corners.of(numbers.chunked(2).map { (x, y) -> Spot(x, y) }) },
+internal val cornersSaver = listSaver<Corners?, Float>(
+    save = { corners -> corners?.list.orEmpty().flatMap { listOf(it.x, it.y) } },
+    restore = { numbers -> if (numbers.isEmpty()) null else Corners.of(numbers.chunked(2).map { (x, y) -> Spot(x, y) }) },
 )
+/** The same for corners that are always there. */
+@Suppress("UNCHECKED_CAST")
+private val certainCornersSaver = cornersSaver as Saver<Corners, Any>
 
 /**
  * What was found out about the page between these [corners]: its [shape] to cut out, flat unless [flattened] was
@@ -93,18 +98,21 @@ internal fun CropScreen(
     firstFilter: PageFilter,
     busy: Boolean,
     problem: String?,
-    skipLabel: String,
-    /** Null when that button just leaves, like Back. */
-    onSkip: (() -> Unit)?,
+    /** Takes this photo again; null when it wasn't taken just now. */
+    onRetake: (() -> Unit)?,
+    /** Goes on without this photo; null when it is the only one. */
+    onLeaveOut: (() -> Unit)?,
     onCancel: () -> Unit,
     /** Saves this page and takes a photo of the next one; null when the next photo is already there. */
     onAnother: ((PageShape, PageFilter, PageEdges?) -> Unit)?,
     doneLabel: String,
     onDone: (PageShape, PageFilter, PageEdges?) -> Unit,
     earlier: Boolean = false,
+    /** Where the live view saw the page, a moment before the photo was taken. */
+    seen: Corners? = null,
     hideBackgroundAtFirst: Boolean = true,
 ) = key(photo) {
-    var corners by rememberSaveable(stateSaver = cornersSaver) { mutableStateOf(if (earlier) Corners.WHOLE else Corners.DEFAULT) }
+    var corners by rememberSaveable(stateSaver = certainCornersSaver) { mutableStateOf(if (earlier) Corners.WHOLE else Corners.DEFAULT) }
     var looked by rememberSaveable { mutableStateOf(earlier) }
     var filter by rememberSaveable { mutableStateOf(firstFilter) }
     var choosingFilter by rememberSaveable { mutableStateOf(earlier) }
@@ -113,8 +121,16 @@ internal fun CropScreen(
     var upright by rememberSaveable { mutableStateOf(earlier) }
     var hideBackground by rememberSaveable { mutableStateOf(hideBackgroundAtFirst) }
     var flattenPaper by rememberSaveable { mutableStateOf(true) }
+    /** The corners were skipped: the whole photo is the page, just as it is. */
+    var whole by rememberSaveable { mutableStateOf(false) }
+    fun useWhole(value: Boolean) {
+        if (whole == value) return
+        whole = value
+        hideBackground = if (value) false else hideBackgroundAtFirst
+        flattenPaper = !value
+    }
     /** The corners as they were when the Corners button was tapped. */
-    var cornersBefore by rememberSaveable(stateSaver = cornersSaver) { mutableStateOf(corners) }
+    var cornersBefore by rememberSaveable(stateSaver = certainCornersSaver) { mutableStateOf(corners) }
     var asking by rememberSaveable { mutableStateOf(false) }
     /** Save was chosen while leaving: it happens as soon as the page has been looked at. */
     var saving by rememberSaveable { mutableStateOf(false) }
@@ -130,7 +146,7 @@ internal fun CropScreen(
     LaunchedEffect(Unit) {
         if (!looked) {
             // If no page is found, the frame starts a little inside the photo.
-            val found = withContext(Dispatchers.IO) { runCatching { ImageProcessor.findPage(photo.path) }.getOrNull() }
+            val found = withContext(Dispatchers.IO) { runCatching { ImageProcessor.findPage(photo.path, seen) }.getOrNull() }
             if (found != null) corners = found
             looked = true
         }
@@ -149,7 +165,7 @@ internal fun CropScreen(
             upright = true
         }
     }
-    val page = remember(corners, turns) { corners.turned(turns) }
+    val page = remember(corners, turns, whole) { (if (whole) Corners.WHOLE else corners).turned(turns) }
     val look by produceState<Look?>(null, page, choosingFilter, upright, flattenPaper) {
         if (choosingFilter && upright && page.isUsable()) {
             value = withContext(Dispatchers.Default) {
@@ -177,7 +193,10 @@ internal fun CropScreen(
     val back = {
         when {
             choosingFilter && earlier -> leave()
-            choosingFilter -> choosingFilter = false
+            choosingFilter -> {
+                useWhole(false)
+                choosingFilter = false
+            }
             earlier -> {
                 if (!corners.isUsable()) corners = cornersBefore
                 choosingFilter = true
@@ -191,11 +210,13 @@ internal fun CropScreen(
         PixelTopBar(title, { if (!held) back() }, busy = held) {
             if (choosingFilter) {
                 PixelIconButton(PixelIcons.Rotate, "Rotate", { turns = (turns + 1) % 4; upright = true }, enabled = !held)
+            } else if (onLeaveOut != null) {
+                PixelIconButton(PixelIcons.Trash, "Leave this photo out", onLeaveOut, enabled = !held)
             }
         }
         val stage = Modifier.weight(1f).fillMaxWidth()
         val shown = picture
-        val ready = shown != null && looked && !held && corners.isUsable() && (!choosingFilter || searched != null)
+        val ready = shown != null && looked && !held && page.isUsable() && (!choosingFilter || searched != null)
         if (shown == null || !looked) {
             Box(stage, contentAlignment = Alignment.Center) { if (unreadable == null) PixelLoading() }
         } else if (choosingFilter) {
@@ -209,9 +230,10 @@ internal fun CropScreen(
         }
         PixelDeck {
             val warning = problem ?: unreadable ?: previewProblem.takeIf { choosingFilter }
-                ?: if (corners.isUsable()) null else "The sides of the page can't cross."
+                ?: if (page.isUsable()) null else "The sides of the page can't cross."
             val hint = when {
                 !choosingFilter && earlier -> "Drag the yellow corners to trim the page. What you trim off can't be brought back."
+                !choosingFilter && onRetake == null -> "Drag the yellow corners onto the page, or skip this to keep the whole photo"
                 !choosingFilter -> "Drag the yellow corners onto the page"
                 blurry -> "A bit blurry. Filters sharpen it, but a photo from farther away is better."
                 else -> "Choose a filter"
@@ -247,7 +269,21 @@ internal fun CropScreen(
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (!choosingFilter) {
-                    PixelButton(skipLabel, onSkip ?: leave, Modifier.weight(1f), kind = ButtonKind.SECONDARY, enabled = !held)
+                    val left = Modifier.weight(1f)
+                    when {
+                        earlier -> PixelButton("Cancel", leave, left, kind = ButtonKind.SECONDARY, enabled = !held)
+                        onRetake != null -> PixelButton("Retake", onRetake, left, kind = ButtonKind.SECONDARY, enabled = !held)
+                        else -> PixelButton(
+                            "Skip",
+                            {
+                                useWhole(true)
+                                choosingFilter = true
+                            },
+                            left,
+                            kind = ButtonKind.SECONDARY,
+                            enabled = !held && shown != null,
+                        )
+                    }
                     PixelButton("Next", { choosingFilter = true }, Modifier.weight(1.3f), icon = PixelIcons.Sparkle, enabled = ready)
                 } else {
                     if (onAnother != null) {
@@ -257,6 +293,7 @@ internal fun CropScreen(
                             "Corners",
                             {
                                 cornersBefore = corners
+                                useWhole(false)
                                 choosingFilter = false
                             },
                             Modifier.weight(1f),
@@ -366,6 +403,8 @@ private fun CornerEditor(photo: Bitmap, corners: Corners, onChange: (Corners) ->
             Canvas(
                 Modifier
                     .fillMaxSize()
+                    // On a layer of its own, so that dragging a corner does not draw the whole screen anew.
+                    .graphicsLayer()
                     // Corners often sit at the screen's edge, where a drag would otherwise mean "go back".
                     .systemGestureExclusion()
                     .pointerInput(photo) {

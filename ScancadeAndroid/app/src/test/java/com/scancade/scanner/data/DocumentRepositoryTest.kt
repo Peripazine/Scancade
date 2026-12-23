@@ -133,6 +133,27 @@ class DocumentRepositoryTest {
         assertEquals("Lunch", repository.getDocument(id)!!.title)
     }
 
+    /** Also those from before there was a name for it: they are saved the same way. */
+    @Test
+    fun aScanIsUnrecognizedUntilItsTypeIsKnown() = runBlocking<Unit> {
+        app.reader.lines = listOf("Bring the blue folder")
+        val id = repository.createFromScan(listOf(scanned()))
+        textRead()
+        assertEquals(DocCategory.UNKNOWN, repository.getDocument(id)!!.categoryEnum)
+        assertEquals("as earlier versions saved it", "OTHER", repository.getDocument(id)!!.category)
+        app.reader.lines = receipt
+        repository.addPages(id, listOf(scanned()))
+        textRead()
+        assertEquals(DocCategory.RECEIPT, repository.getDocument(id)!!.categoryEnum)
+
+        app.reader.lines = emptyList()
+        val blank = repository.createFromScan(listOf(scanned()))
+        textRead()
+        assertEquals(DocCategory.UNKNOWN, repository.getDocument(blank)!!.categoryEnum)
+        repository.setCategory(blank, DocCategory.OTHER)
+        assertEquals("called a document by the user", DocCategory.OTHER, repository.getDocument(blank)!!.categoryEnum)
+    }
+
     @Test
     fun totalsFollowThePagesAndTheType() = runBlocking<Unit> {
         val id = repository.createFromScan(listOf(scanned(), scanned()))

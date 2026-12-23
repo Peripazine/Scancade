@@ -221,9 +221,9 @@ class DocumentRepository(
             return
         }
         // Once a type is set (by the user or a first scan) adding pages doesn't change it.
-        val known = doc.categoryEnum.takeIf { it != DocCategory.OTHER || doc.typeChosen || !guessType }
+        val known = doc.categoryEnum.takeIf { it != DocCategory.UNKNOWN || !guessType }
         val insights = DocAnalyzer.analyze(pages, knownType = known, fixer = if (doc.autoNamed) titleFixer() else null)
-        dao.setCategoryIfUnset(documentId, insights.category.name)
+        if (insights.category != DocCategory.UNKNOWN) dao.setCategoryIfUnset(documentId, insights.category.name)
         dao.setDetails(
             documentId,
             docDate = insights.mainDate?.atStartOfDay(ZoneId.systemDefault())?.toInstant()?.toEpochMilli(),

@@ -27,7 +27,7 @@ import com.scancade.scanner.export.ExportQuality
 import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.smart.SensitiveType
 import com.scancade.scanner.transfer.PairingInfo
-import com.scancade.scanner.ui.pixel.ButtonKind
+import com.scancade.scanner.ui.ComputerChoice
 import com.scancade.scanner.ui.pixel.PixelButton
 import com.scancade.scanner.ui.pixel.PixelCheckRow
 import com.scancade.scanner.ui.pixel.PixelChip
@@ -152,39 +152,13 @@ fun ExportSheet(
             when (target) {
                 ExportTarget.SHARE ->
                     PixelButton("Share…", { onShare(options()) }, Modifier.fillMaxWidth(), icon = PixelIcons.Share, enabled = ready)
-                ExportTarget.COMPUTER -> {
-                    if (pairedComputer != null) {
-                        PixelButton(
-                            "Send to ${pairedComputer.name}",
-                            { onSendToPaired(options(), pairedComputer) },
-                            Modifier.fillMaxWidth(),
-                            icon = PixelIcons.Computer,
-                            enabled = ready,
-                        )
-                    }
-                    PixelButton(
-                        "Scan QR code on computer",
-                        { onScanComputerQr(options()) },
-                        Modifier.fillMaxWidth(),
-                        icon = PixelIcons.QrCode,
-                        enabled = ready,
-                        kind = if (pairedComputer == null) ButtonKind.PRIMARY else ButtonKind.SECONDARY,
-                    )
-                    if (pairedComputer != null) {
-                        PixelButton(
-                            "Forget ${pairedComputer.name}",
-                            onForgetComputer,
-                            Modifier.fillMaxWidth(),
-                            kind = ButtonKind.SECONDARY,
-                        )
-                    }
-                    Text(
-                        "Open the Scancade desktop app and choose Receive. Your phone and computer must be on the same Wi-Fi. " +
-                            "Files go straight to the computer, encrypted, never through the internet.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Px.Muted,
-                    )
-                }
+                ExportTarget.COMPUTER -> ComputerChoice(
+                    paired = pairedComputer,
+                    enabled = ready,
+                    onSend = { onSendToPaired(options(), it) },
+                    onScanQr = { onScanComputerQr(options()) },
+                    onForget = onForgetComputer,
+                )
             }
         }
     }

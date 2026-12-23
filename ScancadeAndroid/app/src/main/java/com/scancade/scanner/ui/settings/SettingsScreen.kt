@@ -43,6 +43,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     val container = appContainer()
     val settings = container.settings
     val autoCapture by settings.autoCapture.collectAsStateWithLifecycle()
+    val liveCamera by settings.liveCamera.collectAsStateWithLifecycle()
     val autoName by settings.autoName.collectAsStateWithLifecycle()
     val languages by settings.namingLanguages.collectAsStateWithLifecycle()
     val defaultFilter by settings.defaultFilter.collectAsStateWithLifecycle()
@@ -60,9 +61,21 @@ fun SettingsScreen(onBack: () -> Unit) {
                 PixelSwitchRow(
                     title = "Auto capture",
                     subtitle = "Scan with Google's scanner, which finds the page and takes the picture by itself. " +
-                        "When off, you take the picture with your own camera.",
+                        "When off, you take the picture yourself.",
                     checked = autoCapture,
                     onChange = settings::setAutoCapture,
+                )
+                PixelSwitchRow(
+                    title = "Live view",
+                    subtitle = if (autoCapture) {
+                        "Only when Auto capture is off."
+                    } else {
+                        "Shows the page's corners while you point the camera at it. When off, your phone's own camera app opens " +
+                            "instead, and the corners are found after the photo."
+                    },
+                    checked = liveCamera && !autoCapture,
+                    onChange = settings::setLiveCamera,
+                    enabled = !autoCapture,
                 )
                 PixelSwitchRow(
                     title = "Smart naming",

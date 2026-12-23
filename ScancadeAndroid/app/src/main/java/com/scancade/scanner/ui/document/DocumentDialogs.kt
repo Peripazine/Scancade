@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.scancade.scanner.data.DocCategory
 import com.scancade.scanner.data.PageFilter
+import com.scancade.scanner.ui.TransferState
 import com.scancade.scanner.ui.pixel.ButtonKind
 import com.scancade.scanner.ui.pixel.PixelButton
 import com.scancade.scanner.ui.pixel.PixelChip
@@ -52,7 +53,7 @@ fun RenameDialog(initial: String, onConfirm: (String) -> Unit, onDismiss: () -> 
 fun CategoryDialog(selected: DocCategory, onSelect: (DocCategory) -> Unit, onDismiss: () -> Unit) {
     ChoiceDialog(
         title = "Document type",
-        options = DocCategory.entries,
+        options = DocCategory.toChoose,
         label = { it.label },
         icon = PixelIcons::of,
         selected = selected,

@@ -15,11 +15,19 @@ import kotlin.math.roundToInt
  */
 internal object PageFinder {
 
-    /** [colours] are the photo's pixels, row by row. Null when nothing looks like a page. */
-    fun find(colours: IntArray, w: Int, h: Int): Corners? {
-        val shrink = max(1, (max(w, h) / ROUGH_DIM.toFloat()).roundToInt())
+    /**
+     * [colours] are the photo's pixels, row by row. Null when nothing looks like a page. It is rather where it was a
+     * moment [before] than somewhere else that is equally likely.
+     */
+    fun find(colours: IntArray, w: Int, h: Int, before: Corners? = null): Corners? = find(colours, w, h, ROUGH_DIM, LEVELS, before)
+
+    /** The same for what the camera sees right now, several times a second: less thorough, but quick. */
+    fun follow(colours: IntArray, w: Int, h: Int, before: Corners?): Corners? = find(colours, w, h, QUICK_DIM, QUICK_LEVELS, before)
+
+    private fun find(colours: IntArray, w: Int, h: Int, roughDim: Int, levels: Int, before: Corners?): Corners? {
+        val shrink = max(1, (max(w, h) / roughDim.toFloat()).roundToInt())
         val small = Picture(colours, w, h).shrunk(shrink)
-        val rough = roughly(small) ?: return null
+        val rough = roughly(small, levels, before) ?: return null
         val (corners, precise) = SideFinder(Picture(colours, w, h)).improve(rough)
         return corners.trimmed(if (precise) 0.004f else 0.015f).insidePhoto()
     }
@@ -33,46 +41,87 @@ internal object PageFinder {
 
     private fun Corners.insidePhoto() = Corners.of(list.map { Spot(it.x.coerceIn(0f, 1f), it.y.coerceIn(0f, 1f)) })
 
-    private fun roughly(photo: Picture): Corners? {
+    private fun roughly(photo: Picture, levels: Int, before: Corners?): Corners? {
         val light = IntArray(photo.size) { luminance(photo.colours[it]) }
         val unlikeTheEdge = unlikeTheEdge(photo)
-        val candidates = candidates(photo, light, lighter = true, bonus = 0.05f) +
+        val steps = steps(photo)
+        val candidates = candidates(photo, light, levels, lighter = true, bonus = 0.05f) +
             // A dark book on a light table.
-            candidates(photo, light, lighter = false, bonus = 0f) +
+            candidates(photo, light, levels, lighter = false, bonus = 0f) +
             // A coloured cover can be as bright as the background, but not of the same colour.
-            candidates(photo, unlikeTheEdge, lighter = true, bonus = 0.03f) +
+            candidates(photo, unlikeTheEdge, levels, lighter = true, bonus = 0.03f) +
             // White paper on a white sheet: only a faint line around it tells them apart.
-            walledOff(photo)
+            walledOff(photo, steps, levels) +
+            // On a patterned cloth there are lines everywhere, but none across the page.
+            evenAreas(photo, steps, levels) +
+            listOfNotNull(before?.let { judge(it.fromTopLeft(photo.w, photo.h), photo, bonus = 0.04f) })
         val best = candidates.maxByOrNull { it.second } ?: return null
+        val clear = edgeShare(best.first, photo)
+        if (clear > SURE) return best.first
         // Nearly as good but a little larger: the best one may have lost a corner that lies in less light.
-        return candidates.filter { it.second > best.second - 0.08f && it.first.area() < best.first.area() * 1.07f }
-            .maxBy { it.first.area() }.first
+        val usual = candidates.filter { it.second > best.second - 0.08f && it.first.area() < best.first.area() * 1.07f }
+            .maxBy { it.first.area() }
+        // On a plain background nothing runs on into it. Nudges would only find lines of text to hold on to.
+        if (clear > CLEAR_ENOUGH || !isPatterned(unlikeTheEdge, photo)) return usual.first
+        // Not that clear: a corner may be wrong. The best shape isn't always the one that a nudge puts right, so a few get one.
+        val starts = arrayListOf(usual)
+        for (shape in candidates.sortedByDescending { it.second }) {
+            if (starts.size == STARTS) break
+            if (starts.none { it.first.isNear(shape.first) }) starts += shape
+        }
+        val nudged = starts.mapAtOnce { nudged(it, photo) }.maxBy { it.second }
+        // Only if that helps a lot. Along curled paper the edges are never clear, and it is rather the larger shape.
+        return if (nudged.second > usual.second + 0.08f) nudged.first else usual.first
     }
 
-    private fun candidates(photo: Picture, values: IntArray, lighter: Boolean, bonus: Float): List<Pair<Corners, Float>> {
-        return levels(values).mapAtOnce { level ->
-            areas(photo.w, photo.h) { if (lighter) values[it] > level else values[it] < level }.mapNotNull { judge(it, photo, bonus) }
+    /**
+     * With its corners moved to where the sides follow clearer edges. Where the background is as light as the page, an
+     * area runs on into it, and one of its corners lies out there.
+     */
+    private fun nudged(shape: Pair<Corners, Float>, photo: Picture): Pair<Corners, Float> {
+        var best = shape
+        for (step in NUDGES) repeat(2) {
+            for (corner in 0..3) {
+                val at = best.first.list[corner]
+                for ((x, y) in AROUND) {
+                    val moved = best.first.moved(corner, Spot(at.x + x * step, at.y + y * step))
+                    if (!moved.isUsable()) continue
+                    val judged = judge(moved, photo, bonus = 0f) ?: continue
+                    if (judged.second > best.second) best = judged
+                }
+            }
+        }
+        return best
+    }
+
+    private fun Corners.isNear(other: Corners): Boolean {
+        val (mine, others) = list to other.list
+        return mine.indices.all { abs(mine[it].x - others[it].x) < 0.05f && abs(mine[it].y - others[it].y) < 0.05f }
+    }
+
+    private fun candidates(photo: Picture, values: IntArray, levels: Int, lighter: Boolean, bonus: Float): List<Pair<Corners, Float>> {
+        return levels(values, levels).mapAtOnce { level ->
+            areas(photo.w, photo.h, BooleanArray(photo.size) { if (lighter) values[it] > level else values[it] < level }).mapNotNull { judge(it, photo, bonus) }
         }.flatten()
     }
 
     /** Levels to cut at: some share out the pixels evenly, others the range of values, so that a small page gets its own. */
-    private fun levels(values: IntArray): List<Int> {
+    private fun levels(values: IntArray, count: Int): List<Int> {
         val sorted = values.sortedArray()
         fun at(share: Float) = sorted[((sorted.size - 1) * share).toInt()]
         val (low, high) = at(0.02f) to at(0.98f)
-        return (1..LEVELS).flatMap { listOf(at(it / (LEVELS + 1f)), low + (high - low) * it / (LEVELS + 1)) }.distinct()
+        return (1..count).flatMap { listOf(at(it / (count + 1f)), low + (high - low) * it / (count + 1)) }.distinct()
     }
 
     /**
      * What can't be reached from the edge of the photo without crossing a line. This keeps a card with
      * pictures in many colours in one piece, even if some of them look like the background.
      */
-    private fun walledOff(photo: Picture): List<Pair<Corners, Float>> {
+    private fun walledOff(photo: Picture, steps: IntArray, levels: Int): List<Pair<Corners, Float>> {
         val (w, h) = photo.w to photo.h
-        val steps = steps(photo)
-        return levels(steps).mapAtOnce { level ->
+        return levels(steps, levels).mapAtOnce { level ->
             val outside = BooleanArray(photo.size)
-            val queue = IntArray(photo.size)
+            val queue = queue(photo.size)
             var tail = 0
             fun visit(i: Int) {
                 if (!outside[i] && steps[i] <= level) {
@@ -91,9 +140,16 @@ internal object PageFinder {
                 if (i >= w) visit(i - w)
                 if (i < photo.size - w) visit(i + w)
             }
-            areas(w, h) { !outside[it] }.mapNotNull { judge(it, photo, bonus = 0f) }
+            for (i in outside.indices) outside[i] = !outside[i]
+            areas(w, h, outside).mapNotNull { judge(it, photo, bonus = 0f) }
         }.flatten()
     }
+
+    /** Areas without a line through them, print aside. */
+    private fun evenAreas(photo: Picture, steps: IntArray, levels: Int): List<Pair<Corners, Float>> =
+        levels(steps, levels).mapAtOnce { level ->
+            areas(photo.w, photo.h, BooleanArray(photo.size) { steps[it] <= level }).mapNotNull { judge(it, photo, bonus = 0f) }
+        }.flatten()
 
     /** The shape with its score, or null if its sides don't follow edges in the photo. */
     private fun judge(shape: Corners, photo: Picture, bonus: Float): Pair<Corners, Float>? {
@@ -115,11 +171,21 @@ internal object PageFinder {
 
     /** How far each pixel's colour is from the colour along the edge of the photo, which is usually the background. */
     private fun unlikeTheEdge(photo: Picture): IntArray {
-        val (w, h) = photo.w to photo.h
-        val rim = max(1, min(w, h) / 40)
-        val edge = (0 until photo.size).filter { i -> i % w < rim || i % w >= w - rim || i / w < rim || i / w >= h - rim }
+        val edge = rim(photo)
         val usual = IntArray(3) { k -> edge.map { photo.channel(it, k) }.sorted()[edge.size / 2] }
         return IntArray(photo.size) { i -> (0..2).sumOf { k -> abs(photo.channel(i, k) - usual[k]) } / 3 }
+    }
+
+    /** Whether there are several colours along the edge of the photo. */
+    private fun isPatterned(unlikeTheEdge: IntArray, photo: Picture): Boolean {
+        val rim = rim(photo)
+        return rim.count { unlikeTheEdge[it] > 20 } > rim.size * PATTERNED
+    }
+
+    private fun rim(photo: Picture): List<Int> {
+        val (w, h) = photo.w to photo.h
+        val rim = max(1, min(w, h) / 40)
+        return (0 until photo.size).filter { i -> i % w < rim || i % w >= w - rim || i / w < rim || i / w >= h - rim }
     }
 
     /** How much the colour changes around each pixel; nothing at the very edge of the photo. */
@@ -143,32 +209,36 @@ internal object PageFinder {
         }
     }
 
-    /** The largest areas with a page's shape. */
-    private fun areas(w: Int, h: Int, belongs: (Int) -> Boolean): List<Corners> {
-        val seen = BooleanArray(w * h)
-        val queue = IntArray(w * h)
+    /** A list of pixels to work through, one for each thread: it would be a new one for every level otherwise. */
+    private val queues = ThreadLocal<IntArray>()
+
+    private fun queue(size: Int): IntArray = queues.get()?.takeIf { it.size >= size } ?: IntArray(size).also(queues::set)
+
+    /** The largest areas with a page's shape, made of the pixels that are [left]. Each is crossed off when it has been seen. */
+    private fun areas(w: Int, h: Int, left: BooleanArray): List<Corners> {
+        val queue = queue(w * h)
         val found = ArrayList<Pair<Corners, Int>>()
-        for (start in seen.indices) {
-            if (seen[start] || !belongs(start)) continue
+        for (start in left.indices) {
+            if (!left[start]) continue
             var count = 0
             var tail = 0
             queue[tail++] = start
-            seen[start] = true
+            left[start] = false
             while (count < tail) {
                 val i = queue[count++]
                 val x = i % w
                 fun visit(n: Int) {
-                    if (!seen[n] && belongs(n)) {
-                        seen[n] = true
+                    if (left[n]) {
+                        left[n] = false
                         queue[tail++] = n
                     }
                 }
                 if (x > 0) visit(i - 1)
                 if (x < w - 1) visit(i + 1)
                 if (i >= w) visit(i - w)
-                if (i < seen.size - w) visit(i + w)
+                if (i < left.size - w) visit(i + w)
             }
-            if (count < seen.size * SMALLEST) continue
+            if (count < left.size * SMALLEST) continue
             val corners = fourSides(queue, count, w, h) ?: continue
             // A real page fills most of the shape between its corners; a lamp's glow doesn't.
             val filled = count / (corners.area() * w * h).coerceAtLeast(1f)
@@ -193,7 +263,7 @@ internal object PageFinder {
         }
         val points = ArrayList<Point>()
         for (y in 0 until h) if (last[y] >= 0) {
-            for (edge in listOf(y, y + 1)) {
+            for (edge in y..y + 1) {
                 points += Point(first[y].toDouble(), edge.toDouble())
                 points += Point(last[y] + 1.0, edge.toDouble())
             }
@@ -221,14 +291,15 @@ internal object PageFinder {
             shape.removeAt((best + 1) % shape.size)
         }
         if (shape.size < 4) return null
-        // Clockwise, beginning with the corner nearest the top left.
-        val start = shape.indices.minBy { shape[it].x + shape[it].y }
-        return Corners.of(List(4) { k -> shape[(start + k) % 4].let { Spot((it.x / w).toFloat(), (it.y / h).toFloat()) } })
+        return Corners.of(shape.map { Spot((it.x / w).toFloat(), (it.y / h).toFloat()) }).fromTopLeft(w, h)
     }
+
+    /** The same shape, beginning with the corner nearest the top left of a photo of [w] x [h]. */
+    private fun Corners.fromTopLeft(w: Int, h: Int): Corners = turned(-list.indices.minBy { list[it].x * w + list[it].y * h })
 
     /** Clockwise on the screen, without points that lie on a straight side. */
     private fun outline(points: List<Point>): List<Point> {
-        val sorted = points.sortedWith(compareBy({ it.x }, { it.y }))
+        val sorted = points.sortedWith { a, b -> if (a.x != b.x) a.x.compareTo(b.x) else a.y.compareTo(b.y) }
         fun half(from: List<Point>): List<Point> {
             val out = ArrayList<Point>()
             for (p in from) {
@@ -294,6 +365,18 @@ internal object PageFinder {
 
     private const val ROUGH_DIM = 240
     private const val LEVELS = 14
+    /** The same for what the camera sees right now. */
+    private const val QUICK_DIM = 160
+    private const val QUICK_LEVELS = 8
+    /** With this much of its outline along clear edges, a shape needs no second thoughts, or at least no nudging. */
+    private const val SURE = 0.97f
+    private const val CLEAR_ENOUGH = 0.92f
+    /** How many shapes get their corners nudged, how far (as a share of the photo), and which ways. */
+    private const val STARTS = 5
+    /** The share of the photo's edge that has another colour on a patterned background. */
+    private const val PATTERNED = 0.1f
+    private val NUDGES = floatArrayOf(0.08f, 0.04f, 0.02f)
+    private val AROUND = listOf(-1f to 0f, 1f to 0f, 0f to -1f, 0f to 1f, -0.7f to -0.7f, 0.7f to -0.7f, -0.7f to 0.7f, 0.7f to 0.7f)
     /** Less of an outline than this along clear edges is more likely something else, and a frame to drag is better. */
     private const val CLEAR = 0.68f
     /** Share of the photo that a page or card takes up at least. */
@@ -629,13 +712,18 @@ private class Picture(val colours: IntArray, val w: Int, val h: Int) {
     fun shrunk(times: Int): Picture {
         if (times == 1) return this
         val (sw, sh) = w / times to h / times
+        val n = (times * times).toFloat()
         val out = IntArray(sw * sh) { i ->
-            val sums = IntArray(3)
+            var red = 0
+            var green = 0
+            var blue = 0
             for (y in i / sw * times until (i / sw + 1) * times) for (x in i % sw * times until (i % sw + 1) * times) {
-                for (k in 0..2) sums[k] += channel(y * w + x, k)
+                val pixel = colours[y * w + x]
+                red += (pixel shr 16) and 0xFF
+                green += (pixel shr 8) and 0xFF
+                blue += pixel and 0xFF
             }
-            val n = (times * times).toFloat()
-            colour(sums[0] / n, sums[1] / n, sums[2] / n)
+            colour(red / n, green / n, blue / n)
         }
         return Picture(out, sw, sh)
     }

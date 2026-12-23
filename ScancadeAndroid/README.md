@@ -13,7 +13,10 @@ No account, no server, no ads, no watermark.
 
 | Feature | How |
 |---|---|
-| Scan with the phone's own camera at its full resolution, then crop (corners are found for you, also the round ones of an ID), straighten, turn upright by itself, and pick a filter with a live preview | `ui/capture` + `imaging/PageFinder`; the text on a page tells which way up it goes; the camera app takes the photo, so no camera permission is needed |
+| Live view: the camera with the page's corners drawn on it as they are found, several times a second. It can be switched off (Settings), and the phone's own camera app opens instead | `ui/capture/LiveCamera` (CameraX), `PageWatcher` keeps the corners calm, `imaging/PageFinder.follow` is the quick search. It runs on two threads of its own and rests at least half of the time |
+| Photo quality (HD, FHD, 4K, Max) from the sizes the phone's camera really offers | `data/PhotoQuality` names them; `LiveCamera` asks CameraX, and falls back to less if a phone can't manage a huge one beside the live view |
+| Focus: on the page before each photo, or on a spot the user touches | `ui/capture/Shooting`, which waits two seconds at most |
+| Take the photo in full size, then crop (corners are found for you, also the round ones of an ID), straighten, turn upright by itself, and pick a filter with a live preview | `ui/capture` + `imaging/PageFinder`; the text on a page tells which way up it goes |
 | Pages come out like flat paper: in their real proportions (A4, letter, long bond and cards exactly) however the phone was tilted, and curved paper is flattened; *Flatten page* switches that off | `imaging/PageBend` works out the shape from the corners, the camera's focal length, the curve of the paper's sides and its lines of text (`imaging/TextLines`) |
 | Remove background: hides what shows around curled, torn or crooked paper and the round corners of cards, on new scans and (with *Edit*) on saved ones; it can be switched off again | `imaging/PageEdges` follows the background's colour inwards from around the page. It divides the page into areas of one colour first, so print that touches the background is told apart from it as a whole; fingers are found by their colour and shape. The page as scanned is always kept |
 | Import photos taken earlier and turn them into scans the same way | Android photo picker |
@@ -27,7 +30,8 @@ No account, no server, no ads, no watermark.
 | OCR text: copy, share | ML Kit Text Recognition, bundled model, works offline |
 | Export PDF, JPG, PNG, TXT in full quality or as a smaller file, and share to any app | `Exporter` + system share sheet |
 | PDF pages for A4, Letter, long bond, Legal or A5 paper, or in the shape of the scan | `PaperSize` |
-| Library with type filters and search | Home screen |
+| Library with type filters and search; scans whose type isn't known are kept under *Unrecognized* | Home screen; `DocCategory.UNKNOWN` is never saved, it is a scan without a chosen or recognized type |
+| ID photos: one photo becomes a print sheet of 1×1, 1.5×1.5, 2×2 inch, passport and wallet photos in their real size, as PDF or JPG | `idphoto/SheetPlan` lays the photos out, `PhotoFrame` holds the framing, `FaceFinder` uses the face search built into Android, `PortraitCamera` shows the outline on the front or back camera, `SheetMaker` writes the files (a PDF stores each size once) |
 
 ### Beyond the basics
 
@@ -107,18 +111,18 @@ same release into a folder, here `dist`, because its size and SHA-256 are signed
 ```
 ./gradlew assembleRelease
 zipalign -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk Scancade-aligned.apk
-java -cp <build-tools>/lib/apksigner.jar tools/SignRelease.java ks=<path to scancade-release.jks> aligned=Scancade-aligned.apk dist=<dist> release=v0.14.0 android=0.14.0 desktop=0.9.0
+java -cp <build-tools>/lib/apksigner.jar tools/SignRelease.java ks=<path to scancade-release.jks> aligned=Scancade-aligned.apk dist=<dist> release=v0.15.0 android=0.15.0 desktop=0.10.0
 apksigner verify --print-certs <dist>/Scancade-Android.apk
 ```
 
 `tools/SignRelease.java` asks for the password once and writes two files into `dist`: `Scancade-Android.apk` and
-`latest.json`. Upload both to the GitHub release `v0.14.0` under these names, with the installer and the zip of the desktop
+`latest.json`. Upload both to the GitHub release `v0.15.0` under these names, with the installer and the zip of the desktop
 app, so the download links in the guide keep working. Don't change any of the files afterwards.
 
 `latest.json` is what both apps read to find updates:
 
 ```json
-{"android": "0.14.0", "desktop": "0.9.0", "signed": "{\"release\": \"v0.14.0\", …, \"files\": {…}}", "signature": "…"}
+{"android": "0.15.0", "desktop": "0.10.0", "signed": "{\"release\": \"v0.15.0\", …, \"files\": {…}}", "signature": "…"}
 ```
 
 `signed` holds the versions, the tag of the release, and the size and SHA-256 of both files; `signature` is made from
@@ -152,6 +156,7 @@ app/src/main/java/com/scancade/scanner/
   ocr/         ML Kit text recognition wrapper
   smart/       DocAnalyzer (type, name, dates, totals), TitleFixer (misread words), SensitiveDataDetector   <- pure Kotlin
   export/      JpegPdfWriter (searchable PDF), PaperSize, Exporter (redaction, JPG/PNG/TXT/CSV), sharing
+  idphoto/     ID photos: sizes and sheet layout, framing, finding the face, making the files
   update/      Updates: the daily look for a newer version. UpdateDownload: gets it and checks its signature (the desktop app has the same files)
   transfer/    PairingInfo (QR payload), TransferCrypto (chunked AES-GCM), TransferClient
   reminders/   WorkManager scheduling + notifications
@@ -185,8 +190,8 @@ To add words of your own, add them to `title-words.txt` or `cebuano-words.txt` t
 
 ## Roadmap
 
-The main plans are in the [front page's roadmap](../README.md#roadmap): large sheets, books, scans to Excel and Word, ID photos
-and IDs ready to print, a better expenses spreadsheet and saving to Google Drive. The ideas below come on top of those.
+The main plans are in the [front page's roadmap](../README.md#roadmap): large sheets, books, scans to Excel and Word, IDs ready
+to print on both sides, a better expenses spreadsheet and saving to Google Drive. The ideas below come on top of those.
 
 **Desktop app.** Done for Windows (`../ScancadeDesktop`): receives scans and edits pages. Later:
 send files from the computer to the phone.

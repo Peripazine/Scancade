@@ -65,8 +65,9 @@ The links always give the newest version. All files, and what changed in each ve
    the Play Store. Tap **More details › Install anyway**. (The words differ a little between phones.)
 5. Open **Scancade**.
 
-Scancade doesn't ask for the camera permission: it uses your phone's own camera app to take the
-picture. It asks to show notifications the first time you add a reminder.
+Scancade asks to use the camera the first time you scan: allow it, so that you can take pictures. Scancade
+uses the camera only while you scan or take a photo with it. It asks to show notifications the first time
+you add a reminder.
 
 ### Updating
 
@@ -103,10 +104,18 @@ them as PDFs before you do.
 
 ### Scan a page
 
-1. On the home screen, tap the big yellow **Scan** button. Your camera app opens. Take the picture and
-   confirm it (✓ or **OK**).
-2. **Corners.** Scancade finds the page and puts a yellow corner on each of its corners (round ones on
-   cards too). Drag a corner to move it, then tap **Next**.
+1. On the home screen, tap the big yellow **Scan** button. The camera opens. Point it at the page: a yellow
+   frame shows the page as Scancade sees it. Hold still and tap the yellow camera button.
+   - Scancade makes the page sharp before it takes the photo, so hold still until the next screen opens.
+   - **Focus by touch:** tap a place in the picture. The mark turns green when it is sharp, and the photo is focused
+     there too. Tap the green mark again to go back to automatic focus. A red mark usually means that you are too close.
+   - **Photo quality:** the button at the top right, such as **4K · 12 MP**, lets you choose smaller or larger photos.
+     You only see sizes that your phone's camera offers to apps like Scancade, so the list differs from phone to phone.
+   - **Light** switches on the phone's light.
+   - **Corners** switches the yellow frame off and on. You can take the photo without it, too.
+2. **Corners.** Scancade looks at the photo once more and puts a yellow corner on each of the page's corners
+   (round ones on cards too). Drag a corner to move it, then tap **Next**.
+   - **Retake** takes a new photo.
 3. **Filter.** You see the page as it will be saved:
    - Pick a filter: **Original, Magic color, No shadows, Lighten, Sharpen, Grayscale, B&W, Warm paper,
      Invert, Pixel art**. Magic color makes paper white and text dark, and keeps the real colours of
@@ -127,6 +136,15 @@ paper; keep the whole page in the picture; don't go too close, or the camera can
 Tap **Import** on the home screen and pick one or more photos. Each one goes through the same corners
 and filter steps.
 
+- **Skip** keeps the whole photo as it is, without cutting anything off, and goes on to the filters.
+- With several photos, the bin at the top right leaves one of them out.
+
+### Live view (optional)
+
+The camera with the yellow frame is Scancade's own. If you prefer your phone's camera app, for its zoom or
+other settings, switch off **Live view** in **Settings** (the gear). Scancade then finds the corners after you
+have taken the photo.
+
 ### Auto capture (optional)
 
 In **Settings** (the gear), **Auto capture** uses Google's scanner instead, which finds the page and
@@ -136,6 +154,8 @@ takes the picture by itself. It needs Google Play services and is off unless you
 
 - Your scans are listed with the one you changed last at the top. The chips above them (Receipt,
   Invoice, ID / Card, …) show one type only.
+- **Unrecognized**, the last chip, keeps all scans together whose type Scancade couldn't tell. To sort one, hold it,
+  tap **Set type** and choose. It then moves to that type.
 - Scancade reads the text and names each scan, for example *Receipt · Golden Bakery · 18 Dec 2026*. Words
   that were hard to read, such as bad handwriting, are corrected to the closest real word. If the name still
   isn't right, **Rename** the scan: Scancade learns the words you type and never changes that name again.
@@ -186,6 +206,45 @@ Tap a scan to open it.
 - **Text** shows the text on the page: **Copy**, **Share**, or **Read aloud** with the phone's voice.
 - **Delete** removes the page.
 
+### ID photos
+
+Turn one photo into a sheet of ID photos that prints in the right size. On the home screen, tap **Make** next to
+**ID photos**.
+
+1. **Take or choose a photo.** Stand in front of a plain, light wall and face a window.
+   - **Take photo** opens the front camera with an outline. Hold the phone at eye level, fit your head and shoulders
+     into the outline and look into the camera, not at the screen. The picture is mirrored while you look at it, but
+     the photo isn't: it shows you as others see you.
+   - **Flip** switches to the camera on the back, with the same outline, if someone else takes the photo. That looks
+     even better, from about two steps away. Scancade remembers which camera you used last.
+   - **Guide on**, at the top right, switches the outline off and on again. Scancade remembers that too.
+   - **Choose photo** uses a photo you already have, for example one from your phone's own camera app.
+2. **Frame the head.** Scancade looks for the face and puts it in the frame. Drag and pinch until the head fits the
+   dashed oval. Passport and wallet photos are narrower: they show what is between the dashed lines. The round arrow
+   turns the photo.
+3. **Choose what to print.** The sheet at the top shows it at once.
+   - **How many:** use − and + for each size. **Fill up** uses the rest of the sheet for the size you changed last.
+     Scancade adds more sheets when one isn't enough.
+   - **Paper:** **4R** or **5R** photo paper, **A4**, **Letter** (short bond) or **Long bond**.
+   - **Print to the edge** fits more photos, but only works with printers that can print without a white border. On
+     4R paper it makes a big difference: six 2×2 photos instead of two.
+   - **File:** **PDF** is best for printers and print shops, **JPG** for photo shops.
+4. Tap **Share**, or **Computer** to send the sheet to your computer and print it there.
+
+| Size | In centimetres |
+|---|---|
+| 1×1 inch | 2.5 × 2.5 |
+| 1.5×1.5 inch | 3.8 × 3.8 |
+| 2×2 inch | 5.1 × 5.1 |
+| Passport | 3.5 × 4.5 |
+| Wallet | 6.4 × 8.9 |
+
+**When you print:** load the paper you chose and pick "Actual size" or 100% in the print window. With "Fit to page"
+the photos can come out too small. Then cut along the thin grey lines.
+
+Scancade doesn't change the background or the face. Some offices ask for a certain background color, size or head
+height, so check their rules first. The photo isn't added to your scans, and Scancade deletes its copy when you go back.
+
 ### Reminders
 
 When a scan shows an expiry or due date, Scancade offers a reminder (a month before an expiry, three
@@ -195,7 +254,7 @@ after the phone restarts. Delete one with its bin button.
 
 ### Settings
 
-- **Auto capture:** see above.
+- **Auto capture** and **Live view:** see above.
 - **Smart naming:** names new scans from what's on them. Switch it off for plain names.
 - **Smart naming languages:** English, Filipino, Cebuano and Spanish. Choose the ones on your papers; words that
   were hard to read are corrected only to words in these languages. When you change them, the scans you haven't
@@ -308,7 +367,10 @@ phone, ends that.
 | The phone can't reach the computer | Same Wi-Fi on both, not a guest network; the Wi-Fi is **Private** in Windows; Scancade is allowed in *Windows Security › Firewall & network protection › Allow an app through firewall*; switch off any VPN. |
 | "That is not a Scancade desktop QR code" | Point the camera at the code in Scancade Desktop. If you did, one of the two apps is older: update both to the newest version. |
 | "The computer did not accept the code" | The code changed. Scan the code on the screen again. |
-| The page comes out blurry | Take the photo a little farther away, and tap the screen to focus before taking it. |
+| "Scancade may not use the camera" | Open the phone's settings, then *Apps › Scancade › Permissions › Camera*, and allow it. You can still use **Import** without it. |
+| The yellow frame doesn't find the page | Keep all four corners in the picture with a little of the table around them, on a table of another colour. **Light** helps in the dark. You can take the photo anyway and set the corners afterwards. |
+| The page comes out blurry | Take the photo a little farther away, about 30 cm from the page: most cameras can't focus closer. Tap the text to focus on it, and hold still until the next screen opens. More light helps too. |
+| I can't choose 50 MP or more | Many phones keep their largest size for their own camera app. Scancade shows every size it gets, and 12 MP is plenty for a sharp page. If you want to use your phone's app instead, switch off **Live view** in **Settings**, or import the photo. |
 | The corners are wrong | Drag them before tapping **Next**, or later with **Edit › Corners**. |
 | Some background still shows | Open the page, **Edit**, switch on **Remove background**. A table almost as white as the paper is hard to tell from it, so a darker one works best. |
 | A finger or a missing heading on a page saved with an older version | Open the page, tap **Edit**, check that **Remove background** is on, then tap **Save**. The page is measured again. |
@@ -331,6 +393,8 @@ phone, ends that.
 
 - No account, no ads, no cloud. Scanning, text reading, naming and finding personal info all happen on
   the phone.
+- The camera is on only while you scan or take a photo. What it sees is looked at on the phone, and only the
+  photos you take are kept.
 - Your scans leave the phone only when you share them, or send them to your own computer over Wi-Fi,
   encrypted.
 - The update check reads one small public file on GitHub with the number of the newest version, once a day at most.

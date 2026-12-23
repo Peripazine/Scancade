@@ -12,6 +12,7 @@
   <img src="https://img.shields.io/badge/Windows-10%20%7C%2011-2E7BC4?style=flat-square" alt="Windows 10 or 11">
   <img src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-0D2C53?style=flat-square&logo=kotlin&logoColor=white" alt="Made with Kotlin and Jetpack Compose">
   <img src="https://img.shields.io/badge/Works-offline-FFD60A?style=flat-square" alt="Works offline">
+  <a href="https://ko-fi.com/peripazine"><img src="https://img.shields.io/badge/Ko--fi-Support%20Scancade-FF6B7A?style=flat-square&logo=kofi&logoColor=white" alt="Support Scancade on Ko-fi"></a>
 </p>
 
 <p align="center">
@@ -20,6 +21,7 @@
   <a href="#features">Features</a> ·
   <a href="#privacy">Privacy</a> ·
   <a href="#roadmap">Roadmap</a> ·
+  <a href="#support">Support</a> ·
   <a href="#disclaimer">Disclaimer</a> ·
   <a href="#build-from-source">Build</a> ·
   <a href="GUIDE.md"><b>Full guide</b></a>
@@ -64,9 +66,9 @@ versions and changes are on the [Releases page](https://github.com/Peripazine/Sc
 
 ### On the phone
 
-| Your scans | Finds the page | Cleans it up | Understands it |
-|:---:|:---:|:---:|:---:|
-| <img src="docs/images/phone-home.png" alt="Home screen with four sample scans" width="210"> | <img src="docs/images/phone-corners.png" alt="A receipt on a table with a yellow corner on each of its corners" width="210"> | <img src="docs/images/phone-filter.png" alt="The same receipt, straight and white, with the filters below" width="210"> | <img src="docs/images/phone-document.png" alt="An invoice with its total, due date and a reminder button" width="210"> |
+| Your scans | Finds the page | Cleans it up | Understands it | Prints ID photos |
+|:---:|:---:|:---:|:---:|:---:|
+| <img src="docs/images/phone-home.png" alt="Home screen with four sample scans" width="165"> | <img src="docs/images/phone-live.png" alt="The camera pointed at a receipt on a table, with a yellow frame around the receipt" width="165"> | <img src="docs/images/phone-filter.png" alt="The same receipt, straight and white, with the filters below" width="165"> | <img src="docs/images/phone-document.png" alt="An invoice with its total, due date and a reminder button" width="165"> | <img src="docs/images/phone-idphotos.png" alt="A sheet with twenty ID photos of a drawn person in three sizes" width="165"> |
 
 ### On the computer
 
@@ -80,6 +82,10 @@ versions and changes are on the [Releases page](https://github.com/Peripazine/Sc
 
 ### Scan
 
+- **Shows the page's corners live** while you point the camera at it, with a light for dark rooms. Prefer your phone's
+  own camera app? Switch the live view off.
+- **Sharp photos:** focuses on the page before it takes the photo, or on any spot you tap.
+- **Photo quality** to choose from, such as HD, FHD, 4K or more, as far as your phone's camera allows.
 - **Finds the page for you**, including the round corners of IDs and cards. Drag any corner to adjust it.
 - **Flat, true-to-size pages.** Straightens photos taken at an angle and flattens curved paper.
 - **Ten filters** with a live preview: Original, Magic color, No shadows, Lighten, Sharpen, Grayscale, B&W,
@@ -87,6 +93,9 @@ versions and changes are on the [Releases page](https://github.com/Peripazine/Sc
 - **Remove background** hides the table around the page and the fingers that hold it, and keeps headings printed up to the edge.
 - **Blur check** warns you before you save a photo that is out of focus, and sharpens slight blur.
 - **Import photos** you already have, or let the optional auto capture take the picture.
+- **ID photos, ready to print:** turn one photo into a sheet of **1×1**, **2×2**, passport or wallet photos. Scancade
+  frames the face, you choose how many of each, and it prints in the real size on photo paper, A4 or bond paper.
+  The camera can show an outline for your head and shoulders, for selfies too.
 - **Edit later:** change the filter, corners, background or flattening of any saved page.
 
 ### Organize
@@ -123,6 +132,8 @@ versions and changes are on the [Releases page](https://github.com/Peripazine/Sc
 
 - Scanning, text recognition, naming and finding personal info all run **on the phone**.
 - Scans leave the phone only when **you** share them or send them to your computer.
+- The **camera** is used only while you scan or take a photo. The live view is looked at on the phone, and only the
+  photos you take are kept.
 - Transfers are encrypted with **AES-256-GCM**, with a key that exists only in the QR code on your screen, and
   never go through the internet. The [transfer protocol](ScancadeAndroid/docs/TRANSFER_PROTOCOL.md) is documented.
 - The **update check** reads one small public file on GitHub with the number of the newest version. It sends nothing
@@ -153,7 +164,7 @@ Planned for later versions, and the order may change. What is ticked is in the a
 
 ### Printing
 
-- [ ] **ID photos, ready to print:** turn a formal picture into **1×1 inch**, **2×2 inch** and other common sizes.
+- [x] **ID photos, ready to print:** turn a formal picture into **1×1 inch**, **2×2 inch** and other common sizes.
   Scancade crops it to the right shape, you choose how many pieces of each size you need, and it fills the sheet.
 - [ ] **IDs, front and back:** scan both sides of an ID and get a PDF in the card's real size, with both sides on one
   page, or on two pages that line up when you print back to back.
@@ -174,6 +185,19 @@ Planned for later versions, and the order may change. What is ticked is in the a
 - [ ] **Play Store release:** if enough people download or support Scancade, it will come to the Google Play Store too.
 
 Smaller ideas for the phone app are in its [own README](ScancadeAndroid/README.md#roadmap).
+
+## Support
+
+Scancade is free for everyone: no ads, no account and nothing to unlock. We make it for free too, so every support means
+a lot. If Scancade helps you, you can say thanks here:
+
+<p align="center">
+  <a href="https://ko-fi.com/peripazine"><img src="https://img.shields.io/badge/Support%20Scancade%20on%20Ko--fi-FF6B7A?style=for-the-badge&logo=kofi&logoColor=white" alt="Support Scancade on Ko-fi"></a><br>
+  <a href="https://ko-fi.com/peripazine">ko-fi.com/peripazine</a>
+</p>
+
+Support is voluntary. Everyone gets the same app, and a tip doesn't buy extra features, a warranty or a promise about the
+[roadmap](#roadmap). Telling a friend about Scancade helps too.
 
 ## Disclaimer
 

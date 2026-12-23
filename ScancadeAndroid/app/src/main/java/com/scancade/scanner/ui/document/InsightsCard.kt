@@ -47,7 +47,7 @@ fun InsightsCard(
             PixelIcon(PixelIcons.Sparkle, contentDescription = null, tint = Px.Yellow)
             Text("Smart insights", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
             PixelButton(
-                if (category == DocCategory.OTHER) "Set type" else category.label,
+                if (category == DocCategory.UNKNOWN) "Set type" else category.label,
                 onChangeType,
                 icon = PixelIcons.of(category),
                 kind = ButtonKind.SECONDARY,

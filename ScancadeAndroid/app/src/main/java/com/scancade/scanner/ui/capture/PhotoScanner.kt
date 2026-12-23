@@ -2,7 +2,6 @@ package com.scancade.scanner.ui.capture
 
 import android.content.ActivityNotFoundException
 import android.net.Uri
-import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -13,7 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -22,11 +20,10 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import com.scancade.scanner.data.PageFilter
 import com.scancade.scanner.data.ScannedPage
 import com.scancade.scanner.data.reason
-import com.scancade.scanner.export.ShareUtil
+import com.scancade.scanner.imaging.Corners
 import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.imaging.PageEdges
 import com.scancade.scanner.imaging.PageShape
@@ -47,23 +44,20 @@ class PhotoScanner internal constructor(
 )
 
 /**
- * Turns photos into pages: new ones from the phone's own camera app (so a good camera is used at
- * its full resolution, and this app needs no camera permission), or ones taken earlier.
+ * Turns photos into pages: new ones, or ones taken earlier. New ones are taken in the live view, which shows the
+ * page's corners, or with the phone's own camera app, as chosen in the settings.
  *
  * Camera apps need a lot of memory, so Android may close this app while one is open. Everything
  * needed to carry on afterwards is therefore kept as saved state.
  */
 @Composable
 fun rememberPhotoScanner(onScanned: (List<ScannedPage>) -> Unit, onError: (String) -> Unit): PhotoScanner {
-    val context = LocalContext.current
     val container = appContainer()
     val files = container.files
     val scope = rememberCoroutineScope()
     val currentOnScanned by rememberUpdatedState(onScanned)
     val currentOnError by rememberUpdatedState(onError)
 
-    /** The file the camera app is writing to. */
-    var awaited by rememberSaveable { mutableStateOf<String?>(null) }
     /** Photos chosen from the gallery, not copied into the app yet. */
     var picked by rememberSaveable { mutableStateOf(emptyList<String>()) }
     /** Photos to turn into pages; the first is on screen. */
@@ -75,8 +69,12 @@ fun rememberPhotoScanner(onScanned: (List<ScannedPage>) -> Unit, onError: (Strin
     var filters by rememberSaveable { mutableStateOf(emptyList<String>()) }
     /** The background to hide around each of them, as text; empty for none. */
     var edges by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    /** The live view is open. */
+    var live by rememberSaveable { mutableStateOf(false) }
+    /** Where it saw the page when the photo was taken. */
+    var seen by rememberSaveable(stateSaver = cornersSaver) { mutableStateOf<Corners?>(null) }
     var busy by remember { mutableStateOf(false) }
-    var lastLaunch by remember { mutableLongStateOf(0L) }
+    val taps = remember { OneTap() }
     var problem by remember { mutableStateOf<String?>(null) }
 
     /** Hands over the pages finished so far, so stopping early never throws away earlier ones. */
@@ -84,6 +82,7 @@ fun rememberPhotoScanner(onScanned: (List<ScannedPage>) -> Unit, onError: (Strin
         photos.forEach { File(it).delete() }
         photos = emptyList()
         problem = null
+        live = false
         val done = pages.indices.map { i -> ScannedPage(Uri.fromFile(File(pages[i])), PageFilter.of(filters[i]), PageEdges.parse(edges[i])) }
         pages = emptyList()
         filters = emptyList()
@@ -91,44 +90,29 @@ fun rememberPhotoScanner(onScanned: (List<ScannedPage>) -> Unit, onError: (Strin
         if (done.isNotEmpty()) currentOnScanned(done)
     }
 
-    val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { taken ->
-        val path = awaited
-        awaited = null
-        if (path != null && taken && File(path).length() > 0) {
-            fromCamera = true
-            photos = listOf(path)
-        } else {
-            path?.let { File(it).delete() }
-            finish()
-        }
+    fun use(photo: String, corners: Corners?) {
+        live = false
+        seen = corners
+        fromCamera = true
+        photos = listOf(photo)
     }
 
-    /** The camera and gallery take a moment to open; a second tap in that time must not open them twice. */
-    fun justLaunched(): Boolean {
-        val now = SystemClock.elapsedRealtime()
-        if (now - lastLaunch < 1000) return true
-        lastLaunch = now
-        return false
-    }
+    val openCameraApp = rememberCamera(
+        onPhoto = { path -> if (path != null) use(path, null) else finish() },
+        onError = { currentOnError(it) },
+    )
+    val openLiveView = rememberCameraPermission(
+        onAllowed = { live = true },
+        onRefused = {
+            finish()
+            currentOnError(NO_CAMERA)
+        },
+    )
 
-    fun openCamera() {
-        val file = files.newCameraFile()
-        awaited = file.path
-        try {
-            camera.launch(ShareUtil.uriFor(context, file))
-        } catch (e: ActivityNotFoundException) {
-            awaited = null
-            finish()
-            currentOnError("No camera app was found on this phone.")
-        } catch (e: SecurityException) {
-            awaited = null
-            finish()
-            currentOnError("The camera app could not be opened.")
-        }
-    }
+    fun openCamera() = if (container.settings.liveCamera.value) openLiveView() else openCameraApp()
 
     fun takePhoto() {
-        if (!justLaunched()) openCamera()
+        if (!taps.tooSoon()) openCamera()
     }
 
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS)) { uris ->
@@ -136,7 +120,7 @@ fun rememberPhotoScanner(onScanned: (List<ScannedPage>) -> Unit, onError: (Strin
     }
 
     fun importPhotos() {
-        if (justLaunched()) return
+        if (taps.tooSoon()) return
         try {
             gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         } catch (e: ActivityNotFoundException) {
@@ -169,6 +153,7 @@ fun rememberPhotoScanner(onScanned: (List<ScannedPage>) -> Unit, onError: (Strin
         }
         failed?.let { currentOnError("${picked.size - copied.size} of ${picked.size} photos could not be opened. ${it.reason()}") }
         fromCamera = false
+        seen = null
         total = copied.size
         photos = copied
         picked = emptyList()
@@ -182,8 +167,28 @@ fun rememberPhotoScanner(onScanned: (List<ScannedPage>) -> Unit, onError: (Strin
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { PixelLoading() }
             }
         }
+        live -> {
+            {
+                LiveCameraScreen(
+                    title = "Page ${pages.size + 1}",
+                    onPhoto = ::use,
+                    onClose = ::finish,
+                    // The phone's own camera app may still work.
+                    onProblem = {
+                        live = false
+                        openCameraApp()
+                    },
+                )
+            }
+        }
         shown != null -> {
             {
+                fun drop() {
+                    File(shown).delete()
+                    photos = photos.drop(1)
+                    problem = null
+                }
+
                 fun keep(shape: PageShape, filter: PageFilter, hidden: PageEdges?, another: Boolean) {
                     if (busy) return
                     busy = true
@@ -215,19 +220,22 @@ fun rememberPhotoScanner(onScanned: (List<ScannedPage>) -> Unit, onError: (Strin
                 CropScreen(
                     photo = File(shown),
                     reader = container.reader,
+                    seen = seen,
                     title = if (fromCamera) "Page ${pages.size + 1}" else "Photo ${total - photos.size + 1} of $total",
                     // The next page of a document most likely wants the same filter as the last one.
                     firstFilter = filters.lastOrNull()?.let(PageFilter::of) ?: defaultFilter,
                     busy = busy,
                     problem = problem,
-                    skipLabel = if (fromCamera) "Retake" else "Skip",
-                    onSkip = {
-                        File(shown).delete()
-                        photos = photos.drop(1)
-                        problem = null
-                        when {
-                            fromCamera -> openCamera()
-                            photos.isEmpty() -> finish()
+                    onRetake = if (!fromCamera) null else {
+                        {
+                            drop()
+                            openCamera()
+                        }
+                    },
+                    onLeaveOut = if (fromCamera || total < 2) null else {
+                        {
+                            drop()
+                            if (photos.isEmpty()) finish()
                         }
                     },
                     onCancel = { if (!busy) finish() },

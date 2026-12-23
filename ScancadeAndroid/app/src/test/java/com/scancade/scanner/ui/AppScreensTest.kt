@@ -4,12 +4,14 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
@@ -165,6 +167,7 @@ class AppScreensTest : ScreenTest() {
 
     @Test
     fun updatesItselfWithOneTap() {
+        shadowOf(app.packageManager).setCanRequestPackageInstalls(false) // Robolectric keeps this from one test to the next.
         waitFor("No scans yet")
         app.newestVersion = "99.1.0"
         runBlocking { app.container.updates.look() }
@@ -484,6 +487,28 @@ class AppScreensTest : ScreenTest() {
     }
 
     @Test
+    fun scansWithoutATypeAreKeptTogetherUntilTheyAreSorted() {
+        save(1)
+        val id = save(1, listOf("Bring the blue folder"))
+        runBlocking { repository.rename(id, "Folder") }
+        waitFor("Folder")
+        ui.onAllNodes(hasScrollAction()).onLast().performScrollToNode(hasText("Unrecognized") and hasClickAction())
+        shot("q1-chips")
+        // The first one is the chip; the scan itself says it too.
+        ui.onAllNodes(hasText("Unrecognized") and hasClickAction()).onFirst().performClick()
+        waitUntilGone("Invoice · City Power Co.")
+        waitFor("Scancade couldn't tell what these are.")
+        shot("q2-unrecognized")
+        ui.onAllNodes(hasText("Folder")).onFirst().performTouchInput { longClick() }
+        tap("Set type")
+        waitFor("Document type")
+        shot("q3-set-type")
+        tap("Notes")
+        waitFor("Nothing to sort: every scan has a type.")
+        assertEquals(DocCategory.NOTES, runBlocking { repository.getDocument(id)!!.categoryEnum })
+    }
+
+    @Test
     fun changesTypeFilterAndOrderOfADocument() { // Not the name: a text field in a dialog never settles in Robolectric.
         val id = save(2)
         openBill()
@@ -536,7 +561,8 @@ class AppScreensTest : ScreenTest() {
         waitFor("its 2 pages")
         tap("Delete")
         waitFor("No scans yet")
-        assertFalse(File(app.filesDir, "docs/$id").exists())
+        // It leaves the list first, and its files go right after.
+        ui.waitUntil("its files are gone", 20_000) { !File(app.filesDir, "docs/$id").exists() }
     }
 
     @Test

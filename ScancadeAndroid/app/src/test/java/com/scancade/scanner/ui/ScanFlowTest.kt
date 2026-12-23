@@ -16,6 +16,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
@@ -177,7 +178,8 @@ class ScanFlowTest : ScreenTest() {
         gallery(first, second, third)
         waitFor("Photo 1 of 3")
         waitUntilSeen(1)
-        tap("Skip")
+        shot("9-several")
+        tap("Leave this photo out")
         waitFor("Photo 2 of 3")
         waitUntilSeen(2)
         tap("Next")
@@ -191,6 +193,51 @@ class ScanFlowTest : ScreenTest() {
         waitFor("Add pages")
         assertEquals(2, savedPages().size)
         assertTrue("the user's own photos stay", listOf(first, second, third).all { it.exists() })
+        noPhotosLeft()
+    }
+
+    @Test
+    fun skippingTheCornersKeepsTheWholePhoto() {
+        val photo = Pictures.photo(File.createTempFile("gallery", ".jpg"))
+        tap("Import")
+        gallery(photo)
+        waitFor("Photo 1 of 1")
+        waitUntilSeen(1)
+        ui.onNodeWithContentDescription("Leave this photo out").assertDoesNotExist()
+        shot("9-import")
+        tap("Skip")
+        waitFor("Preview with Magic color")
+        shot("9-skipped")
+        // Back is for having another look at the corners, which are still where they were found.
+        tap("Back")
+        waitFor("Drag the yellow corners onto the page")
+        tap("Next")
+        waitFor("Preview with Magic color")
+        tap("Corners")
+        tap("Skip")
+        waitFor("Preview with Magic color")
+        ui.activityRule.scenario.recreate()
+        waitFor("Preview with Magic color")
+        tap("Save")
+        waitFor("Add pages")
+        val page = savedPages().single()
+        assertEquals("nothing is cut off", ImageProcessor.sizeOf(photo.path), ImageProcessor.sizeOf(page.imagePath))
+        assertNull("nothing is hidden", page.edges)
+        noPhotosLeft()
+    }
+
+    @Test
+    fun skippingEveryPhotoKeepsThemAll() {
+        tap("Import")
+        gallery(Pictures.photo(File.createTempFile("gallery", ".jpg")), Pictures.photo(File.createTempFile("gallery", ".jpg")))
+        for ((n, save) in listOf(1 to "Next photo", 2 to "Save")) {
+            waitFor("Photo $n of 2")
+            waitUntilSeen(n)
+            tap("Skip")
+            tap(save)
+        }
+        waitFor("Add pages")
+        assertEquals(2, savedPages().size)
         noPhotosLeft()
     }
 

@@ -7,6 +7,9 @@ import com.scancade.scanner.data.FileStore
 import com.scancade.scanner.data.ScancadeDatabase
 import com.scancade.scanner.data.Settings
 import com.scancade.scanner.export.Exporter
+import com.scancade.scanner.idphoto.AndroidFaces
+import com.scancade.scanner.idphoto.FaceFinder
+import com.scancade.scanner.idphoto.SheetMaker
 import com.scancade.scanner.ocr.OcrEngine
 import com.scancade.scanner.ocr.TextReader
 import com.scancade.scanner.reminders.Notifications
@@ -14,6 +17,8 @@ import com.scancade.scanner.reminders.ReminderAlarms
 import com.scancade.scanner.reminders.ReminderScheduler
 import com.scancade.scanner.smart.WordList
 import com.scancade.scanner.transfer.TransferClient
+import com.scancade.scanner.ui.capture.CameraOpener
+import com.scancade.scanner.ui.capture.PhoneCamera
 import com.scancade.scanner.update.UpdateDownload
 import com.scancade.scanner.update.Updates
 import kotlinx.coroutines.CoroutineScope
@@ -53,6 +58,8 @@ class AppContainer(
     context: Context,
     val reader: TextReader = OcrEngine(),
     alarms: ReminderAlarms = ReminderScheduler(context),
+    val faces: FaceFinder = AndroidFaces,
+    val camera: CameraOpener = PhoneCamera,
     /** Reads which version is the newest. */
     readNewest: () -> String = Updates::fetchNewest,
     openUpdate: (String) -> InputStream = { Updates.open(it).inputStream },
@@ -63,6 +70,7 @@ class AppContainer(
     val settings = Settings(context)
     val repository = DocumentRepository(database.dao(), files, settings, reader, alarms, Words(context)::get)
     val exporter = Exporter(files, reader)
+    val sheetMaker = SheetMaker(files)
     val transfer = TransferClient()
     val version: String = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0"
     val updates = Updates("android", version, settings.updates, read = readNewest)

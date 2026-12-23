@@ -70,6 +70,7 @@ import com.scancade.scanner.ui.InstallWhenReady
 import com.scancade.scanner.ui.LookForUpdates
 import com.scancade.scanner.ui.UpdateNotice
 import com.scancade.scanner.ui.appContainer
+import com.scancade.scanner.ui.document.CategoryDialog
 import com.scancade.scanner.ui.document.ConfirmDialog
 import com.scancade.scanner.ui.document.MenuItem
 import com.scancade.scanner.ui.document.RenameDialog
@@ -106,6 +107,7 @@ fun LibraryScreen(
     onOpenDocument: (Long) -> Unit,
     onOpenReminders: () -> Unit,
     onOpenSettings: () -> Unit,
+    onOpenIdPhotos: () -> Unit,
 ) {
     val container = appContainer()
     val vm: LibraryViewModel = viewModel { LibraryViewModel(container) }
@@ -125,6 +127,7 @@ fun LibraryScreen(
     var searching by rememberSaveable { mutableStateOf(false) }
     // The scan whose name is being changed, whose properties are shown, or that is about to be deleted.
     var renaming by rememberSaveable { mutableStateOf<Long?>(null) }
+    var sorting by rememberSaveable { mutableStateOf<Long?>(null) }
     var showing by rememberSaveable { mutableStateOf<Long?>(null) }
     var deleting by rememberSaveable { mutableStateOf<Long?>(null) }
 
@@ -184,8 +187,10 @@ fun LibraryScreen(
             newerVersion?.takeIf { !searching }?.let { version -> wide { UpdateNotice(version, container.updateDownload, onLater = container.updates::later) } }
             if (counts.scans == 0) {
                 wide { FirstScanHint() }
+                wide { IdPhotosPanel(onOpenIdPhotos) }
                 return@LazyVerticalGrid
             }
+            if (!searching) wide { IdPhotosPanel(onOpenIdPhotos) }
             wide {
                 SectionTitle(
                     if (searching) "Search" else "Your scans",
@@ -195,10 +200,23 @@ fun LibraryScreen(
             }
             wide { CategoryChips(selected = category, onSelect = vm::setCategory) }
             if (!searching && category == DocCategory.INVOICE) wide { ExpensesPanel(onExport = vm::exportExpenses) }
+            if (category == DocCategory.UNKNOWN && list.isNotEmpty()) wide {
+                Text(
+                    "Scancade couldn't tell what these are. Hold one and tap Set type to sort it.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Px.Muted,
+                )
+            }
             if (list.isEmpty()) {
                 wide {
                     PixelPanel {
-                        Text(if (query.isNotBlank()) "Nothing matches \"$query\"." else "No documents of this type yet.")
+                        Text(
+                            when {
+                                query.isNotBlank() -> "Nothing matches \"$query\"."
+                                category == DocCategory.UNKNOWN -> "Nothing to sort: every scan has a type."
+                                else -> "No documents of this type yet."
+                            },
+                        )
                     }
                 }
             }
@@ -209,6 +227,7 @@ fun LibraryScreen(
                     processing = id in processing,
                     onClick = { onOpenDocument(id) },
                     onRename = { renaming = id },
+                    onSetType = { sorting = id },
                     onProperties = { showing = id },
                     onDelete = { deleting = id },
                 )
@@ -222,6 +241,13 @@ fun LibraryScreen(
             initial = summary.document.title,
             onConfirm = { vm.rename(summary.document.id, it); renaming = null },
             onDismiss = { renaming = null },
+        )
+    }
+    find(sorting)?.let { summary ->
+        CategoryDialog(
+            selected = summary.document.categoryEnum,
+            onSelect = { vm.setCategory(summary.document.id, it); sorting = null },
+            onDismiss = { sorting = null },
         )
     }
     find(showing)?.let { summary ->
@@ -342,6 +368,21 @@ private fun CategoryChips(selected: DocCategory?, onSelect: (DocCategory?) -> Un
     }
 }
 
+/** The way to a print sheet of ID photos, which need no scan. */
+@Composable
+private fun IdPhotosPanel(onOpen: () -> Unit) {
+    PixelPanel {
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+            PixelIcon(PixelIcons.Portrait, contentDescription = null, tint = Px.Yellow, size = 30.dp)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("ID photos", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                Text("1×1, 2×2 and passport size, ready to print", style = MaterialTheme.typography.bodySmall, color = Px.Muted)
+            }
+            PixelButton("Make", onOpen, kind = ButtonKind.SECONDARY)
+        }
+    }
+}
+
 /** Above the invoices: everything that was paid or is to be paid, in one spreadsheet. */
 @Composable
 private fun ExpensesPanel(onExport: () -> Unit) {
@@ -365,6 +406,7 @@ private fun DocumentCard(
     processing: Boolean,
     onClick: () -> Unit,
     onRename: () -> Unit,
+    onSetType: () -> Unit,
     onProperties: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -384,6 +426,7 @@ private fun DocumentCard(
         DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, border = BorderStroke(2.dp, Px.Line)) {
             MenuItem("Open", PixelIcons.Document) { menu = false; onClick() }
             MenuItem("Rename", PixelIcons.Pencil) { menu = false; onRename() }
+            MenuItem("Set type", PixelIcons.Category) { menu = false; onSetType() }
             MenuItem("Properties", PixelIcons.Info) { menu = false; onProperties() }
             MenuItem("Delete", PixelIcons.Trash, Px.Coral) { menu = false; onDelete() }
         }
@@ -410,7 +453,8 @@ private fun DocumentCardFace(summary: DocumentSummary, processing: Boolean, modi
                 )
             }
             PixelTag(formatDay(doc.docDate ?: doc.createdAt), Modifier.align(Alignment.TopStart).padding(8.dp))
-            PixelTag(
+            // Not before it has been read: until then nobody could tell.
+            if (!processing || doc.categoryEnum != DocCategory.UNKNOWN) PixelTag(
                 doc.categoryEnum.label,
                 Modifier.align(Alignment.BottomCenter).padding(bottom = 6.dp),
                 icon = PixelIcons.of(doc.categoryEnum),

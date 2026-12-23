@@ -69,12 +69,36 @@ class JpegPdfWriter(private val out: OutputStream) : Closeable {
                 "/ProcSet [/PDF /Text /ImageC] >> /Contents $contentId 0 R >>",
         )
         writeStream(contentId, "<< /Length ${content.size} >>", content)
-        writeStream(
-            imageId,
-            "<< /Type /XObject /Subtype /Image /Width $imageWidthPx /Height $imageHeightPx " +
-                "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.size} >>",
-            jpeg,
+        writePicture(imageId, jpeg, imageWidthPx, imageHeightPx)
+        pageIds += pageId
+    }
+
+    /** A picture placed on a page by [addSheet], with its place from the bottom left. */
+    class Placed(val picture: Int, val x: Float, val y: Float, val width: Float, val height: Float)
+
+    /** Stores a picture for [addSheet], which can show it any number of times while the file holds it only once. */
+    fun addPicture(jpeg: ByteArray, widthPx: Int, heightPx: Int): Int {
+        check(!closed) { "Writer is closed" }
+        return nextId++.also { writePicture(it, jpeg, widthPx, heightPx) }
+    }
+
+    /** A page with any number of stored pictures, each with a thin grey line around it to cut along. */
+    fun addSheet(pageWidth: Float, pageHeight: Float, placed: List<Placed>) {
+        check(!closed) { "Writer is closed" }
+        val pageId = nextId++
+        val contentId = nextId++
+        val content = buildString {
+            for (p in placed) append("q ${f(p.width)} 0 0 ${f(p.height)} ${f(p.x)} ${f(p.y)} cm /Im${p.picture} Do Q\n")
+            append("0.6 G 0.5 w\n")
+            for (p in placed) append("${f(p.x)} ${f(p.y)} ${f(p.width)} ${f(p.height)} re S\n")
+        }.toByteArray(Charsets.ISO_8859_1)
+        val pictures = placed.map { it.picture }.distinct().joinToString(" ") { "/Im$it $it 0 R" }
+        writeObject(
+            pageId,
+            "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${f(pageWidth)} ${f(pageHeight)}] " +
+                "/Resources << /XObject << $pictures >> /ProcSet [/PDF /ImageC] >> /Contents $contentId 0 R >>",
         )
+        writeStream(contentId, "<< /Length ${content.size} >>", content)
         pageIds += pageId
     }
 
@@ -92,6 +116,13 @@ class JpegPdfWriter(private val out: OutputStream) : Closeable {
         writeRaw(xref.toString())
         out.flush()
     }
+
+    private fun writePicture(id: Int, jpeg: ByteArray, widthPx: Int, heightPx: Int) = writeStream(
+        id,
+        "<< /Type /XObject /Subtype /Image /Width $widthPx /Height $heightPx " +
+            "/ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.size} >>",
+        jpeg,
+    )
 
     private fun writeObject(id: Int, dictionary: String) {
         offsets[id] = offset

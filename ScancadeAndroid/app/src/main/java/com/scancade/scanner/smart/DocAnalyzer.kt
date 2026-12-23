@@ -106,8 +106,8 @@ object DocAnalyzer {
     fun classify(text: String): DocCategory {
         val lower = plain(text)
         val scores = keywords.mapValues { (_, words) -> words.count { it.containsMatchIn(lower) } }
-        val best = scores.maxByOrNull { it.value } ?: return DocCategory.OTHER
-        return if (best.value >= 2) best.key else DocCategory.OTHER
+        val best = scores.maxByOrNull { it.value } ?: return DocCategory.UNKNOWN
+        return if (best.value >= 2) best.key else DocCategory.UNKNOWN
     }
 
     // ---------------------------------------------------------------- dates
@@ -357,7 +357,7 @@ object DocAnalyzer {
             else -> {
                 val heading = titles.heading()?.let(::niceCase)
                 listOfNotNull(
-                    category.label.takeIf { category != DocCategory.OTHER },
+                    category.label.takeIf { category != DocCategory.OTHER && category != DocCategory.UNKNOWN },
                     heading,
                     dateText,
                 ).joinToString(" · ").ifBlank { null }

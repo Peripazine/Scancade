@@ -1,22 +1,47 @@
 package com.scancade.scanner
 
+import android.content.Context
 import android.graphics.Bitmap
+import android.os.Handler
+import android.os.Looper
+import android.widget.ImageView
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.lifecycle.LifecycleOwner
+import com.scancade.scanner.data.PhotoChoice
+import com.scancade.scanner.data.PhotoQuality
+import com.scancade.scanner.data.PictureSize
 import com.scancade.scanner.data.ReminderEntity
+import com.scancade.scanner.data.pick
+import com.scancade.scanner.idphoto.Eyes
+import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.ocr.TextReader
 import com.scancade.scanner.reminders.ReminderAlarms
 import com.scancade.scanner.smart.Box
 import com.scancade.scanner.smart.OcrLine
 import com.scancade.scanner.smart.OcrWord
+import com.scancade.scanner.ui.capture.CameraOpener
+import com.scancade.scanner.ui.capture.CameraPicture
+import com.scancade.scanner.ui.capture.CameraUse
+import com.scancade.scanner.ui.capture.LiveCamera
 import com.scancade.scanner.update.TestRelease
+import kotlinx.coroutines.suspendCancellableCoroutine
 import java.io.ByteArrayInputStream
+import java.io.File
+import java.io.IOException
 import java.net.UnknownHostException
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.coroutines.resume
 
 /** The real app, except that tests decide what a page reads as, and no alarms are really set. */
 class TestApp : ScancadeApp() {
     val reader = FakeReader()
     val alarms = FakeAlarms()
+    val camera = FakeCamera()
+
+    /** The face in every photo. Robolectric has no face search of its own. */
+    @Volatile var eyes: Eyes? = null
 
     /** What GitHub would say the newest version is; null when it can't be reached. */
     @Volatile var newestVersion: String? = null
@@ -29,7 +54,7 @@ class TestApp : ScancadeApp() {
     private val release get() = TestRelease(newestVersion ?: throw UnknownHostException("github.com"), "Scancade-Android.apk", ByteArray(300_000) { it.toByte() })
 
     override fun createContainer() = AppContainer(
-        this, reader, alarms,
+        this, reader, alarms, faces = { eyes }, camera = camera,
         readNewest = { release.answer() },
         openUpdate = {
             updateMayArrive.await(20, TimeUnit.SECONDS)
@@ -66,6 +91,83 @@ class FakeReader : TextReader {
                 x = box.right + row / 2
                 OcrWord(word, box, sure)
             })
+        }
+    }
+}
+
+/** A camera that sees one photo, and shows it when a test says so. */
+class FakeCamera : CameraOpener {
+    var sees: File? = null
+    /** Whether it can't be opened, whether its photos fail, and whether they wait for [finishPhoto]. */
+    var fails = false
+    var frontFails = false
+    var photoFails = false
+    var photoTakesLong = false
+    val lit = mutableStateOf(false)
+    val taken = mutableStateOf(false)
+    /** The sizes of photos it has, whether it finds things to make sharp, and whether that waits for [finishFocus]. */
+    var sizes = listOf(PictureSize(640, 480), PictureSize(1440, 1080), PictureSize(1920, 1440), PictureSize(1920, 1080), PictureSize(4000, 3000), PictureSize(4080, 3060))
+    var getsSharp = true
+    var focusTakesLong = false
+    /** Whether the last one was the front camera, the size it took photos in, and the places it was told to focus on. */
+    var front = false
+    var chosen: PhotoChoice? = null
+    val focused = mutableListOf<Triple<Float, Float, Float>>()
+    var leftFree = 0
+    var opened = 0
+    var closed = 0
+    private var onPicture: ((CameraPicture) -> Unit)? = null
+    private var finish: (() -> Unit)? = null
+    private var focus: (() -> Unit)? = null
+
+    /** The app looks at what the camera sees, this many times. */
+    fun look(times: Int = 1) {
+        val small = ImageProcessor.decode(sees!!.path, maxDim = 640)
+        val pixels = IntArray(small.width * small.height).also { small.getPixels(it, 0, small.width, 0, 0, small.width, small.height) }
+        repeat(times) { onPicture!!(CameraPicture(pixels, small.width, small.height)) }
+    }
+
+    fun finishPhoto() = finish!!()
+    fun finishFocus() = focus!!()
+
+    override fun open(context: Context, owner: LifecycleOwner, use: CameraUse, onProblem: (Throwable) -> Unit): LiveCamera {
+        opened++
+        onPicture = use.onPicture
+        front = use.front
+        val fails = fails || front && frontFails
+        if (fails) Handler(Looper.getMainLooper()).post { onProblem(IOException("no camera")) }
+        return object : LiveCamera {
+            override val view = ImageView(context).apply { sees?.let { setImageBitmap(ImageProcessor.decode(it.path, maxDim = 640)) } }
+            override val isReady = mutableStateOf(!fails && !taken.value)
+            override val isTaken = taken
+            override val hasLight = mutableStateOf(true)
+            override val isLit = lit
+            override fun setLight(on: Boolean) { lit.value = on }
+            override val proportion = mutableFloatStateOf(3 / 4f)
+            override val hasOther = mutableStateOf(true)
+            override val choices = mutableStateOf(PhotoChoice.from(sizes))
+            override val chosen = mutableStateOf<PhotoChoice?>(null)
+            init { choose(use.quality) }
+            override fun choose(quality: PhotoQuality) {
+                chosen.value = choices.value.pick(quality)
+                this@FakeCamera.chosen = chosen.value
+            }
+            override suspend fun focus(x: Float, y: Float, size: Float): Boolean? {
+                focused += Triple(x / view.width, y / view.height, size)
+                if (focusTakesLong) suspendCancellableCoroutine { waiting ->
+                    focus = { if (waiting.isActive) waiting.resume(Unit) }
+                }
+                return getsSharp
+            }
+            override fun focusFreely() { leftFree++ }
+            override suspend fun takePhoto(file: File) {
+                if (photoFails) throw IOException("The photo could not be taken. Try again.")
+                if (photoTakesLong) suspendCancellableCoroutine { waiting ->
+                    finish = { if (waiting.isActive) waiting.resume(Unit) }
+                }
+                sees!!.copyTo(file, overwrite = true)
+            }
+            override fun close() { closed++ }
         }
     }
 }
