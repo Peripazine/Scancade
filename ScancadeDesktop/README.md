@@ -1,0 +1,190 @@
+# Scancade Desktop
+
+The Windows app that receives scans from the Scancade phone app. It shows a QR code; the phone
+scans it and sends pages or PDFs straight over your Wi-Fi, encrypted, never through the internet.
+It also edits pages like the phone does (crop, rotate, filters, flatten, remove background), both
+received ones and pictures already on the computer.
+Same look as the phone app: the navy and yellow pixel style, the same two pixel fonts and icons.
+
+It follows `docs/TRANSFER_PROTOCOL.md` in the phone project (`..\ScancadeAndroid`).
+
+## Build and run
+
+Needs JDK 17 (here it is at `%USERPROFILE%\Android\jdk-17`). Gradle comes with the project (`gradlew.bat`).
+
+```powershell
+$env:JAVA_HOME = "$env:USERPROFILE\Android\jdk-17"
+cd ScancadeDesktop
+.\gradlew.bat run                    # opens the app
+.\gradlew.bat test                   # all tests, plus pictures of every screen in build\screens
+.\gradlew.bat createDistributable    # a stand-alone app: build\compose\binaries\main\app\Scancade\Scancade.exe
+.\gradlew.bat packageSetup           # the installer: build\installer\Scancade-Windows-Setup.exe
+```
+
+The `Scancade` folder made by `createDistributable` carries its own Java, so it runs on a computer
+without Java: copy the whole folder anywhere and double-click `Scancade.exe`.
+
+The installer is made with [Inno Setup 6](https://jrsoftware.org/isinfo.php), which has to be on the
+computer (`winget install JRSoftware.InnoSetup`). `src\main\packaging\installer.iss` says what it does:
+it puts that same folder in `%LOCALAPPDATA%\Scancade`, or a folder of your choice, for the current
+Windows user (no administrator needed), and adds a Start menu shortcut, a desktop shortcut if wanted,
+and an entry in *Settings › Apps*. It asks to close Scancade if it is open, and removes a Scancade
+installed by the earlier kind of installer (up to the first 0.4.0). Where Scancade is installed already, it
+offers to update, repair or uninstall it. The uninstaller asks whether to keep `%USERPROFILE%\.scancade` or to
+remove everything, the firewall entry included; `unins000.exe /SILENT /EVERYTHING` does the latter without asking,
+and `/SILENT` alone keeps the settings. Received scans are never deleted. Its pictures are drawn by
+`InstallerPicturesTest` into `build\screens`; copies are kept beside the script.
+
+**For a release:** raise `version` in `build.gradle.kts` and `VERSION` in `App.kt`; never change `AppId`
+in `installer.iss`, or the new installer won't find the old one. Upload the installer as
+`Scancade-Windows-Setup.exe` and the zipped `Scancade` folder as `Scancade-Windows-Portable.zip`, so
+the download links in the guide keep working.
+
+Every release, of either app, also needs a file `latest.json` with the newest version of both, which is where the
+apps look for updates (`update/Updates.kt`, the same file in both projects):
+
+```json
+{"android": "0.12.0", "desktop": "0.7.0"}
+```
+
+To try the app without the Windows firewall question (the phone can't connect then):
+
+```powershell
+.\gradlew.bat run -Pscancade.loopbackOnly=true
+```
+
+`.\gradlew.bat liveCheck` opens the real window that way, reads the QR code off the screen, sends
+made-up scans to it with the phone's own sending code, deletes one with the mouse (it moves the mouse
+for a moment; its made-up files skip the Recycle Bin), deletes another from the folder and checks it
+leaves the list, and saves screenshots to `build\live`.
+
+`.\gradlew.bat memoryCheck` also opens the real window that way. It edits four large made-up photos in
+it and prints the memory and processor time it takes: waiting, editing, and after closing the editor.
+
+## Sending from the phone
+
+1. Open Scancade on the computer. The first time, **Windows asks whether to allow it on networks:
+   tick Private networks and choose Allow.** Without that the phone can't reach the computer.
+   (The prompt names "Scancade" for `Scancade.exe`, or "OpenJDK Platform binary" with `gradlew run`.)
+2. Phone and computer must be on the same Wi-Fi, and Windows must treat that Wi-Fi as **Private**
+   (Settings › Network & internet › Wi-Fi › your network › Network profile type).
+3. On the phone, open a scan, tap the computer icon at the top, pick a format and tap
+   **Scan QR code on computer**. Point the camera at the code on the screen.
+4. Files land in `Downloads\Scancade` (change it with **Change…** at the bottom or in Settings) and
+   appear in the **History**, each with **Open**, a folder button that shows it in Explorer, and a
+   red bin button that deletes it. A scan sent as several pictures gets a folder of its own there, named
+   after the scan; a second one with the same name becomes "Name (1)". The phone app has to be 0.10.0 or newer.
+
+## History, Delete and Clear
+
+- The History lists every file received, newest first, with when it came ("Today 14:05",
+  "Yesterday 09:12", "18 Dec 14:05"). It stays after Scancade closes (`%USERPROFILE%\.scancade\history.json`,
+  names, sizes and times only, the newest 1000).
+- **Delete** (the red bin on a file) asks first, then moves the file to the Recycle Bin, so it can
+  still be put back from there. A file that is open in another program can't be deleted; the app says so.
+- **Clear history** (above the list, or in Settings) asks first, then empties the list. The files
+  themselves stay in their folder.
+- A file you delete or move in Explorer leaves the list by itself within a couple of seconds, also
+  when it happened while Scancade was closed. A file on a USB stick or network drive that isn't
+  connected stays listed as "Not found" until the drive is back; its bin button takes it off the list.
+
+## Editing and importing pictures
+
+The same page editing as the phone app, on the computer. The file you open is never changed: Save
+always makes a new file in the save folder, and it joins the History as coming from "This computer".
+
+- **Import pictures** (top of the home screen) opens JPG, PNG, WEBP, BMP and GIF pictures, and PDFs
+  from the phone. Or drop them on the window. Several at once become one document, in that order.
+- The pencil on a received file opens it for editing. A PDF from the phone opens page by page; a PDF
+  made another way (typed, or from a printer) can't be edited and the app says so.
+- As on the phone, each photo is searched for the page: its four yellow corners can be dragged
+  (**Crop**), then the page is cut out straight. Each page has **Rotate**, **Remove**, the ten
+  filters (Magic color, No shadows, B&W, Pixel art, …), **Remove background** and **Flatten page**
+  (for curved paper). **Use on every page** gives all pages the same filter. The arrows by a page
+  move it earlier or later. **Add pictures** adds more pages.
+- **Save** makes one PDF (A4 pages, like the phone) or one JPG or PNG per page, several in
+  a folder of their own. A page you didn't change is saved exactly as it was, without being compressed again.
+- Not on the computer: reading the text of a page (the phone's Text button) and turning a page
+  upright by its text, which use Google's ML Kit on the phone. Rotate does it by hand.
+
+**Remember this phone** (Settings) keeps the same code after restarts, so the phone can send
+without scanning again. **New code** (the round arrow by the QR code) or **Forget phone** makes a
+fresh code; a phone that saw the old one can no longer send.
+
+## If the phone can't connect
+
+- The phone says it couldn't reach the computer: check both are on the same Wi-Fi (not a guest
+  network, which often keeps devices apart), that the Wi-Fi is Private in Windows, and that
+  Scancade is allowed in *Windows Security › Firewall & network protection › Allow an app through firewall*.
+- The phone says the computer did not accept the code: the code changed (New code, or Remember was
+  turned off). Scan the code on the screen again.
+- A VPN on either device can hide the computer from the phone.
+
+## How it works
+
+| Part | File |
+|---|---|
+| Window, title bar | `desktop/Main.kt`, `desktop/TitleBar.kt` |
+| One running copy: starting it again shows the open window | `desktop/OneCopy.kt` |
+| Giving memory back to Windows | `desktop/Memory.kt`, `smallMemory` in `build.gradle.kts` |
+| Screens | `desktop/ui/ReceiveScreen.kt`, `desktop/ui/SettingsScreen.kt`, `desktop/ui/QrCode.kt` |
+| Pixel style (from the phone app) | `ui/pixel/*`, `ui/theme/Theme.kt`, `resources/font/*.ttf` |
+| States shown on screen, Delete, Clear history | `desktop/ReceiverModel.kt`, `desktop/ui/Dialogs.kt` |
+| History kept across restarts | `desktop/History.kt` |
+| The protocol: hello, files, done | `desktop/receive/ReceiveServer.kt`, `MiniHttp.kt` |
+| Safe file names, never overwriting | `desktop/receive/FileNames.kt` |
+| Which addresses go in the QR code | `desktop/receive/LocalNetwork.kt` |
+| Encryption (the phone's own file, unchanged) | `transfer/TransferCrypto.kt` |
+| Page editing: finding the page, flattening, filters, background (the phone's own files, unchanged) | `imaging/*` except the three below, `export/JpegPdfWriter.kt`, `data/PageFilter.kt` |
+| The desktop's own picture handling (instead of Android's) | `imaging/ImageProcessor.kt`, `imaging/Raster.kt`, `imaging/PictureFiles.kt` |
+| Editor and import | `desktop/edit/Editor.kt`, `Opening.kt`, `PdfPages.kt`, `desktop/ui/EditorScreen.kt` |
+
+- Each file is decrypted as it streams in and written under a hidden temporary name; only when the
+  whole file has decrypted correctly is it renamed into place. Anything else (wrong key, changed
+  data, cut short, the phone stopping or going quiet for 45 s) is deleted and shown as a plain reason.
+- Only callers on this network are answered (private, link-local or this computer's own subnets).
+  Wrong tokens are slowed down; files over 4 GB, or bigger than the free disk space, are refused.
+- Settings live in `%USERPROFILE%\.scancade\settings.properties`. The token and key are stored there
+  only while Remember this phone is on. The history is beside it in `history.json`.
+- Photos are kept in memory only at the sizes shown, and read again in full for saving. A few seconds
+  after starting, after the editor closes and when the window is minimised, Scancade cleans up and tells
+  Windows it may use the memory that isn't needed for waiting. The small animations move in steps and
+  stop while another window is in front, so waiting takes hardly any processor time.
+- Half-received or half-saved files (`.scancade-….part`) left by a crash or power cut are removed from
+  the save folder at the next start, once they are 10 minutes old.
+- The pixel fonts are drawn at whole multiples of their pixel grid for your screen scaling, so they
+  stay sharp at 100 %, 125 %, 150 % and 200 %.
+- The cyan edge that shows which button the keyboard is on appears only after Tab or an arrow key;
+  a mouse click, or coming back from Explorer or a Windows dialog, hides it (`ui/pixel/KeyboardFocus.kt`).
+
+## Tests
+
+`.\gradlew.bat test` runs 127 tests (about a minute):
+
+- **PhoneEndToEndTest**: the phone's own `TransferClient.kt` and `PairingInfo.kt` (copied unchanged
+  from the Android app; `SharedCodeTest` checks they still match) read the desktop's QR code and send
+  made-up PDFs, JPEG pages and text over a real connection on this computer. Also: an old code is
+  refused, cancelling on the phone leaves no half file, a remembered phone works after a restart.
+- **ReceiveServerTest**: the protocol byte by byte: tokens, tampered data, wrong key, renamed or
+  cut-off files, hang-ups, stalls, size limits, name clashes, folder escapes.
+- **ScreensTest**: draws every screen and state into `build\screens` at 150 % and 100 %, and reads
+  the QR code back from the drawn pixels.
+- **HistoryTest**: the history after a restart, Delete, a failed Delete, Clear history, files deleted
+  or moved in the folder (also while Scancade was closed), unplugged drives, a damaged history file.
+- **AppFlowTest**: clicks through the real screens: Delete and Clear history ask first, Cancel keeps
+  everything, Settings can clear too, a file deleted in Explorer leaves the screen.
+- **ImagingTest**: the phone's page code on the computer: a made-up photo of a page on a table is
+  found within 25 pixels and cut out flat at A4 shape, a loose crop's background is removed, every
+  filter runs, camera-turned photos come out upright, see-through PNGs lie on white.
+- **EditorTest**: Import, Save as PDF, JPG or PNG (never overwriting, the files opened untouched, unchanged
+  pages kept byte for byte), editing a received PDF, moving and removing pages, broken files reported.
+- **EditorFlowTest**: clicks through Import → filter → Save into the History, and editing a received
+  PDF then leaving without saving. **EditorScreensTest** draws the editor into `build\screens`.
+- **SharedCodeTest**: every file copied from the phone app is still the same as the phone's.
+- **DamagedFilesTest**: broken, looping and deeply nested PDFs are refused without a crash, a typed
+  letter with one picture isn't taken for a scan, grey JPGs and camera-turned pages save correctly.
+- **OneCopyTest**: a second start asks the first copy to show its window; one that hangs doesn't keep Scancade from starting.
+- **FileNamesTest**, **LocalNetworkTest**.
+
+All test documents and photos are made up (`MadeUpScans.kt`, `MadeUpPhotos.kt`), and the tests never
+use the real Recycle Bin.

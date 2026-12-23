@@ -1,0 +1,44 @@
+The words in words.txt
+======================
+
+words.txt combines and shortens the lists below. It keeps only the common words, with a number for how common
+each one is and letters for its languages. The list as a whole is shared under the Creative Commons
+Attribution-ShareAlike 4.0 International license: https://creativecommons.org/licenses/by-sa/4.0/
+
+The Cebuano words and the words common in titles were written for Scancade.
+
+
+wordfreq (Filipino)
+-------------------
+By Robyn Speer. https://github.com/LuminosoInsight/wordfreq
+Data under Creative Commons Attribution-ShareAlike 4.0 International. Changed: shortened and combined.
+
+
+FrequencyWords (Spanish)
+------------------------
+By Hermit Dave, made from OpenSubtitles (https://www.opensubtitles.org/).
+https://github.com/hermitdave/FrequencyWords
+Content under Creative Commons Attribution-ShareAlike 4.0 International. Changed: shortened and combined.
+
+
+SymSpell (English)
+------------------
+https://github.com/wolfgarbe/SymSpell
+
+MIT License
+
+Copyright (c) 2018 Wolf Garbe
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated
+documentation files (the "Software"), to deal in the Software without restriction, including without limitation
+the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and
+to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or substantial portions of
+the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO
+THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF
+CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER
+DEALINGS IN THE SOFTWARE.

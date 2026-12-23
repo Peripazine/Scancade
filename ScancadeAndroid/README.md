@@ -1,0 +1,199 @@
+# Scancade: private document scanner for Android
+
+Scancade scans paper with the phone camera and turns it into clean PDFs, images and searchable
+text. It covers what people expect from a scanner app and adds features aimed at what such
+apps usually get wrong: privacy, paperwork reminders, and getting files to your computer.
+
+Native Android: **Kotlin, Jetpack Compose (Material 3), Room, WorkManager, on-device ML Kit.**
+No account, no server, no ads, no watermark.
+
+## Features
+
+### The essentials
+
+| Feature | How |
+|---|---|
+| Scan with the phone's own camera at its full resolution, then crop (corners are found for you, also the round ones of an ID), straighten, turn upright by itself, and pick a filter with a live preview | `ui/capture` + `imaging/PageFinder`; the text on a page tells which way up it goes; the camera app takes the photo, so no camera permission is needed |
+| Pages come out like flat paper: in their real proportions (A4, letter, long bond and cards exactly) however the phone was tilted, and curved paper is flattened; *Flatten page* switches that off | `imaging/PageBend` works out the shape from the corners, the camera's focal length, the curve of the paper's sides and its lines of text (`imaging/TextLines`) |
+| Remove background: hides what shows around curled, torn or crooked paper and the round corners of cards, on new scans and (with *Edit*) on saved ones; it can be switched off again | `imaging/PageEdges` follows the background's colour inwards from around the page. The page as scanned is always kept |
+| Import photos taken earlier and turn them into scans the same way | Android photo picker |
+| Optional auto capture (off by default, under Settings) | ML Kit Document Scanner (Google Play services) |
+| Multi-page documents, add pages later, reorder, delete | Document screen (long-press a page) |
+| Filters: Original, Magic color, No shadows, Lighten, Sharpen, Grayscale, B&W, Warm paper, Invert, Pixel art | `imaging/`: Magic color measures the paper's colour and light across the page, so warm lamps and shadows turn into white paper |
+| IDs and cards keep their own colours; photos of a screen lose their stripes, and dark pages stay readable | `imaging/PageTones` tells cards and dark pages from white paper, `imaging/ScreenSmoother` takes out the stripes, `imaging/PageFilters` puts the steps together |
+| Reduces the blur of photos that are a little out of focus, and says so before you save | `imaging/FocusFixer` measures how wide the sharpest edges are; sharp pages are left alone, and strong blur can't be undone |
+| Edit a saved page later: change the filter, remove the background, flatten curved paper, move the corners (Corners button); leaving with changes asks whether to save them | `PageScreen` opens `CropScreen` on the page as saved; `DocumentRepository.reshape` cuts it again only when the corners or the bend changed (the full camera photo isn't kept, so what is cut off stays cut off) |
+| Hold a scan in the list to open, rename, see its properties or delete it | `LibraryScreen` |
+| OCR text: copy, share | ML Kit Text Recognition, bundled model, works offline |
+| Export PDF, JPG, PNG, TXT in full quality or as a smaller file, and share to any app | `Exporter` + system share sheet |
+| Library with type filters and search | Home screen |
+
+### Beyond the basics
+
+1. **Searchable PDFs that stay small.** A custom PDF writer embeds the JPEGs as-is and adds an
+   invisible text layer, so PDFs can be searched and copied from in any reader.
+2. **Hide personal info before sharing.** Finds card numbers (Luhn-checked), IBANs (checksum),
+   ID/account numbers, emails and phone numbers, and blacks them out in the copy you share. The
+   hidden words are also left out of the PDF text layer, so they can't be copied. Your saved scan
+   is not changed.
+3. **Smart naming and sorting.** Reads the text and works out the type (receipt, invoice, ID,
+   contract, letter) and a useful name, e.g. `Receipt · Golden Bakery · 18 Dec 2026`. Words the text reader
+   wasn't sure of are corrected (`Pidkke Bal keomp` → `Pickle Ball Accomplishments`), in the languages chosen
+   in Settings; see [Correcting names](#correcting-names).
+4. **Expiry and due-date reminders.** Spots "valid until", "expires" and "due" dates on IDs,
+   licences, bills and warranties, and offers a one-tap reminder (a month before expiry, three
+   days before a due date). Reminders survive reboots (WorkManager).
+5. **Receipts to an expense spreadsheet.** Pulls merchant, date, total and currency from
+   receipts and invoices. Choose the *Invoice* filter on the home screen, then *Expenses › Export*; the CSV file
+   opens in Excel or Google Sheets.
+6. **Search inside every scan.** Full-text search over the OCR text of all pages, offline.
+7. **Read aloud.** Any page's text can be read with the phone's text-to-speech.
+8. **Send to computer by QR code, no cloud.** Scan a QR code on the computer and files go
+   straight over your Wi-Fi, encrypted end to end with AES-256-GCM using a key that only exists
+   in the QR code. See [docs/TRANSFER_PROTOCOL.md](docs/TRANSFER_PROTOCOL.md).
+9. **Private by design.** Scanning, OCR and analysis run on the phone; scans leave it only when you
+   share them or use item 8. Google's ML Kit libraries may send Google usage and performance
+   statistics and download their scanner module. Say so in the Play Store data-safety form.
+
+## Build and run
+
+1. Install **Android Studio** (Ladybug 2024.2 or newer).
+2. *File > Open* and pick the `ScancadeAndroid` folder. Let Gradle sync. Android Studio downloads
+   Gradle 8.11.1 and the dependencies.
+3. Run on a phone with USB debugging on, or an emulator. Auto capture and the QR reader need Google
+   Play services, and may take a moment the first time while it fetches their modules. Everything
+   else works without it.
+
+Command line: needs JDK 17+ (`JAVA_HOME`) and an Android SDK (`local.properties` points to it).
+`./gradlew assembleDebug` writes `app/build/outputs/apk/debug/app-debug.apk`, which installs on a
+phone. It is signed with the computer's own debug key, so it can't update an app installed from a
+release, and the other way round (see *Making a release* below).
+
+Tests that run on the computer: right-click `app/src/test` > *Run tests*, or
+`./gradlew testDebugUnitTest`. They cover document understanding, personal-info detection, filters and
+corner finding, encryption and sending over a real local connection, and (with Robolectric) the real
+database, files, exports and screens, from pressing Scan to the saved document. Set `SCANCADE_SHOTS` to
+a folder to get a picture of every screen, and the phone pictures for the front page (`ReadmePictures`, made-up
+documents only; they are kept, smaller, in `docs/images`).
+
+`src/sharedTest` has the made-up pages that the tests on the computer and on the phone both use.
+
+`OnPhoneTest` checks real text recognition and a 12-megapixel photo on a phone. **Don't run it with
+`connectedAndroidTest` on a phone that has real scans: that uninstalls the app and deletes them.** Install
+both APKs over the existing app instead:
+
+```
+./gradlew assembleDebug assembleDebugAndroidTest
+adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r -t app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
+adb shell am instrument -w com.scancade.scanner.test/androidx.test.runner.AndroidJUnitRunner
+adb uninstall com.scancade.scanner.test
+```
+
+The debug build is several times slower than the released app. To test and time the shrunk build that people get, use
+`./gradlew assembleRelease assembleReleaseAndroidTest -PtestRelease` and install the two APKs from `release` and
+`androidTest/release` the same way. `howLongAScanTakes` logs the time of every step of a scan (tag `OnPhoneTest`).
+
+`./gradlew assembleRelease -PtryRelease` makes a shrunk copy that installs beside the real app
+(`com.scancade.scanner.check`), to check that the release build runs.
+
+## Making a release
+
+The release build is shrunk (R8) and not debuggable. Gradle leaves it unsigned; it is signed by hand
+so that the key's password is only ever typed, never stored:
+
+```
+./gradlew assembleRelease
+zipalign -p -f 4 app/build/outputs/apk/release/app-release-unsigned.apk Scancade-aligned.apk
+apksigner sign --ks <path to scancade-release.jks> --out Scancade-Android.apk Scancade-aligned.apk
+apksigner verify --print-certs Scancade-Android.apk
+```
+
+Upload it to the GitHub release as `Scancade-Android.apk`, so the download links in the guide keep
+working, together with `latest.json`: `{"android": "0.12.0", "desktop": "0.7.0"}`, the newest version of both
+apps. Without it the update check finds nothing.
+
+`zipalign` and `apksigner` are in the Android SDK's `build-tools`. The key file lives outside the
+repository and must never be committed. **Keep a copy of it and its password somewhere safe:**
+without them no update can be installed over the released app, only a new install that deletes the
+scans. Raise `versionCode` and `versionName` in `app/build.gradle.kts` for every release.
+
+## Send to computer
+
+Use the Windows app in [`../ScancadeDesktop`](../ScancadeDesktop/README.md). On the phone, open a
+document, tap the computer icon, then *Scan QR code on computer*.
+
+`tools/desktop-receiver/scancade_receiver.py` is an older stand-in that follows the same protocol, kept
+for reference; it has never been run (`pip install qrcode cryptography`, then run it with Python).
+
+## Project layout
+
+```
+app/src/main/java/com/scancade/scanner/
+  data/        Room entities + DAO, file storage, settings, DocumentRepository (core operations)
+  imaging/     Filters, finding and cutting out the page, rotation, decoding
+  ocr/         ML Kit text recognition wrapper
+  smart/       DocAnalyzer (type, name, dates, totals), TitleFixer (misread words), SensitiveDataDetector   <- pure Kotlin
+  export/      JpegPdfWriter (searchable PDF), Exporter (redaction, JPG/PNG/TXT/CSV), sharing
+  update/      Updates: the daily look for a newer version (the desktop app has the same file)
+  transfer/    PairingInfo (QR payload), TransferCrypto (chunked AES-GCM), TransferClient
+  reminders/   WorkManager scheduling + notifications
+  ui/          Compose screens: library, capture (crop and filter), document, page viewer, reminders, settings
+docs/TRANSFER_PROTOCOL.md       phone <-> desktop protocol, v1
+tools/desktop-receiver/         reference desktop receiver (Python)
+tools/word-list/                makes assets/words.txt, the words that names are corrected with
+```
+
+`smart/` and `transfer/TransferCrypto.kt` use no Android APIs, so the desktop app can reuse them.
+
+## Correcting names
+
+ML Kit says how sure it is of every word. `TitleFixer` leaves the words it is sure of alone (0.7 and up), and
+compares each other word of a title with the 51,500 words of `assets/words.txt`:
+
+- `Misreading` measures how easily one word is read as the other. Thin letters (l, i, r) get lost cheaply, and
+  letters of the same shape (m/w, h/n, a/o, cl/d) are swapped cheaply. Words that are common in titles may also have
+  their end cut off.
+- Common words, words common in titles, words in the language of the rest of the page and words from names the
+  user typed are preferred.
+- A word that is still unreadable is left out, and a line that is mostly unreadable is skipped. The shop on a
+  receipt is only corrected for small slips, because shops are often names no list has.
+
+On 731 made-up handwritten titles read by a phone, 80% of the words come out right instead of 63%, and clearly
+printed ones stay as they are. It is a guess all the same: very bad handwriting can still give a wrong word.
+
+The sources of the word lists, and how to make `words.txt` again, are at the top of `tools/word-list/make-words.pl`.
+To add words of your own, add them to `title-words.txt` or `cebuano-words.txt` there and run it.
+
+## Roadmap
+
+**Desktop app.** Done for Windows (`../ScancadeDesktop`): receives scans and edits pages. Later:
+send files from the computer to the phone.
+
+**Phone, later:**
+- Sign documents (draw a signature once, place it on any page)
+- Password-protected PDFs
+- App lock with fingerprint / face
+- More OCR scripts (ML Kit has Chinese, Japanese, Korean, Devanagari models)
+- On-device translation of page text (ML Kit Translate)
+- ID card mode: front and back on one page
+- Optional backup to the user's own Google Drive / OneDrive
+- Home-screen widget: "Scan" and "Upcoming expiries"
+
+## Notes
+
+- Document understanding is rule-based (keywords + patterns), tuned on English receipts, IDs and
+  bills, including Philippine formats (₱/PHP, TIN). It is a good first pass, not a guarantee;
+  users can rename and re-type documents.
+- Redaction works on words the OCR can read. Always glance at the shared copy for documents that
+  really matter.
+
+## Look and artwork
+
+Pixel-art arcade style: navy and teal screens, yellow for anything you can press. Everything is
+original and drawn in code, so there are no image or font licences to track. (The word lists do have licences:
+see `app/src/main/assets/words-credits.txt`.)
+
+- `ui/pixel/PixelIcons.kt`, `ui/pixel/PixelArt.kt`: icons, the robot mascot and the scenery, typed as text.
+- `ui/pixel/PixelComponents.kt`: colours, buttons, panels, dialogs and progress bars.
+- `tools/pixel-font/make-fonts.ps1`: rebuilds the two fonts in `res/font` from the bitmaps inside it.

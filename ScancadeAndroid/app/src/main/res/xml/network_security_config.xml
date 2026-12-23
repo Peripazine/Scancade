@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Send-to-computer talks plain HTTP to a computer on your own Wi-Fi (its address comes
+  from the QR code). Every file is encrypted with AES-256-GCM using a key that only
+  travels inside the QR code, so the transport itself does not need TLS.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>

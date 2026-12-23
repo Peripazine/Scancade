@@ -1,0 +1,219 @@
+package com.scancade.scanner.update
+
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.IOException
+import java.net.ServerSocket
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
+import kotlin.concurrent.thread
+
+@RunWith(AndroidJUnit4::class)
+class UpdatesTest {
+
+    private class Notes : UpdateNotes {
+        override var automatic = true
+        override var lookedAt = 0L
+        override var newest: String? = null
+        override var quietUntil = 0L
+    }
+
+    private val notes = Notes()
+    private var time = 1_700_000_000_000L
+    private var asked = 0
+    private var answer: () -> String = { """{"android": "0.12.0", "desktop": "0.7.0"}""" }
+
+    private fun updates(current: String = "0.11.1", app: String = "android") =
+        Updates(app, current, notes, now = { time }, read = { asked++; answer() })
+
+    private val day = 24 * 60 * 60 * 1000L
+
+    @Test
+    fun comparesVersionsByNumber() {
+        assertTrue(Updates.isNewer("0.10.0", "0.9.9"))
+        assertTrue(Updates.isNewer("1.0", "0.99.99"))
+        assertTrue(Updates.isNewer("0.7.0.1", "0.7.0"))
+        assertFalse(Updates.isNewer("0.7", "0.7.0"))
+        assertFalse(Updates.isNewer("0.7.0", "0.7.0"))
+        assertFalse(Updates.isNewer("0.6.9", "0.7.0"))
+    }
+
+    @Test
+    fun looksOnceADayAndSaysWhatItFound() = runBlocking {
+        val updates = updates()
+        assertEquals(UpdateState.Unknown, updates.state.value)
+        updates.lookIfDue()
+        assertEquals(UpdateState.Available("0.12.0"), updates.state.value)
+        assertEquals("0.12.0", updates.notice.value)
+        time += day - 1
+        updates.lookIfDue()
+        assertEquals("not again on the same day", 1, asked)
+        time += 1
+        updates.lookIfDue()
+        assertEquals(2, asked)
+        // A clock that was wrong, and is put right.
+        time -= 400 * day
+        updates.lookIfDue()
+        assertEquals(3, asked)
+    }
+
+    @Test
+    fun eachAppReadsItsOwnVersion() = runBlocking {
+        val desktop = updates("0.7.0", app = "desktop")
+        desktop.look()
+        assertEquals(UpdateState.UpToDate, desktop.state.value)
+        assertNull(desktop.notice.value)
+    }
+
+    @Test
+    fun remembersBetweenStartsAndForgetsOnceUpdated() = runBlocking {
+        updates().lookIfDue()
+        val later = updates()
+        assertEquals("known without asking again", UpdateState.Available("0.12.0"), later.state.value)
+        assertEquals("0.12.0", later.notice.value)
+        val updated = updates(current = "0.12.0")
+        assertEquals(UpdateState.UpToDate, updated.state.value)
+        assertNull(updated.notice.value)
+        assertEquals(1, asked)
+    }
+
+    @Test
+    fun laterPutsTheNoticeAwayForAFewDays() = runBlocking {
+        val updates = updates()
+        updates.lookIfDue()
+        updates.later()
+        assertNull(updates.notice.value)
+        time += 2 * day
+        updates.lookIfDue()
+        assertNull(updates.notice.value)
+        assertEquals("the settings still say it", UpdateState.Available("0.12.0"), updates.state.value)
+        time += 2 * day
+        updates.lookIfDue()
+        assertEquals("0.12.0", updates.notice.value)
+        updates.later()
+        updates.look()
+        assertEquals("who asks is told", "0.12.0", updates.notice.value)
+    }
+
+    @Test
+    fun switchedOffItNeverAsksByItself() = runBlocking {
+        val updates = updates()
+        updates.setAutomatic(false)
+        updates.lookIfDue()
+        assertEquals(0, asked)
+        updates.look()
+        assertEquals(UpdateState.Available("0.12.0"), updates.state.value)
+        assertNull("only the settings say it", updates.notice.value)
+        assertFalse(updates().automatic.value)
+        updates.setAutomatic(true)
+        assertEquals("0.12.0", updates.notice.value)
+    }
+
+    @Test
+    fun beingOfflineOnlyMattersToSomebodyWhoAsked() = runBlocking {
+        val updates = updates()
+        answer = { throw UnknownHostException("github.com") }
+        updates.lookIfDue()
+        assertEquals(UpdateState.Unknown, updates.state.value)
+        assertEquals("tries again next time", 0L, notes.lookedAt)
+        updates.look()
+        assertEquals(UpdateState.Failed("There is no internet connection."), updates.state.value)
+        answer = { throw SocketTimeoutException() }
+        updates.look()
+        assertEquals(UpdateState.Failed("GitHub didn't answer in time. Try again later."), updates.state.value)
+    }
+
+    @Test
+    fun oddAnswersAreRefused() = runBlocking {
+        val updates = updates()
+        val odd = listOf(
+            "", "<html>Not found</html>", "[]", "{}", """{"android": ""}""", """{"android": "newest"}""", """{"android": null}""",
+            """{"android": "1"}""", """{"android": "1.2.3.4.5"}""", """{"android": "999999999999.0"}""", """{"android": "1.0; rm"}""", """{"desktop": "9.0"}""",
+        )
+        for (text in odd) {
+            answer = { text }
+            updates.look()
+            assertEquals(text, UpdateState.Failed("The newest version couldn't be found out. The answer could not be understood."), updates.state.value)
+        }
+        assertNull(notes.newest)
+        // What was written down by hand, or by a damaged disk, must not stop the app either.
+        notes.newest = "nonsense"
+        assertEquals(UpdateState.UpToDate, updates().state.value)
+    }
+
+    @Test
+    fun askingTwiceAtOnceAsksOnce() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val go = CompletableDeferred<Unit>()
+        answer = { started.complete(Unit); runBlocking { go.await() }; """{"android": "0.12.0"}""" }
+        val updates = updates()
+        val first = launch(Dispatchers.Default) { updates.look() }
+        started.await()
+        assertEquals(UpdateState.Looking, updates.state.value)
+        updates.look()
+        go.complete(Unit)
+        first.join()
+        assertEquals(1, asked)
+        assertEquals(UpdateState.Available("0.12.0"), updates.state.value)
+    }
+
+    @Test
+    fun askingDuringTheDailyLookStillGetsAnAnswer() = runBlocking {
+        val started = CompletableDeferred<Unit>()
+        val go = CompletableDeferred<Unit>()
+        answer = { started.complete(Unit); runBlocking { go.await() }; throw UnknownHostException("github.com") }
+        val updates = updates()
+        val daily = launch(Dispatchers.Default) { updates.lookIfDue() }
+        started.await()
+        val byHand = launch(Dispatchers.Default) { updates.look() }
+        go.complete(Unit)
+        daily.join()
+        byHand.join()
+        assertEquals(UpdateState.Failed("There is no internet connection."), updates.state.value)
+    }
+
+    /** Answers one request with [response], as a web server would. */
+    private fun server(response: String): String {
+        val socket = ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())
+        thread(isDaemon = true) {
+            socket.use { s ->
+                s.accept().use { client ->
+                    val input = client.getInputStream().bufferedReader()
+                    while (!input.readLine().isNullOrEmpty()) Unit
+                    runCatching { client.getOutputStream().apply { write(response.toByteArray()); flush() } }
+                }
+            }
+        }
+        return "http://127.0.0.1:${socket.localPort}/latest.json"
+    }
+
+    @Test
+    fun readsTheFileAndFollowsGitHubToWhereItLies() {
+        val body = """{"android": "0.12.0"}"""
+        val file = server("HTTP/1.1 200 OK\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n$body")
+        assertEquals(body, Updates.fetch(server("HTTP/1.1 302 Found\r\nLocation: $file\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")))
+    }
+
+    @Test
+    fun refusesErrorsAndEndlessAnswers() {
+        val missing = assertThrows(IOException::class.java) { Updates.fetch(server("HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n")) }
+        assertEquals("GitHub answered with error 404.", missing.message)
+        val long = assertThrows(IOException::class.java) { Updates.fetch(server("HTTP/1.1 200 OK\r\nConnection: close\r\n\r\n" + "x".repeat(200_000))) }
+        assertEquals("The answer was too long.", long.message)
+    }
+
+    @Test
+    fun theDownloadsAreOnlyOnGitHub() {
+        assertEquals("https://github.com/Peripazine/Scancade/releases/latest/download/Scancade-Android.apk", Updates.download("Scancade-Android.apk"))
+    }
+}

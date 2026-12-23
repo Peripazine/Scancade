@@ -1,0 +1,140 @@
+package com.scancade.scanner.desktop
+
+import androidx.compose.runtime.Composable
+import com.scancade.scanner.data.PageFilter
+import com.scancade.scanner.desktop.edit.Editor
+import com.scancade.scanner.desktop.edit.Opening
+import com.scancade.scanner.desktop.receive.ReceivedFile
+import com.scancade.scanner.desktop.ui.DropHint
+import com.scancade.scanner.desktop.ui.EditorActions
+import com.scancade.scanner.desktop.ui.EditorDialog
+import com.scancade.scanner.desktop.ui.EditorScreen
+import com.scancade.scanner.desktop.ui.ReceiveActions
+import com.scancade.scanner.desktop.ui.ReceiveScreen
+import com.scancade.scanner.desktop.ui.Saving
+import com.scancade.scanner.export.JpegPdfWriter
+import com.scancade.scanner.imaging.ImageProcessor
+import com.scancade.scanner.ui.theme.ScancadeTheme
+import org.junit.After
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.Paths
+import java.time.LocalDateTime
+import java.time.ZoneId
+import javax.imageio.ImageIO
+
+/** Draws the editor's screens into build/screens/, with made-up photos and pages only. */
+class EditorScreensTest {
+
+    private val root: Path = Files.createTempDirectory("scancade-editor-screens")
+    private val shown: Path = Paths.get("C:\\Users\\Sample\\Downloads\\Scancade")
+    private val editors = mutableListOf<Editor>()
+
+    @After
+    fun tearDown() {
+        editors.forEach { it.close() }
+        ImageProcessor.forget()
+        root.toFile().deleteRecursively()
+    }
+
+    private fun write(name: String, bytes: ByteArray): Path = root.resolve(name).also { Files.write(it, bytes) }
+
+    private fun imported(): Editor {
+        val photos = listOf(
+            write("Sample receipt photo.jpg", MadeUpPhotos.pageOnTable(seed = 2, degrees = 7.0).jpeg()),
+            write("Sample letter photo.jpg", MadeUpPhotos.pageOnTable(seed = 4, degrees = -5.0).jpeg()),
+            write("Sample note.png", ByteArrayOutputStream().also { ImageIO.write(MadeUpPhotos.flatPage(6), "png", it) }.toByteArray()),
+        )
+        val opened = Opening.pictures(photos, root.resolve("work"))
+        return ready(Editor("Imported pictures", Opening.suggestedName(photos, edited = false), opened.pages))
+    }
+
+    private fun receivedPdf(): Editor {
+        val pdf = ByteArrayOutputStream().also { bytes ->
+            JpegPdfWriter(bytes).use { writer ->
+                for (seed in listOf(31, 32)) writer.addPage(MadeUpScans.pageJpeg(seed, 620, 877), 620, 877, 595f, 842f, 0f, 0f, 595f, 842f)
+            }
+        }.toByteArray()
+        val path = write("Receipt - Sample Store.pdf", pdf)
+        val work = Opening.newWorkFolder(root)
+        val editor = Editor("Edit Receipt - Sample Store.pdf", Opening.suggestedName(listOf(path), edited = true), Opening.finished(path, work).pages, work)
+        editor.change(editor.pages[1].id) { it.copy(filter = PageFilter.BLACK_WHITE) }
+        editor.select(editor.pages[1].id)
+        return ready(editor)
+    }
+
+    /** Does the slow work first, so that the screen has every picture on its first frame. */
+    private fun ready(editor: Editor): Editor {
+        editors += editor
+        editor.pages.toList().forEach { page -> if (!page.looked) editor.found(page.id, editor.findCorners(page)) }
+        editor.pages.forEach { page ->
+            editor.look(page)
+            editor.render(page, Editor.THUMB_DIM)
+        }
+        editor.selected?.let { editor.render(it, Editor.PREVIEW_DIM) }
+        return editor
+    }
+
+    private fun shoot(name: String, content: @Composable () -> Unit): BufferedImage {
+        val big = ScreenRender.render(1.5f, settled = { false }, settleMs = 1_500) { ScancadeTheme(content) }
+        ScreenRender.save(big, "$name@150")
+        val small = ScreenRender.render(1f, settled = { false }, settleMs = 1_500) { ScancadeTheme(content) }
+        ScreenRender.save(small, "$name@100")
+        val seen = HashSet<Int>()
+        for (y in 0 until big.height step 7) for (x in 0 until big.width step 7) seen += big.getRGB(x, y)
+        assertTrue("$name is drawn", seen.size > 8)
+        return big
+    }
+
+    @Test
+    fun importedPhotos() {
+        val editor = imported()
+        shoot("13-editor-photos") { EditorScreen(editor, shown, null, null, EditorActions()) }
+    }
+
+    @Test
+    fun movingTheCorners() {
+        val editor = imported()
+        shoot("14-editor-crop") { EditorScreen(editor, shown, null, null, EditorActions(), startCropping = true) }
+    }
+
+    @Test
+    fun savingAsk() {
+        val editor = imported()
+        shoot("15-editor-save") { EditorScreen(editor, shown, null, null, EditorActions(), startDialog = EditorDialog.SAVE) }
+        shoot("15b-editor-saving") { EditorScreen(editor, shown, Saving(1, 3), null, EditorActions(), startDialog = EditorDialog.SAVE) }
+    }
+
+    @Test
+    fun editingAReceivedPdf() {
+        val editor = receivedPdf()
+        shoot("16-editor-received-pdf") { EditorScreen(editor, shown, null, null, EditorActions()) }
+        shoot("17-editor-leave") { EditorScreen(editor, shown, null, null, EditorActions(), startDialog = EditorDialog.LEAVE) }
+    }
+
+    @Test
+    fun homeWithImportAndEdit() {
+        val now = LocalDateTime.of(2026, 12, 21, 20, 15)
+        fun file(name: String, size: Long, mime: String, device: String, minutes: Long) =
+            ReceivedFile(name, shown.resolve(name), size, mime, device, now.minusMinutes(minutes).atZone(ZoneId.systemDefault()).toInstant())
+        val files = listOf(
+            file("Receipt - Sample Store edited.pdf", 201_000, "application/pdf", ReceiverModel.THIS_COMPUTER, 1),
+            file("Receipt - Sample Store.pdf", 184_320, "application/pdf", "Sample Phone", 11),
+            file("Sample letter - page 1.jpg", 1_385_000, "image/jpeg", "Sample Phone", 90),
+            file("Study notes.txt", 4_200, "text/plain", "Sample Phone", 300),
+        )
+        val prefs = Prefs("SAMPLE-PC", shown, remember = false)
+        val status = Status.Ready(Pairing.random().qrPayload("SAMPLE-PC", listOf("192.168.1.20"), 48613), listOf("192.168.1.20"), 48613)
+        shoot("18-home-edit") {
+            ReceiveScreen(status, Activity.Waiting, files, prefs, ReceiveActions(canEdit = { Opening.isEditable(it.path) }), now) { true }
+        }
+        shoot("19-drop") {
+            ReceiveScreen(status, Activity.Waiting, files, prefs, ReceiveActions(canEdit = { Opening.isEditable(it.path) }), now) { true }
+            DropHint(adding = false)
+        }
+    }
+}

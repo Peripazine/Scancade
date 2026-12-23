@@ -1,0 +1,4 @@
+# Lets the phone compile Scancade's own code ahead of time, instead of while it is first used:
+# the first photo after starting the app otherwise takes about twice as long as the ones after it.
+HSPLcom/scancade/scanner/**->**(**)**
+Lcom/scancade/scanner/**;

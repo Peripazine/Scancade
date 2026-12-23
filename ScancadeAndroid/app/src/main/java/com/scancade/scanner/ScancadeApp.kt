@@ -1,0 +1,58 @@
+package com.scancade.scanner
+
+import android.app.Application
+import android.content.Context
+import com.scancade.scanner.data.DocumentRepository
+import com.scancade.scanner.data.FileStore
+import com.scancade.scanner.data.ScancadeDatabase
+import com.scancade.scanner.data.Settings
+import com.scancade.scanner.export.Exporter
+import com.scancade.scanner.ocr.OcrEngine
+import com.scancade.scanner.ocr.TextReader
+import com.scancade.scanner.reminders.Notifications
+import com.scancade.scanner.reminders.ReminderAlarms
+import com.scancade.scanner.reminders.ReminderScheduler
+import com.scancade.scanner.smart.WordList
+import com.scancade.scanner.transfer.TransferClient
+import com.scancade.scanner.update.Updates
+import java.lang.ref.SoftReference
+
+open class ScancadeApp : Application() {
+    lateinit var container: AppContainer
+        private set
+
+    override fun onCreate() {
+        super.onCreate()
+        container = createContainer()
+        Notifications.createChannel(this)
+        container.repository.resume()
+    }
+
+    protected open fun createContainer() = AppContainer(this)
+}
+
+/** The words Smart naming knows. They are let go of when the phone runs short of memory, and read again when needed. */
+private class Words(private val context: Context) {
+    private var kept = SoftReference<WordList>(null)
+
+    @Synchronized
+    fun get(): WordList = kept.get() ?: context.assets.open("words.txt").use(WordList::read).also { kept = SoftReference(it) }
+}
+
+/** Simple manual dependency container; swap for Hilt if the app grows. */
+class AppContainer(
+    context: Context,
+    val reader: TextReader = OcrEngine(),
+    alarms: ReminderAlarms = ReminderScheduler(context),
+    /** Reads which version is the newest. */
+    readNewest: () -> String = Updates::fetchNewest,
+) {
+    val database: ScancadeDatabase = ScancadeDatabase.create(context)
+    val files = FileStore(context)
+    val settings = Settings(context)
+    val repository = DocumentRepository(database.dao(), files, settings, reader, alarms, Words(context)::get)
+    val exporter = Exporter(files, reader)
+    val transfer = TransferClient()
+    val version: String = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0"
+    val updates = Updates("android", version, settings.updates, read = readNewest)
+}

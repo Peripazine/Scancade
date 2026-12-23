@@ -1,0 +1,481 @@
+package com.scancade.scanner.ui
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasScrollAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeLeft
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.scancade.scanner.Pictures
+import com.scancade.scanner.data.DocCategory
+import com.scancade.scanner.data.PageFilter
+import com.scancade.scanner.data.ScannedPage
+import com.scancade.scanner.data.categoryEnum
+import com.scancade.scanner.data.filterEnum
+import com.scancade.scanner.imaging.ImageProcessor
+import com.scancade.scanner.reminders.Notifications
+import com.scancade.scanner.smart.NamingLanguage
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import java.io.File
+
+@RunWith(AndroidJUnit4::class)
+class AppScreensTest : ScreenTest() {
+
+    private val bill = listOf(
+        "CITY POWER CO.", "STATEMENT OF ACCOUNT", "Bill date 12/10/2026", "Due date: January 5, 2099",
+        "Amount due: PHP 2,345.67", "Contact juan@example.com",
+    )
+
+    private fun save(pages: Int, text: List<String> = bill): Long = runBlocking {
+        app.reader.lines = text
+        val id = repository.createFromScan(
+            List(pages) { ScannedPage(Uri.fromFile(Pictures.page(app.container.files.newCameraFile(), 600, 850)), PageFilter.ORIGINAL) },
+        )
+        repository.processing.first { it.isEmpty() }
+        id
+    }
+
+    private fun openBill() {
+        tap("Invoice · City Power Co. · 10 Dec 2026")
+        waitFor("Smart insights")
+    }
+
+    private fun scrollTo(text: String) {
+        ui.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(text) or hasContentDescription(text))
+        ui.waitForIdle()
+    }
+
+    private val photo get() = ui.onAllNodes(hasContentDescription("Scanned page")).onFirst()
+
+    @Test
+    fun zoomsMovesAndDeletesPages() {
+        val id = save(3)
+        openBill()
+        shot("a-document")
+        tap("Page 1")
+        waitFor("Page 1 of 3")
+        waitFor("600 x 850")
+        shot("b-page")
+
+        photo.performTouchInput { swipeLeft() }
+        waitFor("Page 2 of 3")
+
+        photo.performTouchInput {
+            pinch(center + Offset(-50f, 0f), center + Offset(-300f, 0f), center + Offset(50f, 0f), center + Offset(300f, 0f))
+        }
+        waitUntilGone("600 x 850")
+        shot("c-zoomed")
+        photo.performTouchInput { swipeLeft() }
+        waitFor("Page 2 of 3")
+
+        // Deleting a zoomed page used to leave swiping switched off.
+        tap("Delete")
+        shot("d-delete")
+        tap("Delete")
+        waitFor("of 2")
+        photo.performTouchInput { swipeLeft() }
+        tap("Delete")
+        tap("Delete")
+        waitFor("Page 1 of 1")
+        tap("Rotate")
+        waitFor("850 x 600")
+        // Filters are chosen in Edit, not on the page itself.
+        assertTrue(ui.onAllNodes(hasText(PageFilter.NO_SHADOWS.label)).fetchSemanticsNodes().isEmpty())
+        tap("Edit")
+        waitFor("Edit page 1")
+        tap(PageFilter.NO_SHADOWS.label)
+        waitFor("Preview with ${PageFilter.NO_SHADOWS.label}")
+        shot("e1-edit")
+        tap("Corners")
+        waitFor("can't be brought back")
+        shot("e2-edit-corners")
+        tap("Next")
+        waitFor("Preview with ${PageFilter.NO_SHADOWS.label}")
+        tap("Save")
+        waitFor("Page 1 of 1")
+        ui.waitUntil(20_000) { runBlocking { repository.getPages(id).single().filterEnum == PageFilter.NO_SHADOWS } }
+        waitFor("850 x 600")
+        tap("Text")
+        waitFor("Text on this page")
+        waitFor("CITY POWER CO.")
+        shot("e-text")
+    }
+
+    @Test
+    fun saysWhenThereIsANewerVersion() {
+        // Offline when the app opened: nothing is said about it.
+        waitFor("No scans yet")
+        fun shown(text: String) = ui.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
+        assertFalse(shown("Later"))
+        tap("Settings")
+        scrollTo("Check now")
+        tap("Check now")
+        waitFor("There is no internet connection.")
+        app.newestVersion = app.container.version
+        tap("Check now")
+        waitFor("You have the newest version")
+        app.newestVersion = "99.1.0"
+        tap("Check now")
+        waitFor("Version 99.1.0 is here.")
+        scrollTo("Check once a day")
+        shot("u1-settings")
+        tap("Update")
+        val opened = shadowOf(ui.activity).nextStartedActivity
+        assertEquals(Intent.ACTION_VIEW, opened.action)
+        assertEquals("https://github.com/Peripazine/Scancade/releases/latest/download/Scancade-Android.apk", opened.dataString)
+
+        tap("Back")
+        waitFor("Scancade 99.1.0 is here")
+        shot("u2-notice")
+        tap("Later")
+        waitUntilGone("Scancade 99.1.0 is here")
+    }
+
+    private val question = "Save your changes?"
+
+    private fun savedPage(id: Long) = runBlocking { repository.getPages(id).single() }
+
+    private fun openEditor() {
+        tap("Edit")
+        waitFor("Edit page 1")
+        waitFor("Preview with ${PageFilter.ORIGINAL.label}")
+    }
+
+    /** The phone's own Back, by gesture or button. */
+    private fun phoneBack() {
+        ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        ui.waitForIdle()
+    }
+
+    private fun assertNotAsked() = assertTrue(ui.onAllNodes(hasText(question)).fetchSemanticsNodes().isEmpty())
+
+    /** Drags the corner at [from] to [to], both as shares of the picture. */
+    private fun dragCorner(from: Offset, to: Offset) {
+        waitFor("Photo of the page")
+        ui.onAllNodes(hasContentDescription("Photo of the page")).onFirst()
+            .performTouchInput { swipe(percentOffset(from.x, from.y), percentOffset(to.x, to.y), 400) }
+        ui.waitForIdle()
+    }
+
+    @Test
+    fun backLeavesTheEditorAndAsksOnlyAboutChanges() {
+        val id = save(1)
+        val before = savedPage(id)
+        openBill()
+        tap("Page 1")
+
+        // Nothing changed, or changed back again: straight out, not to the corners.
+        openEditor()
+        phoneBack()
+        waitFor("Page 1 of 1")
+        openEditor()
+        tap(PageFilter.NO_SHADOWS.label)
+        tap(PageFilter.ORIGINAL.label)
+        repeat(4) { tap("Rotate") }
+        tap("Back")
+        waitFor("Page 1 of 1")
+        assertNotAsked()
+
+        // Changed: Back asks, and the answer can be to go on.
+        openEditor()
+        tap(PageFilter.NO_SHADOWS.label)
+        waitFor("Preview with ${PageFilter.NO_SHADOWS.label}")
+        phoneBack()
+        waitFor(question)
+        shot("q1-unsaved")
+        ui.activityRule.scenario.recreate()
+        waitFor(question)
+        tap("Keep editing")
+        waitUntilGone(question)
+        waitFor("Preview with ${PageFilter.NO_SHADOWS.label}")
+        tap("Back")
+        tap("Discard")
+        waitFor("Page 1 of 1")
+        assertEquals("discarded", before, savedPage(id))
+
+        // The discarded changes are gone the next time, too.
+        openEditor()
+        waitFor("Preview with ${PageFilter.ORIGINAL.label}")
+        tap(PageFilter.NO_SHADOWS.label)
+        tap("Rotate")
+        tap("Back")
+        waitFor(question)
+        tap("Save")
+        waitFor("Page 1 of 1")
+        waitFor("850 x 600")
+        assertEquals(PageFilter.NO_SHADOWS, savedPage(id).filterEnum)
+    }
+
+    @Test
+    fun leavingTheCornersOfASavedPage() {
+        val id = save(1)
+        val before = savedPage(id)
+        openBill()
+        tap("Page 1")
+        openEditor()
+
+        // Back returns to the filters, where the corners were opened from.
+        tap("Corners")
+        waitFor("can't be brought back")
+        phoneBack()
+        waitFor("Remove background")
+        // Corners that make no page are put back; otherwise there would be nothing to show.
+        tap("Corners")
+        dragCorner(Offset(0.01f, 0.01f), Offset(0.9f, 0.95f))
+        waitFor("The sides of the page can't cross.")
+        tap("Cancel")
+        waitFor("it can't be saved like this")
+        shot("q2-crossed")
+        ui.onNode(hasText("Save")).assertIsNotEnabled()
+        tap("Keep editing")
+        phoneBack()
+        waitFor("Remove background")
+        waitFor("Preview with ${PageFilter.ORIGINAL.label}")
+        phoneBack()
+        waitFor("Page 1 of 1")
+        assertNotAsked()
+        assertEquals(before, savedPage(id))
+
+        // Cancel on the corners leaves the editor, but doesn't lose a trim unasked.
+        openEditor()
+        tap("Corners")
+        dragCorner(Offset(0.99f, 0.99f), Offset(0.99f, 0.5f))
+        dragCorner(Offset(0.01f, 0.99f), Offset(0.01f, 0.5f))
+        tap("Cancel")
+        waitFor(question)
+        tap("Save")
+        waitFor("Page 1 of 1")
+        ui.waitUntil("the trim is saved", 20_000) { savedPage(id).originalPath != before.originalPath }
+        val (w, h) = ImageProcessor.sizeOf(savedPage(id).imagePath)!!
+        assertTrue("trimmed to its upper half: $w x $h", w in 560..600 && h in 380..480)
+    }
+
+    @Test
+    fun deletingAPageFromTheDocumentAsksFirst() {
+        val id = save(2)
+        openBill()
+        fun hold() = ui.onAllNodes(hasContentDescription("Page 2")).onFirst().performTouchInput { longClick() }
+        scrollTo("Page 2")
+        hold()
+        tap("Delete page")
+        waitFor("Delete page 2?")
+        tap("Cancel")
+        waitUntilGone("Delete page 2?")
+        assertEquals(2, runBlocking { repository.getPages(id).size })
+        hold()
+        tap("Delete page")
+        tap("Delete")
+        ui.waitUntil(20_000) { runBlocking { repository.getPages(id).size == 1 } }
+        waitFor("1 page")
+    }
+
+    @Test
+    fun deletingTheLastPageGoesBackToTheDocument() {
+        save(1)
+        openBill()
+        tap("Page 1")
+        tap("Delete")
+        tap("Delete")
+        waitFor("0 pages")
+        waitFor("Add pages")
+        shot("f-empty-document")
+    }
+
+    @Test
+    fun sharesACopyWithPersonalInfoHidden() {
+        save(1)
+        openBill()
+        tap("Share")
+        waitFor("Share scan")
+        shot("g-share")
+        tap("Images (PNG)")
+        waitFor("PNG keeps every detail of the saved page, but the files are several times larger than JPG.")
+        shot("g-share-png")
+        tap("PDF")
+        tap("Hide personal info")
+        shot("h-share-hide")
+        tap("Share…")
+        waitFor("1 piece of personal info was hidden")
+        val chooser = shadowOf(ui.activity).nextStartedActivity
+        assertEquals(Intent.ACTION_CHOOSER, chooser.action)
+        val sent = chooser.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
+        assertEquals("application/pdf", sent.type)
+        val file = File(sent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)!!.path!!)
+        val pdf = file.readText(Charsets.ISO_8859_1)
+        assertTrue(file.name, file.name.startsWith("Invoice") && pdf.startsWith("%PDF"))
+        assertFalse("juan" in pdf)
+    }
+
+    @Test
+    fun setsAndDeletesAReminder() {
+        save(1)
+        openBill()
+        tap("Remind me")
+        waitFor("Reminder set")
+        assertEquals(1, app.alarms.set.size)
+        tap("Back")
+        tap("Reminders")
+        waitFor("2 Jan 2099, 09:00")
+        shot("i-reminders")
+        tap("Delete reminder")
+        waitFor("No reminders yet")
+        assertTrue(app.alarms.set.isEmpty())
+    }
+
+    @Test
+    fun expensesAreWithTheInvoices() {
+        save(1)
+        save(1, listOf("SAMPLE MART", "OFFICIAL RECEIPT", "Date: December 18, 2026", "TOTAL PHP 24.80", "Thank you, come again!"))
+        waitFor("Receipt · Sample Mart · 18 Dec 2026")
+        fun shown(text: String) = ui.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
+        assertFalse("not among all scans", shown("Expenses") || shown("Export"))
+        // The chips come before the cards, which say what they are as well.
+        fun choose(type: String) = ui.onAllNodes(button(type)).onFirst().performClick()
+        choose("Receipt")
+        waitUntilGone("Invoice · City Power Co. · 10 Dec 2026")
+        assertFalse("not among the receipts", shown("Expenses"))
+        choose("Invoice")
+        waitFor("Expenses")
+        waitUntilGone("Receipt · Sample Mart · 18 Dec 2026")
+        shot("t-expenses")
+        tap("Export")
+        ui.waitUntil("the share menu opens", 20_000) { shadowOf(ui.activity).peekNextStartedActivity() != null }
+        val sent = shadowOf(ui.activity).nextStartedActivity.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
+        assertEquals("text/csv", sent.type)
+        val csv = File(sent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)!!.path!!).readText()
+        assertTrue("receipts are in it too: $csv", "2345.67" in csv && "24.80" in csv)
+    }
+
+    @Test
+    fun searchesInsideThePages() {
+        save(1)
+        runBlocking { repository.rename(save(1, listOf("MEETING NOTES", "Bring the blue folder")), "Notes") }
+        waitFor("Notes")
+        shot("j-library")
+        tap("Search")
+        ui.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("blue folder")
+        waitUntilGone("Invoice · City Power Co.")
+        waitFor("Notes")
+        ui.onAllNodes(hasSetTextAction()).onFirst().performTextReplacement("nowhere")
+        waitFor("Nothing matches \"nowhere\".")
+        shot("k-search")
+        tap("Close search")
+        waitFor("Invoice · City Power Co.")
+    }
+
+    @Test
+    fun changesTypeFilterAndOrderOfADocument() { // Not the name: a text field in a dialog never settles in Robolectric.
+        val id = save(2)
+        openBill()
+        tap("More")
+        shot("l-menu")
+        tap("Document type")
+        shot("n-type")
+        tap(DocCategory.CONTRACT.label)
+        ui.waitUntil(20_000) { runBlocking { repository.getDocument(id)!!.categoryEnum == DocCategory.CONTRACT } }
+        tap("More")
+        tap("Filter all pages")
+        shot("o-filter-all")
+        tap(PageFilter.BLACK_WHITE.label)
+        waitFor("B&W applied to all pages")
+        assertTrue(runBlocking { repository.getPages(id) }.all { it.filterEnum == PageFilter.BLACK_WHITE })
+
+        ui.onAllNodes(hasContentDescription("Page 1")).onFirst().performTouchInput { longClick() }
+        waitFor("Move later")
+        shot("p-page-menu")
+        val before = runBlocking { repository.getPages(id) }.map { it.id }
+        tap("Move later")
+        ui.waitUntil(20_000) { runBlocking { repository.getPages(id) }.map { it.id } == before.reversed() }
+
+        tap("More")
+        tap("Delete")
+        tap("Delete")
+        waitFor("No scans yet")
+    }
+
+    @Test
+    fun holdingAScanShowsItsPropertiesAndDeletesIt() {
+        val id = save(2)
+        val title = "Invoice · City Power Co. · 10 Dec 2026"
+        fun hold() = ui.onAllNodes(hasText(title)).onFirst().performTouchInput { longClick() }
+        waitFor(title)
+        hold()
+        waitFor("Properties")
+        shot("r-scan-menu")
+        tap("Properties")
+        waitFor("Size on this phone")
+        waitFor(" KB")
+        shot("s-properties")
+        // Not Rename: a text field in a dialog never settles in Robolectric.
+        tap("Close")
+        waitUntilGone("Size on this phone")
+
+        hold()
+        tap("Delete")
+        waitFor("Delete this scan?")
+        waitFor("its 2 pages")
+        tap("Delete")
+        waitFor("No scans yet")
+        assertFalse(File(app.filesDir, "docs/$id").exists())
+    }
+
+    @Test
+    fun remembersSettings() {
+        tap("Settings")
+        waitFor("Auto capture")
+        shot("q-settings")
+        assertFalse("off unless the user wants it", app.container.settings.autoCapture.value)
+        tap("Auto capture")
+        scrollTo(PageFilter.NO_SHADOWS.label)
+        tap(PageFilter.NO_SHADOWS.label)
+        assertEquals("all languages to start with", NamingLanguage.entries.toSet(), app.container.settings.namingLanguages.value)
+        scrollTo(NamingLanguage.SPANISH.label)
+        tap(NamingLanguage.SPANISH.label)
+        tap(NamingLanguage.CEBUANO.label)
+        val fresh = com.scancade.scanner.data.Settings(app)
+        assertTrue(fresh.autoCapture.value)
+        assertEquals(setOf(NamingLanguage.ENGLISH, NamingLanguage.FILIPINO), fresh.namingLanguages.value)
+        assertEquals(PageFilter.NO_SHADOWS, fresh.defaultFilter.value)
+
+        tap(NamingLanguage.ENGLISH.label)
+        tap(NamingLanguage.FILIPINO.label)
+        waitFor("No language chosen")
+        assertEquals(emptySet<NamingLanguage>(), com.scancade.scanner.data.Settings(app).namingLanguages.value)
+        tap("Smart naming")
+        waitUntilGone("No language chosen")
+    }
+
+    @Test
+    fun aReminderOpensItsDocument() {
+        val id = save(1)
+        val open = Intent(app, com.scancade.scanner.MainActivity::class.java).putExtra(Notifications.EXTRA_DOCUMENT_ID, id)
+        ui.runOnUiThread { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(ui.activity, open) }
+        waitFor("Smart insights")
+        tap("Back")
+        waitFor("Your scans")
+        // A reminder for a document that was deleted in the meantime.
+        runBlocking { repository.deleteDocument(id) }
+        ui.runOnUiThread { InstrumentationRegistry.getInstrumentation().callActivityOnNewIntent(ui.activity, open) }
+        waitFor("No scans yet")
+    }
+}

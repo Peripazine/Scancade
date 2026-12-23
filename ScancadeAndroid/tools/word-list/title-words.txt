@@ -1,0 +1,53 @@
+# Words that are common in the titles of documents. Written for Scancade.
+en: accomplishments account accounts achievement achievements acknowledgment action activities activity address
+en: administration admission advance affidavit agenda agreement allowance analysis announcement annual answer answers application
+en: appointment appraisal approval archive art article assembly assessment assignment assignments association attendance attachment
+en: audit authorization award awards badminton balance ball bank baptism baptismal basketball benefit benefits bill billing bills biology birth
+en: birthday blueprint board book booking booklet borrower briefing brochure budget building bulletin business calculation calendar
+en: campaign candidate card care cash catalog celebration ceremony certificate certificates certification chart checklist chemistry
+en: chess christmas church claim class classes cleaning clearance client clinic club collection college comments committee community
+en: comparison competition complaint compliance comprehension computer conference confirmation consent construction consultation contact contacts contest
+en: contract contribution cooking copy council course cover credentials credit curriculum customer daily damage data day deadline
+en: death debt declaration deed defense delivery department deposit description design details development diagram diary diet diploma directory
+en: disbursement discharge discussion distribution document documents donation draft drawing drill driver easter economics education
+en: election electricity emergency employee employment engineering english enrollment equipment essay estimate evacuation evaluation event events exam examination
+en: exercise exercises expense expenses experiment extension fair family farm favorite feedback fees fellowship festival field file filing final
+en: finance financial fire fitness floor flyer food form format formula formulas forms found foundation friendly fund funds game games garden general geography
+en: geometry goals grade grades graduation grocery groceries group growth guest guide guidelines guidebook handbook handout health hearing
+en: history holiday home homework hospital house household identification immunization important income incident individual information inspection instruction
+en: instructions insurance interview introduction inventory invitation invoice item items itinerary job journal kitchen laboratory lease league
+en: leave lecture ledger legal lesson lessons letter letters liability library license list log lost loan lunch magazine maintenance management manual map maps
+en: marketing marriage match mathematics math meal measurement measurements mechanical medical medicine meeting member members membership memo memorandum memorial
+en: menu message minutes mission monthly motion moving music name names newsletter notes notice number numbers nursing nutrition objectives
+en: observation offer office official online opening operation order orders organization orientation outline outreach package packing page paper papers
+en: parent parents parking part participation participants party passport password passwords patient payment payroll pension performance permission permit personal personnel
+en: petition pharmacy phone photo photos physical physics pickle pickleball picnic plan planner planning plans plumbing poem poems policy poster practice prayer prescription presentation
+en: press price prices private procedure procedures procurement product products profile program programming progress project projects promissory proof property proposal
+en: prospectus protocol public purchase purpose quarterly questionnaire questions quiz quotation rates reading receipt received recipe recipes recommendation
+en: record records reference reflection refund registration regulation reminder reminders renewal rent rental repair repairs reply report reports request requests
+en: requirement requirements research reservation residence resignation resolution response resume retreat retirement return reunion review reviewer routine rules safety
+en: salary sale sales sample schedule schedules scholarship school science score scores script season section security semester seminar sermon service services
+en: session sheet shipping shopping sign signature sketch songs specification specifications speech spelling sports staff standard statement statistics
+en: status stock store story strategy student students study subject submission subscription summary supplier suppliers supplies support survey swimming
+en: syllabus system table tasks tax taxes teacher teachers team technical technology tennis terms test tests thank theory thesis ticket tickets timeline
+en: timetable title tour tournament trade training transaction transcript transfer transportation travel treatment trip tuition update usage utility
+en: vacation vaccination vaccine valentine vehicle verification visa visitor vocabulary volleyball volunteer volunteers voucher waiver warranty wedding week
+en: weekly welcome welfare will witness work worker workers workout worksheet workshop writing yearly
+fil: abiso adobo agham akda alamat alituntunin anunsyo aralin araling araw awit badyet bahay barangay batas bautismo bayad bayarin bibilhin bilihan bisita
+fil: bugtong buod buwanan buwis dasal dasalin dokumento dumalo eleksyon epiko filipino gabay gabayan gamot gastos gawain gawaing guro habilin halaga halalan handaan
+fil: hanapbuhay hiling ibon imbitasyon impormasyon ingles iskedyul kaarawan kabayaran kabuhayan kagamitan kahilingan kalayaan kalusugan kapanganakan kapitbahay
+fil: karanasan karapatan kasabihan kasal kasalan kasambahay kasaysayan kasulatan kasunduan katibayan katitikan katunayan klase komite kontrata kumpil
+fil: kuryente kwento kuwento layunin libing lingguhan lingguhang liham lista listahan lungsod magulang mahalaga mahalagang mamamayan matematika
+fil: mungkahi musika nilalaman obserbasyon paalala paanyaya pabatid pabula pag-ibig pagbabayad pagbasa pagbati pagdalo pagdiriwang paghahanda pagkain pagkakakilanlan pagkilala
+fil: paglalakbay pagpapatunay pagpapahalaga pagpupulong pagsasanay pagsulat pagsusulit pagtatapos pagtatasa pahayag pahintulot palarong palatuntunan pamahalaan pamahayan pamilya
+fil: pananalapi pananaliksik panalangin panauhin pangako pangalan pangkalahatang panlipunan pansin panukala panukalang papeles parangal pasasalamat pasko patakaran
+fil: patalastas patimpalak patunay pilipinas pista piyesta plano presyo programa proyekto pulong rehistro reklamo resibo reseta salawikain salaysay
+fil: samahan sangkap sanaysay sertipiko simbahan sulat suliranin sweldo tala talaan talaarawan talambuhay talumpati takdang tindahan titulo trabaho tubig tula tulong
+fil: tungkulin tuntunin ulat upa utang wika
+ceb: adlaw awit balay balaod balita baligya barangay bayad bayranan bulan buluhaton dokumento eskwelahan gasto hangyo imbitasyon istorya kalihokan kasabutan kaslonon
+ceb: katawhan kinabuhi kinatawhan kustomer lakaw leksiyon lingkod listahan lungsod lutoon magtutudlo mensahe misa minutos pagkaon pagtuon pahibalo palitonon pamalaod pamilya
+ceb: pahimangno panalangin pangalan pasko pista plano presyo programa proyekto pulong reklamo resibo salo-salo semana sulat simbahan sugilanon talaan tambal tigom trabaho tubig
+ceb: tulumanon utang
+es: acta acuerdo agenda aviso carta certificado clases cocina compra compras contrato cuenta cuentas curso documento escuela examen factura familia fiesta formulario gastos
+es: horario informe inventario invitación lista mensual nota notas pago plan presupuesto proyecto recibo receta recetas recomendación registro reglas resumen reunión semanal
+es: solicitud tarea tareas trabajo venta ventas viaje

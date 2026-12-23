@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <!-- Exports are written to cache/exports and shared through the system share sheet. -->
+    <cache-path name="exports" path="exports/" />
+    <!-- With auto capture off, the phone's camera app saves its photo here. -->
+    <cache-path name="camera" path="camera/" />
+</paths>

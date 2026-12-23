@@ -1,0 +1,53 @@
+package com.scancade.scanner.data
+
+import android.content.Context
+import androidx.room.Database
+import androidx.room.Room
+import androidx.room.RoomDatabase
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import java.io.File
+
+@Database(
+    entities = [DocumentEntity::class, PageEntity::class, ReminderEntity::class],
+    version = 3,
+    exportSchema = false,
+)
+abstract class ScancadeDatabase : RoomDatabase() {
+    abstract fun dao(): ScancadeDao
+
+    companion object {
+        fun create(context: Context, name: String = "scancade.db"): ScancadeDatabase =
+            Room.databaseBuilder(context, ScancadeDatabase::class.java, name).addMigrations(ADD_EDGES, ADD_SURE).addCallback(FindMovedPages(context)).build()
+
+        private val ADD_EDGES = object : Migration(1, 2) {
+            override fun migrate(db: SupportSQLiteDatabase) = db.execSQL("ALTER TABLE pages ADD COLUMN edges TEXT")
+        }
+
+        private val ADD_SURE = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE pages ADD COLUMN ocrSure TEXT")
+                db.execSQL("ALTER TABLE documents ADD COLUMN typeChosen INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+    }
+
+    /**
+     * Pages are saved with their full path. If the scans were moved here from another place, such as a
+     * copy of the app with another package name, their paths are pointed at this app's own folder.
+     */
+    private class FindMovedPages(context: Context) : Callback() {
+        private val here = File(context.filesDir, FileStore.DOCS).path + File.separator
+
+        override fun onOpen(db: SupportSQLiteDatabase) {
+            val marker = "/files/${FileStore.DOCS}/"
+            for (column in listOf("originalPath", "imagePath")) {
+                db.execSQL(
+                    "UPDATE pages SET $column = ? || substr($column, instr($column, ?) + ?) " +
+                        "WHERE instr($column, ?) > 0 AND substr($column, 1, ?) != ?",
+                    arrayOf<Any>(here, marker, marker.length, marker, here.length, here),
+                )
+            }
+        }
+    }
+}

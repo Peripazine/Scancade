@@ -1,0 +1,488 @@
+package com.scancade.scanner.desktop.ui
+
+import androidx.compose.foundation.VerticalScrollbar
+import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollbarAdapter
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.scancade.scanner.desktop.Activity
+import com.scancade.scanner.desktop.Prefs
+import com.scancade.scanner.desktop.Status
+import com.scancade.scanner.desktop.formatSize
+import com.scancade.scanner.desktop.formatWhen
+import com.scancade.scanner.desktop.isSameDay
+import com.scancade.scanner.desktop.plural
+import com.scancade.scanner.desktop.receive.ReceivedFile
+import com.scancade.scanner.ui.pixel.ButtonKind
+import com.scancade.scanner.ui.pixel.PixelArt
+import com.scancade.scanner.ui.pixel.PixelButton
+import com.scancade.scanner.ui.pixel.PixelDeck
+import com.scancade.scanner.ui.pixel.PixelIcon
+import com.scancade.scanner.ui.pixel.PixelIconButton
+import com.scancade.scanner.ui.pixel.PixelIcons
+import com.scancade.scanner.ui.pixel.PixelLoading
+import com.scancade.scanner.ui.pixel.PixelPanel
+import com.scancade.scanner.ui.pixel.PixelPicture
+import com.scancade.scanner.ui.pixel.PixelProgress
+import com.scancade.scanner.ui.pixel.PixelTag
+import com.scancade.scanner.ui.pixel.PrizeTag
+import com.scancade.scanner.ui.pixel.Px
+import com.scancade.scanner.ui.pixel.ScanScene
+import com.scancade.scanner.ui.pixel.SectionTitle
+import com.scancade.scanner.ui.pixel.Sprite
+import com.scancade.scanner.ui.pixel.pixelPanel
+import java.nio.file.Files
+import java.nio.file.Path
+import java.time.LocalDateTime
+
+class ReceiveActions(
+    val openSettings: () -> Unit = {},
+    val newCode: () -> Unit = {},
+    val retry: () -> Unit = {},
+    val dismiss: () -> Unit = {},
+    val openFile: (ReceivedFile) -> Unit = {},
+    val showFile: (ReceivedFile) -> Unit = {},
+    /** Asks first, then moves the file to the Recycle Bin. */
+    val deleteFile: (ReceivedFile) -> Unit = {},
+    /** For a file that can't be found: takes it off the list. */
+    val forgetFile: (ReceivedFile) -> Unit = {},
+    /** Asks first, then empties the list; the files stay. */
+    val clearHistory: () -> Unit = {},
+    val openFolder: () -> Unit = {},
+    /** The folder these files are in: their own, if they are the pictures of one scan. */
+    val openFolderOf: (List<ReceivedFile>) -> Unit = {},
+    val changeFolder: () -> Unit = {},
+    /** Pictures (or PDFs) on this computer, into the editor. */
+    val importPictures: () -> Unit = {},
+    /** A received picture or PDF, into the editor; the edited pages are saved as a new file. */
+    val editFile: (ReceivedFile) -> Unit = {},
+    /** Whether a file is something the editor can open. */
+    val canEdit: (ReceivedFile) -> Boolean = { false },
+)
+
+/** The one main screen: the code on the left, what is arriving and the history on the right. */
+@Composable
+fun ReceiveScreen(
+    status: Status,
+    activity: Activity,
+    received: List<ReceivedFile>,
+    prefs: Prefs,
+    actions: ReceiveActions,
+    now: LocalDateTime = LocalDateTime.now(),
+    exists: (Path) -> Boolean = { Files.exists(it) },
+    /** Something to say above everything else, such as that there is a newer version. */
+    notice: (@Composable () -> Unit)? = null,
+) {
+    Column(Modifier.fillMaxSize()) {
+        HomeBar(now, actions)
+        if (notice != null) Box(Modifier.padding(horizontal = 16.dp).padding(bottom = 10.dp)) { notice() }
+        Row(
+            Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Column(
+                Modifier.width(352.dp).fillMaxHeight().verticalScroll(rememberScrollState()).padding(top = 4.dp, bottom = 16.dp),
+            ) {
+                PairingPanel(status, prefs, actions)
+            }
+            Column(Modifier.weight(1f).fillMaxHeight().padding(top = 4.dp)) {
+                StatusBanner(status, activity, received, now, actions)
+                Row(
+                    Modifier.padding(top = 18.dp, bottom = 10.dp).padding(end = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    SectionTitle(
+                        "History",
+                        Modifier.weight(1f),
+                        subtitle = if (received.isEmpty()) "Every file you receive is listed here" else "${plural(received.size, "file")}, newest first",
+                    )
+                    if (received.isNotEmpty()) {
+                        PixelButton("Clear history", actions.clearHistory, icon = PixelIcons.Trash, kind = ButtonKind.SECONDARY)
+                    }
+                }
+                if (received.isEmpty()) {
+                    NothingYet()
+                } else {
+                    val list = rememberLazyListState()
+                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                        LazyColumn(
+                            Modifier.fillMaxSize().padding(end = 14.dp),
+                            state = list,
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            contentPadding = PaddingValues(bottom = 16.dp),
+                        ) {
+                            items(received, key = { it.path.toString() + it.receivedAt }) { file ->
+                                FileRow(file, exists(file.path), now, actions)
+                            }
+                        }
+                        VerticalScrollbar(
+                            rememberScrollbarAdapter(list),
+                            Modifier.align(Alignment.CenterEnd).fillMaxHeight().padding(bottom = 16.dp),
+                        )
+                    }
+                }
+            }
+        }
+        FolderDeck(prefs.folder, actions)
+    }
+}
+
+@Composable
+private fun HomeBar(now: LocalDateTime, actions: ReceiveActions) {
+    Row(
+        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.pixelPanel(border = Px.Yellow).padding(6.dp)) { PixelPicture(PixelArt.Robot, 36.dp) }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            val greeting = when (now.hour) {
+                in 5..11 -> "Good morning"
+                in 12..17 -> "Good afternoon"
+                else -> "Good evening"
+            }
+            Text(greeting, style = MaterialTheme.typography.bodySmall, color = Px.Muted)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text("Scancade", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+                PixelTag("Desktop", icon = PixelIcons.Computer, accent = Px.Cyan)
+            }
+        }
+        PixelButton("Import pictures", actions.importPictures, icon = PixelIcons.Photos, kind = ButtonKind.SECONDARY)
+        PixelIconButton(PixelIcons.Folder, "Open the folder with received files", actions.openFolder)
+        PixelIconButton(PixelIcons.Gear, "Settings", actions.openSettings)
+    }
+}
+
+// ------------------------------------------------------------------ the code
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun PairingPanel(status: Status, prefs: Prefs, actions: ReceiveActions) {
+    when (status) {
+        Status.Starting -> PixelPanel(border = Px.Yellow, padding = PaddingValues(24.dp)) {
+            Box(Modifier.fillMaxWidth().height(300.dp), contentAlignment = Alignment.Center) { PixelLoading() }
+            Text("Getting ready…", style = MaterialTheme.typography.bodyLarge, color = Px.Muted)
+        }
+        is Status.Unavailable -> PixelPanel(border = Px.Coral, padding = PaddingValues(18.dp), spacing = 14.dp) {
+            PixelIcon(PixelIcons.Warning, contentDescription = null, tint = Px.Coral, size = 36.dp)
+            Text("Can't receive right now", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
+            Text(status.reason, style = MaterialTheme.typography.bodyLarge)
+            PixelButton("Try again", actions.retry, Modifier.fillMaxWidth(), icon = PixelIcons.Rotate)
+        }
+        is Status.Ready -> PixelPanel(border = Px.Yellow, padding = PaddingValues(start = 16.dp, end = 10.dp, top = 8.dp, bottom = 16.dp), spacing = 12.dp) {
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                PixelIcon(PixelIcons.QrCode, contentDescription = null, tint = Px.Yellow)
+                Text("Scan to send", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium)
+                PixelIconButton(PixelIcons.Rotate, "New code (a phone that saw this one can no longer send)", actions.newCode)
+            }
+            Viewfinder { QrCode(status.payload) }
+            Steps()
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                PixelTag(prefs.name, icon = PixelIcons.Computer, accent = Px.Cyan)
+                PixelTag(status.hosts.first(), icon = PixelIcons.Wifi, accent = Px.Teal)
+                if (prefs.remember) PixelTag("Phone remembered", icon = PixelIcons.Lock, accent = Px.Yellow)
+            }
+        }
+    }
+}
+
+/** Yellow corner brackets around the code, like the phone's camera frame. */
+@Composable
+private fun Viewfinder(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxWidth().padding(end = 6.dp), contentAlignment = Alignment.Center) {
+        ViewfinderFrame(content)
+    }
+}
+
+@Composable
+private fun ViewfinderFrame(content: @Composable () -> Unit) {
+    Box(
+        Modifier
+            .drawBehind {
+                val arm = 22.dp.toPx()
+                val t = 4.dp.toPx()
+                val w = size.width
+                val h = size.height
+                fun corner(x: Float, y: Float, dx: Float, dy: Float) {
+                    drawRect(Px.Yellow, Offset(if (dx > 0) x else x - arm, if (dy > 0) y else y - t), Size(arm, t))
+                    drawRect(Px.Yellow, Offset(if (dx > 0) x else x - t, if (dy > 0) y else y - arm), Size(t, arm))
+                }
+                corner(0f, 0f, 1f, 1f)
+                corner(w, 0f, -1f, 1f)
+                corner(0f, h, 1f, -1f)
+                corner(w, h, -1f, -1f)
+            }
+            .padding(8.dp),
+    ) { content() }
+}
+
+@Composable
+private fun Steps() {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Step(1, "On your phone, open a scan.")
+        Step(2, "Tap the computer icon.")
+        Step(3, "Tap Scan QR code on computer.")
+    }
+}
+
+@Composable
+private fun Step(number: Int, text: String) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(26.dp).background(Px.Yellow, com.scancade.scanner.ui.pixel.PixelCorners(4.dp)), contentAlignment = Alignment.Center) {
+            Text("$number", color = Px.Ink, style = MaterialTheme.typography.labelMedium)
+        }
+        Text(text, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+    }
+}
+
+// ------------------------------------------------------------------ what is happening
+
+@Composable
+private fun StatusBanner(status: Status, activity: Activity, received: List<ReceivedFile>, now: LocalDateTime, actions: ReceiveActions) {
+    // While the code can't be shown, nothing can arrive: say so instead of "Ready".
+    val offline = activity == Activity.Waiting && status !is Status.Ready
+    PixelPanel(padding = PaddingValues(2.dp), spacing = 0.dp, border = if (offline) Px.Coral else bannerBorder(activity)) {
+        Box(Modifier.fillMaxWidth().height(176.dp)) {
+            ScanScene()
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                val (tag, icon, accent) = when {
+                    status is Status.Starting && offline -> Triple("Starting", PixelIcons.Wifi, Px.Cyan)
+                    offline -> Triple("Not listening", PixelIcons.Wifi, Px.Coral)
+                    else -> bannerTag(activity)
+                }
+                PixelTag(tag, icon = icon, accent = accent)
+                val drop = with(LocalDensity.current) { 3.dp.toPx() }
+                Text(
+                    if (offline) "Not ready\nyet" else bannerTitle(activity),
+                    style = MaterialTheme.typography.displaySmall.copy(shadow = Shadow(Px.Night, Offset(drop, drop), blurRadius = 0.1f)),
+                    maxLines = 2,
+                )
+            }
+        }
+        Column(
+            Modifier.fillMaxWidth().background(Px.Night).padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            when (activity) {
+                Activity.Waiting -> if (received.isNotEmpty()) HistoryStats(received, now) else FirstTimeTip()
+                is Activity.Connected -> {
+                    Text("Waiting for the first file…", style = MaterialTheme.typography.bodyLarge)
+                    PixelProgress()
+                }
+                is Activity.Receiving -> {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(activity.name, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("${(activity.progress * 100).toInt()}%", style = MaterialTheme.typography.labelLarge, color = Px.Yellow)
+                    }
+                    PixelProgress(progress = activity.progress)
+                    Text(
+                        "${formatSize(activity.received)} of ${formatSize(activity.size)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Px.Muted,
+                    )
+                }
+                is Activity.Done -> {
+                    Text(
+                        "${plural(activity.files.size, "file")} saved from ${activity.device}.",
+                        style = MaterialTheme.typography.bodyLarge,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        PixelButton("Open folder", { actions.openFolderOf(activity.files) }, icon = PixelIcons.Folder)
+                        PixelButton("OK", actions.dismiss, kind = ButtonKind.SECONDARY)
+                    }
+                }
+                is Activity.Failed -> {
+                    Text(activity.reason, style = MaterialTheme.typography.bodyLarge)
+                    PixelButton("OK", actions.dismiss, kind = ButtonKind.SECONDARY)
+                }
+            }
+        }
+    }
+}
+
+private fun bannerBorder(activity: Activity) = when (activity) {
+    is Activity.Failed -> Px.Coral
+    is Activity.Done -> Px.Teal
+    is Activity.Receiving, is Activity.Connected -> Px.Cyan
+    Activity.Waiting -> Px.Line
+}
+
+private fun bannerTag(activity: Activity): Triple<String, Sprite, Color> = when (activity) {
+    Activity.Waiting -> Triple("Waiting for your phone", PixelIcons.Phone, Px.Cyan)
+    is Activity.Connected -> Triple("Connected: ${activity.device}", PixelIcons.Phone, Px.Teal)
+    is Activity.Receiving -> Triple("Receiving from ${activity.device}", PixelIcons.Phone, Px.Teal)
+    is Activity.Done -> Triple("All done", PixelIcons.Check, Px.Teal)
+    is Activity.Failed -> Triple("Not received", PixelIcons.Warning, Px.Coral)
+}
+
+private fun bannerTitle(activity: Activity) = when (activity) {
+    Activity.Waiting -> "Ready\nto receive"
+    is Activity.Connected -> "Phone\nconnected"
+    is Activity.Receiving -> "Receiving\nfile ${activity.number}"
+    is Activity.Done -> if (activity.files.size == 1) "1 file\nreceived" else "${activity.files.size} files\nreceived"
+    is Activity.Failed -> "Something\nwent wrong"
+}
+
+/** Until something has arrived, the one thing worth knowing: Windows will ask about the firewall. */
+@Composable
+private fun FirstTimeTip() {
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        PixelIcon(PixelIcons.Shield, contentDescription = null, tint = Px.Yellow)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("First time?", style = MaterialTheme.typography.labelLarge, color = Px.Yellow)
+            Text(
+                "If Windows asks whether to allow Scancade on networks, allow it on private networks, or the phone can't reach this computer.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+    }
+}
+
+/** What the history holds: how many files, how big together, and how many came today. */
+@Composable
+private fun HistoryStats(received: List<ReceivedFile>, now: LocalDateTime) {
+    Row(Modifier.fillMaxWidth()) {
+        Stat("${received.size}", if (received.size == 1) "File" else "Files", Modifier.weight(1f))
+        val bytes = received.sumOf { it.size }
+        val mb = bytes / 1_000_000.0
+        val shown = when {
+            bytes == 0L -> "0"
+            mb < 10 -> "%.1f".format(java.util.Locale.ROOT, mb)
+            else -> "%.0f".format(java.util.Locale.ROOT, mb)
+        }
+        Stat(shown, "MB", Modifier.weight(1f))
+        Stat("${received.count { isSameDay(it.receivedAt, now) }}", "Today", Modifier.weight(1f))
+    }
+}
+
+@Composable
+private fun Stat(value: String, label: String, modifier: Modifier) {
+    Column(
+        modifier.semantics(mergeDescendants = true) {},
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+    ) {
+        Text(value, style = MaterialTheme.typography.headlineSmall)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Px.Yellow)
+    }
+}
+
+// ------------------------------------------------------------------ what has arrived
+
+@Composable
+private fun ColumnScope.NothingYet() {
+    PixelPanel {
+        Text("Nothing received yet", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+        Text(
+            "Scan the code with your phone and send a document. It will appear here and in the folder below.",
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Text("Files come straight from your phone, never through the internet.", style = MaterialTheme.typography.bodySmall, color = Px.Teal)
+        Text(
+            "To edit pictures that are already on this computer, press Import pictures or drop them on this window.",
+            style = MaterialTheme.typography.bodySmall,
+            color = Px.Muted,
+        )
+    }
+    Spacer(Modifier.weight(1f))
+}
+
+private fun iconFor(file: ReceivedFile): Pair<Sprite, Color> = when {
+    file.mime == "application/pdf" || file.name.endsWith(".pdf", true) -> PixelIcons.Document to Px.Yellow
+    file.mime.startsWith("image/") -> PixelIcons.Picture to Px.Cyan
+    file.mime.startsWith("text/") -> PixelIcons.Letters to Px.Teal
+    else -> PixelIcons.Document to Px.Muted
+}
+
+@Composable
+private fun FileRow(file: ReceivedFile, exists: Boolean, now: LocalDateTime, actions: ReceiveActions) {
+    Row(
+        Modifier.fillMaxWidth().pixelPanel().padding(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val (icon, accent) = iconFor(file)
+        Box(Modifier.size(52.dp).pixelPanel(fill = Px.Night, border = accent), contentAlignment = Alignment.Center) {
+            PixelIcon(icon, contentDescription = null, tint = accent, size = 24.dp)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(file.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Row(Modifier.background(Px.PanelHigh), verticalAlignment = Alignment.CenterVertically) {
+                PrizeTag(formatSize(file.size))
+                Text(
+                    // Files deleted or moved leave the list by themselves; this is a drive that isn't there.
+                    if (exists) "${formatWhen(file.receivedAt, now)} · ${file.device}" else "Not found: is its drive plugged in?",
+                    Modifier.padding(start = 4.dp, end = 10.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (exists) Color.White else Px.Coral,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        PixelButton("Open", { actions.openFile(file) }, icon = PixelIcons.OpenOut, enabled = exists)
+        if (actions.canEdit(file)) {
+            PixelIconButton(PixelIcons.Pencil, "Edit (saved as a new file)", { actions.editFile(file) }, enabled = exists)
+        }
+        PixelIconButton(PixelIcons.Folder, "Show in folder", { actions.showFile(file) }, enabled = exists)
+        if (exists) {
+            PixelIconButton(PixelIcons.Trash, "Delete", { actions.deleteFile(file) }, tint = Px.Coral)
+        } else {
+            PixelIconButton(PixelIcons.Trash, "Remove from history", { actions.forgetFile(file) }, tint = Px.Coral)
+        }
+    }
+}
+
+@Composable
+private fun FolderDeck(folder: Path, actions: ReceiveActions) {
+    PixelDeck {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            PixelIcon(PixelIcons.Folder, contentDescription = null, tint = Px.Yellow)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Saving to", style = MaterialTheme.typography.labelSmall, color = Px.Muted)
+                Text(folder.toString(), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
+            PixelButton("Change…", actions.changeFolder, kind = ButtonKind.SECONDARY)
+            PixelButton("Open folder", actions.openFolder, icon = PixelIcons.Folder)
+        }
+    }
+}

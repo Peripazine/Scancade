@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Night sky and ground behind the robot. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#0D2C53"
+        android:pathData="M0,0h108v108h-108z" />
+    <path
+        android:fillColor="#10426F"
+        android:pathData="M0,44h3.5v3.5h-3.5zM7,44h3.5v3.5h-3.5zM14,44h3.5v3.5h-3.5zM21,44h3.5v3.5h-3.5zM28,44h3.5v3.5h-3.5zM35,44h3.5v3.5h-3.5zM42,44h3.5v3.5h-3.5zM49,44h3.5v3.5h-3.5zM56,44h3.5v3.5h-3.5zM63,44h3.5v3.5h-3.5zM70,44h3.5v3.5h-3.5zM77,44h3.5v3.5h-3.5zM84,44h3.5v3.5h-3.5zM91,44h3.5v3.5h-3.5zM98,44h3.5v3.5h-3.5zM105,44h3.5v3.5h-3.5zM0,47.5h108v4.5h-108z" />
+    <path
+        android:fillColor="#155E8D"
+        android:pathData="M0,52h3.5v3.5h-3.5zM7,52h3.5v3.5h-3.5zM14,52h3.5v3.5h-3.5zM21,52h3.5v3.5h-3.5zM28,52h3.5v3.5h-3.5zM35,52h3.5v3.5h-3.5zM42,52h3.5v3.5h-3.5zM49,52h3.5v3.5h-3.5zM56,52h3.5v3.5h-3.5zM63,52h3.5v3.5h-3.5zM70,52h3.5v3.5h-3.5zM77,52h3.5v3.5h-3.5zM84,52h3.5v3.5h-3.5zM91,52h3.5v3.5h-3.5zM98,52h3.5v3.5h-3.5zM105,52h3.5v3.5h-3.5zM0,55.5h108v4.5h-108z" />
+    <path
+        android:fillColor="#1C82AC"
+        android:pathData="M0,60h3.5v3.5h-3.5zM7,60h3.5v3.5h-3.5zM14,60h3.5v3.5h-3.5zM21,60h3.5v3.5h-3.5zM28,60h3.5v3.5h-3.5zM35,60h3.5v3.5h-3.5zM42,60h3.5v3.5h-3.5zM49,60h3.5v3.5h-3.5zM56,60h3.5v3.5h-3.5zM63,60h3.5v3.5h-3.5zM70,60h3.5v3.5h-3.5zM77,60h3.5v3.5h-3.5zM84,60h3.5v3.5h-3.5zM91,60h3.5v3.5h-3.5zM98,60h3.5v3.5h-3.5zM105,60h3.5v3.5h-3.5zM0,63.5h108v4.5h-108z" />
+    <path
+        android:fillColor="#2BAAC9"
+        android:pathData="M0,68h108v10.5h-108z" />
+    <path
+        android:fillColor="#1FA38C"
+        android:pathData="M0,78.5h108v3.5h-108z" />
+    <path
+        android:fillColor="#0C2F3B"
+        android:pathData="M0,82h108v26h-108z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M24,28h3.5v3.5h-3.5zM80.5,24.5h3.5v3.5h-3.5zM87.5,42h3.5v3.5h-3.5z" />
+</vector>

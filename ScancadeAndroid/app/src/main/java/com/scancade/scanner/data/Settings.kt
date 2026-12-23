@@ -1,0 +1,94 @@
+package com.scancade.scanner.data
+
+import android.content.Context
+import com.scancade.scanner.smart.NamingLanguage
+import com.scancade.scanner.transfer.PairingInfo
+import com.scancade.scanner.update.UpdateNotes
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+
+class Settings(context: Context) {
+
+    private val prefs = context.getSharedPreferences("scancade_settings", Context.MODE_PRIVATE)
+
+    private val _autoName = MutableStateFlow(prefs.getBoolean(KEY_AUTO_NAME, true))
+    val autoName: StateFlow<Boolean> = _autoName.asStateFlow()
+
+    /** The languages whose words Smart naming uses to put misread titles right. */
+    private val _namingLanguages = MutableStateFlow(languagesFrom(prefs.getStringSet(KEY_NAMING_LANGUAGES, null)))
+    val namingLanguages: StateFlow<Set<NamingLanguage>> = _namingLanguages.asStateFlow()
+
+    /** On: Google's scanner takes the picture by itself. Off: the user does, with the camera app. */
+    private val _autoCapture = MutableStateFlow(prefs.getBoolean(KEY_AUTO_CAPTURE, false))
+    val autoCapture: StateFlow<Boolean> = _autoCapture.asStateFlow()
+
+    private val _defaultFilter = MutableStateFlow(PageFilter.of(prefs.getString(KEY_FILTER, PageFilter.MAGIC.name)))
+    val defaultFilter: StateFlow<PageFilter> = _defaultFilter.asStateFlow()
+
+    private val _pairedComputer = MutableStateFlow(PairingInfo.fromJson(prefs.getString(KEY_PAIRED, null)))
+    val pairedComputer: StateFlow<PairingInfo?> = _pairedComputer.asStateFlow()
+
+    /** Which version of text reading the saved scans were last read with. */
+    var readingVersion: Int
+        get() = prefs.getInt(KEY_READING, 1)
+        set(value) = prefs.edit().putInt(KEY_READING, value).apply()
+
+    /** What the update check remembers. */
+    val updates = object : UpdateNotes {
+        override var automatic: Boolean
+            get() = prefs.getBoolean(KEY_UPDATE_AUTOMATIC, true)
+            set(value) = prefs.edit().putBoolean(KEY_UPDATE_AUTOMATIC, value).apply()
+        override var lookedAt: Long
+            get() = prefs.getLong(KEY_UPDATE_LOOKED, 0)
+            set(value) = prefs.edit().putLong(KEY_UPDATE_LOOKED, value).apply()
+        override var newest: String?
+            get() = prefs.getString(KEY_UPDATE_NEWEST, null)
+            set(value) = prefs.edit().putString(KEY_UPDATE_NEWEST, value).apply()
+        override var quietUntil: Long
+            get() = prefs.getLong(KEY_UPDATE_QUIET, 0)
+            set(value) = prefs.edit().putLong(KEY_UPDATE_QUIET, value).apply()
+    }
+
+    fun setAutoName(value: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_NAME, value).apply()
+        _autoName.value = value
+    }
+
+    fun setNamingLanguages(value: Set<NamingLanguage>) {
+        prefs.edit().putStringSet(KEY_NAMING_LANGUAGES, value.map { it.name }.toSet()).apply()
+        _namingLanguages.value = value
+    }
+
+    private fun languagesFrom(names: Set<String>?): Set<NamingLanguage> =
+        if (names == null) NamingLanguage.entries.toSet() else NamingLanguage.entries.filter { it.name in names }.toSet()
+
+    fun setAutoCapture(value: Boolean) {
+        prefs.edit().putBoolean(KEY_AUTO_CAPTURE, value).apply()
+        _autoCapture.value = value
+    }
+
+    fun setDefaultFilter(value: PageFilter) {
+        prefs.edit().putString(KEY_FILTER, value.name).apply()
+        _defaultFilter.value = value
+    }
+
+    /** Only stored when the computer said it trusts this phone for later transfers. */
+    fun setPairedComputer(value: PairingInfo?) {
+        prefs.edit().putString(KEY_PAIRED, value?.toJson()).apply()
+        _pairedComputer.value = value
+    }
+
+    private companion object {
+        const val KEY_AUTO_NAME = "auto_name"
+        const val KEY_NAMING_LANGUAGES = "naming_languages"
+        const val KEY_AUTO_CAPTURE = "auto_capture"
+        const val KEY_FILTER = "default_filter"
+        const val KEY_PAIRED = "paired_computer"
+        const val KEY_READING = "reading_version"
+        const val KEY_UPDATE_AUTOMATIC = "update_automatic"
+        const val KEY_UPDATE_LOOKED = "update_looked_at"
+        const val KEY_UPDATE_NEWEST = "update_newest"
+        const val KEY_UPDATE_QUIET = "update_quiet_until"
+    }
+}

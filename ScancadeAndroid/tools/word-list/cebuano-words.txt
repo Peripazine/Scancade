@@ -1,0 +1,17 @@
+# Common Cebuano (Bisaya) words, most used first in each group. Written for Scancade.
+5: ang sa ug nga mga og kay ni si kini kana kadto ako ikaw siya kami kita kamo sila ko mo niya namo nato ninyo nila akong imong iyang among atong inyong ilang usa duha tulo upat lima unom pito walo siyam napulo
+5: dili wala adunay naa anaa may ayaw apan pero kung kon unsa kinsa asa diin kanus-a ngano giunsa pila tanan uban lang ra na pa ba man gyud jud kaayo mao didto dinhi diri unya karon ugma gahapon
+4: adlaw gabii buntag hapon udto semana bulan tuig oras panahon balay dalan lungsod dakbayan baryo sitio bukid dagat suba baybayon tindahan merkado eskwelahan tulunghaan simbahan opisina ospital tambalanan
+4: tawo tawhan katawhan bata lalaki babaye inahan amahan papa mama nanay tatay igsoon anak apo lolo lola ate kuya manghud magulang asawa bana higala silingan kauban magtutudlo estudyante doktor mag-uuma mangingisda
+4: trabaho buhat buluhaton kwarta salapi bayad presyo utang sweldo palit pamalit baligya halin kita gasto listahan ngalan pangalan numero petsa pirma sulat basa libro papel dokumento
+4: pagkaon kan-on isda karne manok baboy baka itlog utan gulay prutas saging mangga tubig kape gatas asukal asin tinapay bugas humay mais
+4: maayo dautan dako gamay taas mubo lapad bag-o daan nindot gwapa gwapo tam-is init tugnaw bugnaw limpyo hugaw sayo dugay paspas hinay lisod sayon barato mahal
+4: salamat palihug pasayloa maayong kumusta amping pangutana tubag hangyo tabang tinabangay gugma kalipay kasubo kinabuhi kamatayon himsog sakit tambal hilanat
+4: gusto ganahan kinahanglan mahimo pwede kaya makahimo mohimo buhaton magbuhat moadto miadto muadto muabot miabot gikan hangtod paingon moanhi mianhi mouli miuli mokaon mikaon nikaon kaon inom tulog mata lakaw dagan lingkod barog
+4: sulti ingon miingon matod istorya storya panaghisgot tigom katiguman miting pundok kapunongan hugpong kalihokan programa plano proyekto lagda balaod mando pahibalo pahimangno pahinumdom
+4: pista pasko pasidungog sayaw awit kanta dula duwa sinulog kasaulogan adlawng natawhan kasal kaslonon bunyag lubong lubnganan ampo pag-ampo ginoo diyos misa santo santa balaan
+3: kinatibuk-an kinabuhian panginabuhian panglawas edukasyon kaugmaon kagubatan kalikopan kahinlo kalinaw kahusay kaluwasan katungod katungdanan kagamhanan pangagamhanan barangay kapitan konsehal mayor gobernador
+3: pagtuon pagtulun-an leksyon leksiyon pagsulat pagbasa pagpalit pagbayad pagdawat pagtabang pagtukod pag-abot paglakaw pag-uswag pagsulay eksamen grado klase sanaysay sugilanon sugilanong balak balita pulong pinulongan
+3: palitonon lutoon bayranan bayronon balayran kabayran hinabang tinapok tinigom abotan mobayad mibayad nibayad mopalit mipalit nipalit modawat midawat nidawat mohatag mihatag nihatag gihatag gipalit gibayad gidawat gisulat
+3: minatay himatngon himaya hinigugma kahigayonan kasabutan kasinatian katuyoan kahimtang kapasidad katapusan sinugdanan sunod una ikaduha ikatulo ikaupat ikalima kataposang kasagaran sagad kanunay usahay panagsa
+3: sud-an linung-ag kinilaw tinola lechon humba puso bibingka budbod torta sinugba inihaw ginamos bulad

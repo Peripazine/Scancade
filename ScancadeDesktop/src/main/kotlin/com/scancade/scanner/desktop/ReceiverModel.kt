@@ -1,0 +1,351 @@
+package com.scancade.scanner.desktop
+
+import com.scancade.scanner.desktop.receive.FileNames
+import com.scancade.scanner.desktop.receive.LocalNetwork
+import com.scancade.scanner.desktop.receive.Problem
+import com.scancade.scanner.desktop.receive.ReceiveListener
+import com.scancade.scanner.desktop.receive.ReceiveServer
+import com.scancade.scanner.desktop.receive.ReceivedFile
+import com.scancade.scanner.desktop.receive.ServerConfig
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import java.nio.file.Files
+import java.nio.file.Path
+
+/** Whether the computer can be reached, and the QR code that says how. */
+sealed interface Status {
+    data object Starting : Status
+    data class Ready(val payload: String, val hosts: List<String>, val port: Int) : Status
+    data class Unavailable(val reason: String) : Status
+}
+
+/** What is happening with the phone right now. */
+sealed interface Activity {
+    data object Waiting : Activity
+    data class Connected(val device: String) : Activity
+    data class Receiving(val device: String, val number: Int, val name: String, val received: Long, val size: Long) : Activity {
+        val progress: Float get() = if (size == 0L) 1f else (received.toFloat() / size).coerceIn(0f, 1f)
+    }
+    data class Done(val device: String, val files: List<ReceivedFile>) : Activity
+    data class Failed(val reason: String) : Activity
+}
+
+/**
+ * Runs the receiver and turns what the phone does into screen states. Server callbacks arrive on
+ * network threads; everything here is safe to call from any thread.
+ */
+class ReceiverModel(
+    private val store: SettingsStore,
+    private val history: HistoryStore,
+    private val scope: CoroutineScope,
+    private val loopbackOnly: Boolean = false,
+    private val addresses: () -> List<String> = { LocalNetwork.addresses() },
+    /** After the last file, how long to wait for the phone's "done" before calling it finished. */
+    private val quietMs: Long = 8_000,
+    /** Where Delete sends a file: the Recycle Bin, except in tests. */
+    private val recycle: (Path) -> Unit = Platform::moveToRecycleBin,
+    /** How often to look for files that were deleted or moved away in Explorer. */
+    private val checkMs: Long = 1_500,
+) : ReceiveListener {
+
+    private val _prefs = MutableStateFlow(store.load().prefs)
+    val prefs: StateFlow<Prefs> = _prefs.asStateFlow()
+
+    private val _status = MutableStateFlow<Status>(Status.Starting)
+    val status: StateFlow<Status> = _status.asStateFlow()
+
+    private val _activity = MutableStateFlow<Activity>(Activity.Waiting)
+    val activity: StateFlow<Activity> = _activity.asStateFlow()
+
+    private val _received = MutableStateFlow<List<ReceivedFile>>(emptyList())
+    /** The history: every file received and still in its place, newest first, kept across restarts. */
+    val received: StateFlow<List<ReceivedFile>> = _received.asStateFlow()
+    private val historyLock = Any()
+
+    @Volatile private var pairing: Pairing = Pairing.random()
+    @Volatile private var preferredPort = ReceiveServer.DEFAULT_PORT
+    private val server = ReceiveServer(::config, this, loopbackOnly)
+
+    private var batch = mutableListOf<ReceivedFile>()
+    private var batchDevice = "Phone"
+    private var quietJob: Job? = null
+    private var watchJob: Job? = null
+    private var historyJob: Job? = null
+
+    val port: Int get() = server.port
+
+    private fun config() = _prefs.value.let { ServerConfig(pairing.token, pairing.key, it.name, it.remember, it.folder) }
+
+    fun start() {
+        val saved = store.load()
+        _prefs.value = saved.prefs
+        if (saved.prefs.remember) {
+            Pairing.restore(saved.token, saved.key)?.let { pairing = it }
+            saved.port?.let { preferredPort = it }
+        }
+        synchronized(historyLock) { _received.value = history.load() }
+        pruneGone()
+        listen()
+        persist()
+        scope.launch(Dispatchers.IO) { FileNames.removeUnfinished(saved.prefs.folder) }
+        watchJob?.cancel()
+        // Wi-Fi can change while the window is open; keep the addresses in the QR code current.
+        watchJob = scope.launch {
+            while (isActive) {
+                delay(5_000)
+                refresh()
+            }
+        }
+        historyJob?.cancel()
+        // A file deleted or moved in Explorer leaves the history by itself.
+        historyJob = scope.launch(Dispatchers.IO) {
+            var from = 0
+            while (isActive) {
+                delay(checkMs)
+                // A long history is gone through a part at a time.
+                val all = _received.value
+                if (from >= all.size) from = 0
+                val part = all.subList(from, minOf(from + CHECK_AT_ONCE, all.size))
+                from += part.size - prune(part)
+            }
+        }
+    }
+
+    fun stop() {
+        watchJob?.cancel()
+        historyJob?.cancel()
+        quietJob?.cancel()
+        server.stop()
+    }
+
+    // ------------------------------------------------------------------ history
+
+    /** Moves the file to the Recycle Bin and takes it off the list. Runs in the background. */
+    fun delete(file: ReceivedFile, onDeleted: () -> Unit = {}, onError: (String) -> Unit = {}) {
+        scope.launch(Dispatchers.IO) {
+            try {
+                recycle(file.path)
+            } catch (e: Exception) {
+                onError(
+                    "Windows couldn't delete \"${file.name}\" (${e.message ?: e.javaClass.simpleName}). " +
+                        "If it's open in another program, close it and try again.",
+                )
+                return@launch
+            }
+            removeIfEmpty(file.path.parent)
+            changeHistory { list -> list.filterNot { it == file } }
+            onDeleted()
+        }
+    }
+
+    /** The folder of a scan's pictures goes with the last of them. One with anything left in it stays. */
+    private fun removeIfEmpty(folder: Path?) {
+        if (folder?.parent == _prefs.value.folder) runCatching { Files.delete(folder) }
+    }
+
+    /** Files made on this computer (edited or imported pages) join the history like received ones, in their order. */
+    fun addSaved(paths: List<Path>, device: String = THIS_COMPUTER) {
+        val now = java.time.Instant.now()
+        val files = paths.map { path ->
+            val mime = FileNames.kindOf(path.fileName.toString()) ?: "application/octet-stream"
+            ReceivedFile(path.fileName.toString(), path, runCatching { Files.size(path) }.getOrDefault(0L), mime, device, now)
+        }
+        changeHistory { files + it }
+    }
+
+    /** Takes one file off the list; the file itself stays where it is. */
+    fun forget(file: ReceivedFile) = changeHistory { list -> list.filterNot { it == file } }
+
+    /** Empties the list; the files themselves stay where they are. */
+    fun clearHistory() = changeHistory { emptyList() }
+
+    /** Takes files that were deleted or moved away (in Explorer, say) off the list. Returns how many. */
+    fun pruneGone(): Int = prune(_received.value)
+
+    private fun prune(files: List<ReceivedFile>): Int {
+        val gone = files.filter(::isGone).toSet()
+        if (gone.isNotEmpty()) changeHistory { list -> list.filterNot { it in gone } }
+        return gone.size
+    }
+
+    /**
+     * Gone means the file's drive is there but the file isn't. A file on an unplugged USB stick or a
+     * network drive that is offline stays listed (as not found) until the drive is back.
+     */
+    private fun isGone(file: ReceivedFile): Boolean {
+        val root = file.path.root ?: return false
+        return !Files.exists(file.path) && Files.exists(root)
+    }
+
+    private fun changeHistory(change: (List<ReceivedFile>) -> List<ReceivedFile>) {
+        synchronized(historyLock) {
+            val before = _received.value
+            val after = change(before).take(HistoryStore.LIMIT)
+            if (after == before) return
+            _received.value = after
+            history.save(after)
+        }
+    }
+
+    /** "Try again" after the receiver could not start. */
+    fun retry() {
+        if (server.isRunning) refresh() else listen()
+    }
+
+    private fun listen() {
+        _status.value = Status.Starting
+        try {
+            preferredPort = server.start(preferredPort)
+            refresh()
+        } catch (e: Exception) {
+            _status.value = Status.Unavailable(
+                "Scancade couldn't start listening for your phone (${e.message ?: e.javaClass.simpleName}). " +
+                    "Close any other copy of Scancade, then try again.",
+            )
+        }
+    }
+
+    /** Rebuilds the QR code from the current addresses, name and code. */
+    fun refresh() {
+        if (!server.isRunning) return
+        val hosts = if (loopbackOnly) listOf("127.0.0.1") else addresses()
+        _status.value = if (hosts.isEmpty()) {
+            Status.Unavailable(
+                "This computer isn't connected to a network. Connect it to the same Wi-Fi as your phone; " +
+                    "the code appears here as soon as it is connected.",
+            )
+        } else {
+            Status.Ready(pairing.qrPayload(_prefs.value.name, hosts, server.port), hosts, server.port)
+        }
+    }
+
+    /** A fresh token and key: any phone that saw the old code can no longer send. */
+    fun newCode() {
+        pairing = Pairing.random()
+        persist()
+        refresh()
+        _activity.value = Activity.Waiting
+    }
+
+    fun setRemember(on: Boolean) {
+        _prefs.update { it.copy(remember = on) }
+        // Turning it off must lock out a phone that remembered this computer.
+        if (!on) pairing = Pairing.random()
+        persist()
+        refresh()
+    }
+
+    fun setName(name: String) {
+        val clean = name.filter { it >= ' ' }.take(40)
+        if (clean.isBlank()) return
+        _prefs.update { it.copy(name = clean) }
+        persist()
+        refresh()
+    }
+
+    fun setFolder(folder: Path) {
+        _prefs.update { it.copy(folder = folder) }
+        persist()
+    }
+
+    /** Back to waiting after a finished or failed send. */
+    fun dismiss() {
+        _activity.update { if (it is Activity.Done || it is Activity.Failed) Activity.Waiting else it }
+    }
+
+    private fun persist() {
+        store.save(_prefs.value, pairing, server.port.takeIf { it > 0 } ?: preferredPort)
+    }
+
+    // ------------------------------------------------------------------ from the server
+
+    @Synchronized
+    override fun onHello(device: String) {
+        quietJob?.cancel()
+        batch = mutableListOf()
+        batchDevice = device
+        _activity.value = Activity.Connected(device)
+    }
+
+    @Synchronized
+    override fun onFileStarted(device: String, name: String, size: Long) {
+        quietJob?.cancel()
+        // A phone that paired earlier may send without saying hello again.
+        if (_activity.value is Activity.Done || _activity.value is Activity.Failed || _activity.value == Activity.Waiting) {
+            batch = mutableListOf()
+        }
+        batchDevice = device
+        _activity.value = Activity.Receiving(device, batch.size + 1, name, 0, size)
+    }
+
+    override fun onFileProgress(name: String, received: Long, size: Long) {
+        _activity.update { if (it is Activity.Receiving && it.name == name) it.copy(received = received) else it }
+    }
+
+    @Synchronized
+    override fun onFileSaved(file: ReceivedFile) {
+        batch += file
+        changeHistory { listOf(file) + it }
+        _activity.update { if (it is Activity.Receiving) it.copy(received = it.size) else it }
+        // If the phone's "done" never comes (it was closed, say), still say the files are here.
+        quietJob?.cancel()
+        quietJob = scope.launch {
+            delay(quietMs)
+            // The next file may have started in this very moment; it has cancelled this then.
+            synchronized(this@ReceiverModel) { if (isActive) finishBatch() }
+        }
+    }
+
+    @Synchronized
+    override fun onFileFailed(name: String, size: Long, problem: Problem) {
+        quietJob?.cancel()
+        _activity.value = Activity.Failed(explain(problem, name, size, _prefs.value.folder))
+    }
+
+    @Synchronized
+    override fun onBatchDone(device: String, count: Int) {
+        quietJob?.cancel()
+        finishBatch()
+    }
+
+    @Synchronized
+    private fun finishBatch() {
+        val current = _activity.value
+        if (current is Activity.Failed || batch.isEmpty()) return
+        if (current is Activity.Done && current.files == batch) return
+        _activity.value = Activity.Done(batchDevice, batch.toList())
+    }
+
+    companion object {
+        /** Shown in the history for files saved by the editor. */
+        const val THIS_COMPUTER = "This computer"
+        private const val CHECK_AT_ONCE = 100
+
+        fun explain(problem: Problem, name: String, size: Long, folder: Path): String = when (problem) {
+            Problem.NOT_UNLOCKED ->
+                "\"$name\" couldn't be unlocked with this QR code's key, so it was not saved. " +
+                    "If the phone scanned an older code, scan the one on this screen and send again."
+            Problem.CONNECTION_LOST ->
+                "The phone stopped sending \"$name\" partway through, so it was not saved. " +
+                    "Keep the phone on the same Wi-Fi with Scancade open, then send again."
+            Problem.DISK_FULL ->
+                "There isn't enough free space in $folder for \"$name\" (${formatSize(size)}). " +
+                    "Free up some space or choose another folder in Settings, then send again."
+            Problem.FOLDER_NOT_WRITABLE ->
+                "Scancade can't save files in $folder. Choose another folder in Settings, then send again."
+            Problem.TOO_LARGE ->
+                "\"$name\" is ${formatSize(size)}, more than the 4 GB Scancade can receive at once."
+            Problem.NOT_UNDERSTOOD ->
+                "The phone sent \"$name\" in a way this version of Scancade doesn't understand. " +
+                    "Update both apps, then send again."
+        }
+    }
+}

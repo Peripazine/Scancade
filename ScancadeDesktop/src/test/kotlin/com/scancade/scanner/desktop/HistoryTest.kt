@@ -1,0 +1,301 @@
+package com.scancade.scanner.desktop
+
+import com.scancade.scanner.desktop.receive.ReceivedFile
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.Paths
+import java.time.Instant
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.util.concurrent.CopyOnWriteArrayList
+
+/**
+ * The history: kept across restarts, Delete (to the Recycle Bin), Clear history, and files that
+ * leave the list by themselves when they are deleted or moved in Explorer. Made-up files only,
+ * and the real Recycle Bin is never used: [recycled] records what would have gone there.
+ */
+class HistoryTest {
+
+    private lateinit var home: Path
+    private lateinit var inbox: Path
+    private lateinit var scope: CoroutineScope
+    private lateinit var model: ReceiverModel
+    private val recycled = CopyOnWriteArrayList<Path>()
+    @Volatile private var recycleFails = false
+
+    @Before
+    fun setUp() {
+        home = Files.createTempDirectory("scancade-history-home")
+        inbox = Files.createTempDirectory("scancade-history-inbox")
+        SettingsStore(home.resolve("settings.properties")).save(Prefs("Test PC", inbox, remember = false), null, null)
+        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        model = newModel()
+        model.start()
+    }
+
+    @After
+    fun tearDown() {
+        model.stop()
+        scope.cancel()
+        listOf(home, inbox).forEach { it.toFile().deleteRecursively() }
+    }
+
+    private fun newModel() = ReceiverModel(
+        SettingsStore(home.resolve("settings.properties")),
+        HistoryStore(home.resolve("history.json")),
+        scope,
+        loopbackOnly = true,
+        quietMs = 200,
+        recycle = { path ->
+            if (recycleFails) throw IOException("it may be open in another program")
+            recycled.add(path)
+            Files.deleteIfExists(path)
+        },
+        checkMs = 100,
+    )
+
+    private fun restart() {
+        model.stop()
+        model = newModel()
+        model.start()
+    }
+
+    /** A made-up file arriving from the phone, as the server reports it. */
+    private fun arrive(name: String, mime: String = "application/pdf"): ReceivedFile {
+        val path = inbox.resolve(name)
+        val bytes = MadeUpScans.pdf("Made-up $name")
+        Files.write(path, bytes)
+        val file = ReceivedFile(name, path, bytes.size.toLong(), mime, "Sample Test Phone", Instant.now())
+        model.onFileSaved(file)
+        return file
+    }
+
+    private fun names() = model.received.value.map { it.name }
+    private fun saved() = HistoryStore(home.resolve("history.json")).load().map { it.name }
+
+    @Test
+    fun theHistoryIsKeptAfterARestart() {
+        val a = arrive("A.pdf")
+        arrive("B.jpg", "image/jpeg")
+        arrive("C.txt", "text/plain")
+        assertEquals(listOf("C.txt", "B.jpg", "A.pdf"), names())
+        restart()
+        assertEquals(listOf("C.txt", "B.jpg", "A.pdf"), names())
+        val back = model.received.value.last()
+        assertEquals(a.path, back.path)
+        assertEquals(a.size, back.size)
+        assertEquals(a.mime, back.mime)
+        assertEquals("Sample Test Phone", back.device)
+        assertEquals(a.receivedAt.toEpochMilli(), back.receivedAt.toEpochMilli())
+    }
+
+    @Test
+    fun deleteMovesTheFileToTheRecycleBinAndOffTheList() {
+        val a = arrive("A.pdf")
+        val b = arrive("B.pdf")
+        val deleted = java.util.concurrent.atomic.AtomicBoolean()
+        model.delete(a, onDeleted = { deleted.set(true) }, onError = { throw AssertionError(it) })
+        waitFor { deleted.get() }
+        assertEquals(listOf(a.path), recycled)
+        assertFalse(Files.exists(a.path))
+        assertTrue("the other file is untouched", Files.exists(b.path))
+        assertEquals(listOf("B.pdf"), names())
+        assertEquals(listOf("B.pdf"), saved())
+    }
+
+    @Test
+    fun aFailedDeleteKeepsTheFileAndSaysWhy() {
+        val a = arrive("Open elsewhere.pdf")
+        recycleFails = true
+        val said = java.util.concurrent.atomic.AtomicReference<String>()
+        model.delete(a, onDeleted = { throw AssertionError("not deleted") }, onError = { said.set(it) })
+        waitFor { said.get() != null }
+        val error = said.get()
+        assertTrue(error, error.contains("Open elsewhere.pdf") && error.contains("close it and try again"))
+        assertTrue(Files.exists(a.path))
+        assertEquals(listOf("Open elsewhere.pdf"), names())
+    }
+
+    @Test
+    fun clearingTheHistoryKeepsTheFiles() {
+        val a = arrive("A.pdf")
+        val b = arrive("B.pdf")
+        model.clearHistory()
+        assertTrue(model.received.value.isEmpty())
+        assertTrue(Files.exists(a.path) && Files.exists(b.path))
+        assertTrue(recycled.isEmpty())
+        restart()
+        assertTrue("still empty after a restart", model.received.value.isEmpty())
+        // New files are listed again.
+        arrive("C.pdf")
+        assertEquals(listOf("C.pdf"), names())
+    }
+
+    @Test
+    fun forgettingOneFileKeepsIt() {
+        val a = arrive("A.pdf")
+        arrive("B.pdf")
+        model.forget(a)
+        assertEquals(listOf("B.pdf"), names())
+        assertTrue(Files.exists(a.path))
+    }
+
+    @Test
+    fun aFileDeletedInTheFolderLeavesTheListByItself() {
+        val a = arrive("Deleted in Explorer.pdf")
+        val b = arrive("Moved away.pdf")
+        arrive("Stays.pdf")
+        Files.delete(a.path)
+        Files.move(b.path, Files.createDirectories(home.resolve("elsewhere")).resolve(b.name))
+        waitFor { names() == listOf("Stays.pdf") }
+        waitFor { saved() == listOf("Stays.pdf") }
+        assertTrue("Delete wasn't used", recycled.isEmpty())
+    }
+
+    @Test
+    fun filesDeletedWhileScancadeWasClosedAreGoneWhenItOpens() {
+        val a = arrive("A.pdf")
+        arrive("B.pdf")
+        model.stop()
+        Files.delete(a.path)
+        model = newModel()
+        model.start()
+        assertEquals(listOf("B.pdf"), names())
+    }
+
+    @Test
+    fun aFileOnAnUnpluggedDriveStaysListed() {
+        val letter = ('Z' downTo 'G').firstOrNull { !Files.exists(Paths.get("$it:\\")) }
+        org.junit.Assume.assumeNotNull(letter)
+        val away = ReceivedFile("On a USB stick.pdf", Paths.get("$letter:\\Scans\\On a USB stick.pdf"), 1000, "application/pdf", "Phone", Instant.now())
+        val here = arrive("Here.pdf")
+        model.stop()
+        HistoryStore(home.resolve("history.json")).save(listOf(here, away))
+        model = newModel()
+        model.start()
+        Thread.sleep(400) // a few checks
+        assertEquals(listOf("Here.pdf", "On a USB stick.pdf"), names())
+    }
+
+    @Test
+    fun aDamagedHistoryFileStartsEmpty() {
+        model.stop()
+        Files.write(home.resolve("history.json"), "{ not json".toByteArray())
+        model = newModel()
+        model.start()
+        assertTrue(model.received.value.isEmpty())
+        arrive("A.pdf")
+        assertEquals(listOf("A.pdf"), saved())
+    }
+
+    @Test
+    fun theHistoryKeepsTheNewestThousand() {
+        val store = HistoryStore(home.resolve("many.json"))
+        val many = (1..HistoryStore.LIMIT + 5).map {
+            ReceivedFile("File $it.pdf", inbox.resolve("File $it.pdf"), 10, "application/pdf", "Phone", Instant.ofEpochSecond(it.toLong()))
+        }.reversed()
+        store.save(many)
+        val back = store.load()
+        assertEquals(HistoryStore.LIMIT, back.size)
+        assertEquals("File ${HistoryStore.LIMIT + 5}.pdf", back.first().name)
+    }
+
+    @Test
+    fun namesWithAccentsAndSymbolsSurvive() {
+        arrive("Café notes ₱ – 21 Dec.pdf")
+        restart()
+        assertEquals(listOf("Café notes ₱ – 21 Dec.pdf"), names())
+        assertNotNull(Files.readAllBytes(home.resolve("history.json")))
+    }
+
+    @Test
+    fun datesReadNaturally() {
+        val zone = ZoneId.of("Asia/Manila")
+        val now = LocalDateTime.of(2026, 12, 21, 20, 15)
+        fun at(t: LocalDateTime) = t.atZone(zone).toInstant()
+        assertEquals("Today 20:04", formatWhen(at(now.minusMinutes(11)), now, zone))
+        assertEquals("Today 00:01", formatWhen(at(LocalDateTime.of(2026, 12, 21, 0, 1)), now, zone))
+        assertEquals("Yesterday 23:59", formatWhen(at(LocalDateTime.of(2026, 12, 20, 23, 59)), now, zone))
+        assertEquals("18 Dec 09:30", formatWhen(at(LocalDateTime.of(2026, 12, 18, 9, 30)), now, zone))
+        assertEquals("30 Dec 2025", formatWhen(at(LocalDateTime.of(2025, 12, 30, 9, 30)), now, zone))
+        assertTrue(isSameDay(at(now.minusHours(20)), now, zone))
+        assertFalse(isSameDay(at(now.minusHours(21)), now, zone))
+    }
+
+    private fun waitFor(ms: Long = 5_000, check: () -> Boolean) {
+        val end = System.currentTimeMillis() + ms
+        while (!check()) {
+            if (System.currentTimeMillis() > end) throw AssertionError("timed out; history: ${names()}")
+            Thread.sleep(20)
+        }
+    }
+
+    @Test
+    fun aDamagedHistoryWithTheSameFileTwiceShowsItOnce() {
+        val file = arrive("Twice.pdf")
+        val store = HistoryStore(home.resolve("history.json"))
+        store.save(listOf(file, file, file.copy(size = 5)))
+        assertEquals(listOf("Twice.pdf"), store.load().map { it.name })
+    }
+
+    @Test
+    fun aLongHistoryIsStillCheckedToTheEnd() {
+        val files = (1..260).map { n ->
+            val path = inbox.resolve("Long $n.pdf")
+            Files.write(path, byteArrayOf(1))
+            ReceivedFile("Long $n.pdf", path, 1, "application/pdf", "Sample Test Phone", Instant.ofEpochMilli(n.toLong()))
+        }
+        files.forEach(model::onFileSaved)
+        val gone = listOf(1, 99, 100, 101, 200, 260)
+        gone.forEach { Files.delete(inbox.resolve("Long $it.pdf")) }
+        val end = System.currentTimeMillis() + 5_000
+        while (model.received.value.size != 254 && System.currentTimeMillis() < end) Thread.sleep(20)
+        assertEquals(254, model.received.value.size)
+        assertTrue(model.received.value.none { Files.notExists(it.path) })
+    }
+
+    @Test
+    fun halfFilesFromAnEarlierRunAreRemovedAndNothingElse() {
+        val hourAgo = java.nio.file.attribute.FileTime.from(Instant.now().minusSeconds(3600))
+        val folder = Files.createDirectories(inbox.resolve("later"))
+        val left = Files.write(folder.resolve(".scancade-123.part"), byteArrayOf(1))
+        val others = listOf("Receipt.pdf", "scancade-notes.part", ".scancade-list.txt").map { Files.write(folder.resolve(it), byteArrayOf(1)) }
+        (others + listOf(left)).forEach { Files.setLastModifiedTime(it, hourAgo) }
+        val current = Files.write(folder.resolve(".scancade-456.part"), byteArrayOf(1))
+        model.setFolder(folder)
+        restart()
+        val end = System.currentTimeMillis() + 5_000
+        while (Files.exists(left) && System.currentTimeMillis() < end) Thread.sleep(20)
+        assertFalse(Files.exists(left))
+        assertTrue("one being written now stays, and so does everything else", (others + listOf(current)).all { Files.exists(it) })
+    }
+
+    @Test
+    fun theNextFileIsNeverCalledDoneBeforeItIs() {
+        model.stop()
+        model = ReceiverModel(SettingsStore(home.resolve("settings.properties")), HistoryStore(home.resolve("history.json")), scope, loopbackOnly = true, quietMs = 1)
+        val file = ReceivedFile("One.pdf", inbox.resolve("One.pdf"), 1, "application/pdf", "Sample Test Phone", Instant.now())
+        repeat(400) { n ->
+            model.onFileStarted("Sample Test Phone", "One.pdf", 1)
+            model.onFileSaved(file)
+            // Right about when the wait for the phone's "done" is over.
+            val until = System.nanoTime() + 600_000L + n * 4_000L
+            while (System.nanoTime() < until) Thread.onSpinWait()
+            model.onFileStarted("Sample Test Phone", "Two.pdf", 1)
+            Thread.sleep(2)
+            assertTrue("round $n: ${model.activity.value}", model.activity.value is Activity.Receiving)
+        }
+    }
+}
