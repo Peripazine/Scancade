@@ -1,6 +1,7 @@
 package com.scancade.scanner.data
 
 import android.content.Context
+import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.smart.NamingLanguage
 import com.scancade.scanner.transfer.PairingInfo
 import com.scancade.scanner.update.UpdateNotes
@@ -25,6 +26,10 @@ class Settings(context: Context) {
 
     private val _defaultFilter = MutableStateFlow(PageFilter.of(prefs.getString(KEY_FILTER, PageFilter.MAGIC.name)))
     val defaultFilter: StateFlow<PageFilter> = _defaultFilter.asStateFlow()
+
+    /** The paper chosen for the last PDF. */
+    private val _paperSize = MutableStateFlow(PaperSize.of(prefs.getString(KEY_PAPER, null)))
+    val paperSize: StateFlow<PaperSize> = _paperSize.asStateFlow()
 
     private val _pairedComputer = MutableStateFlow(PairingInfo.fromJson(prefs.getString(KEY_PAIRED, null)))
     val pairedComputer: StateFlow<PairingInfo?> = _pairedComputer.asStateFlow()
@@ -73,6 +78,11 @@ class Settings(context: Context) {
         _defaultFilter.value = value
     }
 
+    fun setPaperSize(value: PaperSize) {
+        prefs.edit().putString(KEY_PAPER, value.name).apply()
+        _paperSize.value = value
+    }
+
     /** Only stored when the computer said it trusts this phone for later transfers. */
     fun setPairedComputer(value: PairingInfo?) {
         prefs.edit().putString(KEY_PAIRED, value?.toJson()).apply()
@@ -84,6 +94,7 @@ class Settings(context: Context) {
         const val KEY_NAMING_LANGUAGES = "naming_languages"
         const val KEY_AUTO_CAPTURE = "auto_capture"
         const val KEY_FILTER = "default_filter"
+        const val KEY_PAPER = "paper_size"
         const val KEY_PAIRED = "paired_computer"
         const val KEY_READING = "reading_version"
         const val KEY_UPDATE_AUTOMATIC = "update_automatic"

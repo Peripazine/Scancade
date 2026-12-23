@@ -27,7 +27,6 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.max
-import kotlin.math.min
 
 enum class ExportFormat(val label: String, val mime: String) {
     PDF("PDF", "application/pdf"),
@@ -46,6 +45,8 @@ enum class ExportQuality(val label: String, val maxDim: Int, val jpegQuality: In
 data class ExportOptions(
     val format: ExportFormat = ExportFormat.PDF,
     val quality: ExportQuality = ExportQuality.FULL,
+    /** For PDFs only. */
+    val paper: PaperSize = PaperSize.A4,
     /** Adds an invisible OCR text layer so the PDF can be searched and copied from. */
     val searchablePdf: Boolean = true,
     /** Kinds of personal data to black out in the exported copy (the saved scan is untouched). */
@@ -93,34 +94,27 @@ class Exporter(private val files: FileStore, private val ocr: TextReader) {
                     val prepared = prepare(page, options, needWords = options.searchablePdf)
                     redacted += prepared.redacted
                     val bitmap = prepared.bitmap
-                    val landscape = bitmap.width > bitmap.height
-                    val pageW = if (landscape) A4_LONG else A4_SHORT
-                    val pageH = if (landscape) A4_SHORT else A4_LONG
-                    val scale = min(pageW / bitmap.width, pageH / bitmap.height)
-                    val drawW = bitmap.width * scale
-                    val drawH = bitmap.height * scale
-                    val x0 = (pageW - drawW) / 2f
-                    val y0 = (pageH - drawH) / 2f
+                    val place = options.paper.place(bitmap.width, bitmap.height)
                     val runs = prepared.words.map { word ->
-                        val h = word.box.height * scale
+                        val h = word.box.height * place.scale
                         JpegPdfWriter.TextRun(
                             text = word.text,
-                            x = x0 + word.box.left * scale,
-                            baselineY = y0 + drawH - word.box.bottom * scale + h * 0.2f,
+                            x = place.x + word.box.left * place.scale,
+                            baselineY = place.y + place.height - word.box.bottom * place.scale + h * 0.2f,
                             fontSize = max(1f, h * 0.85f),
-                            width = (word.box.right - word.box.left) * scale,
+                            width = (word.box.right - word.box.left) * place.scale,
                         )
                     }
                     pdf.addPage(
                         jpeg = jpegBytes(bitmap, options.quality.jpegQuality),
                         imageWidthPx = bitmap.width,
                         imageHeightPx = bitmap.height,
-                        pageWidth = pageW,
-                        pageHeight = pageH,
-                        imageX = x0,
-                        imageY = y0,
-                        imageWidth = drawW,
-                        imageHeight = drawH,
+                        pageWidth = place.pageWidth,
+                        pageHeight = place.pageHeight,
+                        imageX = place.x,
+                        imageY = place.y,
+                        imageWidth = place.width,
+                        imageHeight = place.height,
                         text = runs,
                     )
                     bitmap.recycle()
@@ -231,9 +225,6 @@ class Exporter(private val files: FileStore, private val ocr: TextReader) {
     }
 
     companion object {
-        private const val A4_SHORT = 595f
-        private const val A4_LONG = 842f
-
         fun safeFileName(title: String): String =
             title.replace(Regex("""[\\/:*?"<>|\n\r\t]"""), "_").replace(" · ", " - ").trim().take(80).ifBlank { "Scancade scan" }
 

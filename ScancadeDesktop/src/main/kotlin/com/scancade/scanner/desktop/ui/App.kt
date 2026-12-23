@@ -37,6 +37,7 @@ import com.scancade.scanner.desktop.ReceiverModel
 import com.scancade.scanner.desktop.edit.Editor
 import com.scancade.scanner.desktop.edit.Opening
 import com.scancade.scanner.desktop.edit.SaveFormat
+import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.ui.pixel.PixelIcon
 import com.scancade.scanner.ui.pixel.PixelIcons
 import com.scancade.scanner.ui.pixel.Px
@@ -60,7 +61,7 @@ import javax.swing.SwingUtilities
 
 enum class Screen { RECEIVE, SETTINGS, EDIT }
 
-const val VERSION = "0.7.1"
+const val VERSION = "0.8.0"
 
 /** How often an open window sees whether a day has passed since the last look for a newer version. */
 private const val LOOK_AGAIN_MS = 60 * 60 * 1000L
@@ -200,14 +201,15 @@ fun ScancadeApp(
         screen = Screen.RECEIVE
     }
 
-    fun save(shown: Editor, name: String, format: SaveFormat) {
+    fun save(shown: Editor, name: String, format: SaveFormat, paper: PaperSize) {
         if (saving != null) return
+        if (format == SaveFormat.PDF) model.setPaper(paper)
         saveProblem = null
         saving = Saving(0, shown.pages.size)
         val folder = model.prefs.value.folder
         scope.launch {
             try {
-                val files = withContext(Dispatchers.Default) { shown.save(folder, name, format) { done, total -> saving = Saving(done, total) } }
+                val files = withContext(Dispatchers.Default) { shown.save(folder, name, format, paper) { done, total -> saving = Saving(done, total) } }
                 model.addSaved(files)
                 leaveEditor()
                 notice = Notice(
@@ -268,8 +270,9 @@ fun ScancadeApp(
                     EditorActions(
                         leave = ::leaveEditor,
                         addPictures = { afterClick { edit(choosePictures(), finished = false) } },
-                        save = { name, format -> save(shown, name, format) },
+                        save = { name, format, paper -> save(shown, name, format, paper) },
                     ),
+                    paper = prefs.paper,
                 )
                 screen == Screen.SETTINGS -> SettingsScreen(
                     prefs, VERSION, received.size,

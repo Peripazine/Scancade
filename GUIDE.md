@@ -149,7 +149,11 @@ Tap a scan to open it.
 - **Add pages:** **Use camera** or **Import photos**.
 - **Share:** choose **PDF**, **Images (JPG)**, **Images (PNG)** or **Text (TXT)**; **Full quality** or
   **Smaller file** (for email limits). PNG keeps every detail of the saved page, but the files are several
-  times larger than JPG. **Searchable PDF** (the text can be searched and copied in any PDF reader);
+  times larger than JPG. For a PDF, choose the **Paper size**: **A4**, **Letter** (short bond), **Long bond**
+  (8.5 × 13 inches), **Legal**, **A5**, or **Fit to scan** (no white around the page, for reading on a
+  screen). A wide page gets the same paper on its side, and Scancade remembers your choice. When you print
+  it, load the same paper and choose "Actual size" or 100%.
+  **Searchable PDF** (the text can be searched and copied in any PDF reader);
   **Hide personal info** (blacks out the kinds you tick, in the copy only: your saved scan isn't
   changed). Then **Share…** opens Android's share menu.
 - **Computer icon** at the top: send it to your computer ([section 5](#5-send-scans-from-the-phone-to-the-computer)).
@@ -272,8 +276,8 @@ phone, ends that.
   PDFs from the phone), or drop files on the window. Several pictures become one document. Each page
   has its corners (**Crop**), **Rotate**, **Remove**, the same ten filters, **Remove background** and
   **Flatten page**; **Use on every page** gives all pages one filter; the arrows move pages. **Save**
-  makes a new PDF, JPGs or PNGs and never changes the file you opened. Several pictures are saved
-  together in a folder of their own.
+  makes a new PDF, JPGs or PNGs and never changes the file you opened. For a PDF you choose the same
+  **paper sizes** as on the phone. Several pictures are saved together in a folder of their own.
 - Reading the text on a page and turning pages upright by their text work only on the phone.
 
 ---

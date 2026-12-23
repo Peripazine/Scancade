@@ -45,7 +45,7 @@ Every release, of either app, also needs a file `latest.json` with the newest ve
 apps look for updates (`update/Updates.kt`, the same file in both projects):
 
 ```json
-{"android": "0.12.1", "desktop": "0.7.1"}
+{"android": "0.13.0", "desktop": "0.8.0"}
 ```
 
 To try the app without the Windows firewall question (the phone can't connect then):
@@ -103,7 +103,8 @@ always makes a new file in the save folder, and it joins the History as coming f
   filters (Magic color, No shadows, B&W, Pixel art, …), **Remove background** and **Flatten page**
   (for curved paper). **Use on every page** gives all pages the same filter. The arrows by a page
   move it earlier or later. **Add pictures** adds more pages.
-- **Save** makes one PDF (A4 pages, like the phone) or one JPG or PNG per page, several in
+- **Save** makes one PDF (for A4, Letter, long bond, Legal or A5 paper, or in the shape of the scan, like
+  the phone) or one JPG or PNG per page, several in
   a folder of their own. A page you didn't change is saved exactly as it was, without being compressed again.
 - Not on the computer: reading the text of a page (the phone's Text button) and turning a page
   upright by its text, which use Google's ML Kit on the phone. Rotate does it by hand.
@@ -136,7 +137,7 @@ fresh code; a phone that saw the old one can no longer send.
 | Safe file names, never overwriting | `desktop/receive/FileNames.kt` |
 | Which addresses go in the QR code | `desktop/receive/LocalNetwork.kt` |
 | Encryption (the phone's own file, unchanged) | `transfer/TransferCrypto.kt` |
-| Page editing: finding the page, flattening, filters, background (the phone's own files, unchanged) | `imaging/*` except the three below, `export/JpegPdfWriter.kt`, `data/PageFilter.kt` |
+| Page editing: finding the page, flattening, filters, background (the phone's own files, unchanged) | `imaging/*` except the three below, `export/JpegPdfWriter.kt`, `export/PaperSize.kt`, `data/PageFilter.kt` |
 | The desktop's own picture handling (instead of Android's) | `imaging/ImageProcessor.kt`, `imaging/Raster.kt`, `imaging/PictureFiles.kt` |
 | Editor and import | `desktop/edit/Editor.kt`, `Opening.kt`, `PdfPages.kt`, `desktop/ui/EditorScreen.kt` |
 
@@ -178,7 +179,7 @@ fresh code; a phone that saw the old one can no longer send.
   found within 25 pixels and cut out flat at A4 shape, a loose crop's background is removed, every
   filter runs, camera-turned photos come out upright, see-through PNGs lie on white.
 - **EditorTest**: Import, Save as PDF, JPG or PNG (never overwriting, the files opened untouched, unchanged
-  pages kept byte for byte), editing a received PDF, moving and removing pages, broken files reported.
+  pages kept byte for byte), every paper size, editing a received PDF, moving and removing pages, broken files reported.
 - **EditorFlowTest**: clicks through Import → filter → Save into the History, and editing a received
   PDF then leaving without saving. **EditorScreensTest** draws the editor into `build\screens`.
 - **SharedCodeTest**: every file copied from the phone app is still the same as the phone's.

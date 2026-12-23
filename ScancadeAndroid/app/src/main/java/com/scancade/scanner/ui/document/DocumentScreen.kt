@@ -91,6 +91,7 @@ fun DocumentScreen(documentId: Long, onBack: () -> Unit, onOpenPage: (Long) -> U
     val busy by vm.busy.collectAsStateWithLifecycle()
     val transfer by vm.transfer.collectAsStateWithLifecycle()
     val paired by vm.pairedComputer.collectAsStateWithLifecycle()
+    val paper by vm.paperSize.collectAsStateWithLifecycle()
 
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -310,6 +311,8 @@ fun DocumentScreen(documentId: Long, onBack: () -> Unit, onOpenPage: (Long) -> U
             target = target,
             detectedTypes = insights?.sensitive?.map { it.type }?.toSet().orEmpty(),
             pairedComputer = paired,
+            paper = paper,
+            onPaper = vm::setPaperSize,
             onDismiss = { exportTarget = null },
             onShare = { options ->
                 exportTarget = null

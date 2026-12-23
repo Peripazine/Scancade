@@ -22,6 +22,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.scancade.scanner.Pictures
 import com.scancade.scanner.data.DocCategory
 import com.scancade.scanner.data.PageFilter
+import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.data.ScannedPage
 import com.scancade.scanner.data.categoryEnum
 import com.scancade.scanner.data.filterEnum
@@ -324,6 +325,29 @@ class AppScreensTest : ScreenTest() {
         val pdf = file.readText(Charsets.ISO_8859_1)
         assertTrue(file.name, file.name.startsWith("Invoice") && pdf.startsWith("%PDF"))
         assertFalse("juan" in pdf)
+    }
+
+    @Test
+    fun thePaperSizeIsChosenAndRemembered() {
+        save(1)
+        openBill()
+        tap("Share")
+        waitFor("21 × 29.7 cm, the usual size in most countries.")
+        tap("Images (JPG)")
+        waitUntilGone("Paper size")
+        tap("PDF")
+        tap("Long bond")
+        waitFor("8.5 × 13 inches, also called folio.")
+        shot("g-share-paper")
+        tap("Share…")
+        ui.waitUntil(20_000) { shadowOf(ui.activity).peekNextStartedActivity() != null }
+        val sent = shadowOf(ui.activity).nextStartedActivity.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
+        val pdf = File(sent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)!!.path!!).readText(Charsets.ISO_8859_1)
+        assertTrue("/MediaBox [0 0 612.00 936.00]" in pdf)
+
+        tap("Share")
+        waitFor("8.5 × 13 inches, also called folio.")
+        assertEquals(PaperSize.LONG_BOND, com.scancade.scanner.data.Settings(app).paperSize.value)
     }
 
     @Test

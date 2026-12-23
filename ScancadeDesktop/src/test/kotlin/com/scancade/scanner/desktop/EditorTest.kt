@@ -7,6 +7,7 @@ import com.scancade.scanner.desktop.edit.Opening
 import com.scancade.scanner.desktop.edit.PdfPages
 import com.scancade.scanner.desktop.edit.SaveFormat
 import com.scancade.scanner.export.JpegPdfWriter
+import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.imaging.Corners
 import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.imaging.PictureFiles
@@ -164,6 +165,26 @@ class EditorTest {
         val turned = PictureFiles.read(pages[1].jpeg, "page 2")
         assertEquals(877 to 620, turned.width to turned.height, "page 2 lies on its side now")
         editor.close()
+    }
+
+    @Test
+    fun thePagesOfAPdfHaveTheChosenPaper() {
+        val editor = Editor("Edit", "Pages", Opening.finished(write("two.pdf", phonePdf(13, 14)), work()).pages)
+        editor.change(editor.pages[1].id) { it.copy(turns = 1) }
+        fun pageSizes(paper: PaperSize): List<Pair<Float, Float>> {
+            val pdf = Files.readAllBytes(editor.save(out, "Pages", SaveFormat.PDF, paper).single())
+            assertEquals(2, PdfPages.read(pdf).size, "$paper can be opened again")
+            return Regex("""/MediaBox \[0 0 ([\d.]+) ([\d.]+)]""").findAll(pdf.toString(Charsets.ISO_8859_1))
+                .map { it.groupValues[1].toFloat() to it.groupValues[2].toFloat() }.toList()
+        }
+        assertEquals(listOf(595f to 842f, 842f to 595f), pageSizes(PaperSize.A4))
+        assertEquals(listOf(612f to 792f, 792f to 612f), pageSizes(PaperSize.LETTER))
+        assertEquals(listOf(612f to 936f, 936f to 612f), pageSizes(PaperSize.LONG_BOND))
+        assertEquals(listOf(612f to 1008f, 1008f to 612f), pageSizes(PaperSize.LEGAL))
+        assertEquals(listOf(420f to 595f, 595f to 420f), pageSizes(PaperSize.A5))
+        val (upright, wide) = pageSizes(PaperSize.FIT)
+        assertEquals(620 / 877f, upright.first / upright.second, 0.001f, "the shape of the scan")
+        assertEquals(877 / 620f, wide.first / wide.second, 0.001f)
     }
 
     @Test

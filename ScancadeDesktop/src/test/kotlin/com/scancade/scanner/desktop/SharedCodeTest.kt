@@ -9,8 +9,8 @@ import kotlin.test.assertTrue
 /**
  * Files copied from the Android app, so the desktop does exactly what the phone does: TransferCrypto.kt
  * (used by the app), the phone's TransferClient.kt and PairingInfo.kt (used by these tests to play the
- * phone), and the page editing code (finding the page, flattening, the filters, background removal and
- * the PDF writer). When the Android project sits beside this one, check they are still the same.
+ * phone), and the page editing code (finding the page, flattening, the filters, background removal,
+ * the paper sizes and the PDF writer). When the Android project sits beside this one, check they are still the same.
  */
 class SharedCodeTest {
 
@@ -46,6 +46,9 @@ class SharedCodeTest {
 
     @Test
     fun pdfWriterIsThePhonesOwn() = same("export/JpegPdfWriter.kt", "src/main/kotlin/com/scancade/scanner/export/JpegPdfWriter.kt")
+
+    @Test
+    fun paperSizesAreThePhonesOwn() = same("export/PaperSize.kt", "src/main/kotlin/com/scancade/scanner/export/PaperSize.kt")
 
     @Test
     fun updateCheckIsThePhonesOwn() = same("update/Updates.kt", "src/main/kotlin/com/scancade/scanner/update/Updates.kt")

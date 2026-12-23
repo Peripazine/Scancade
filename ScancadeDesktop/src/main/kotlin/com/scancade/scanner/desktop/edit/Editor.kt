@@ -10,6 +10,7 @@ import com.scancade.scanner.data.PageFilter
 import com.scancade.scanner.desktop.Memory
 import com.scancade.scanner.desktop.receive.FileNames
 import com.scancade.scanner.export.JpegPdfWriter
+import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.imaging.Corners
 import com.scancade.scanner.imaging.Exif
 import com.scancade.scanner.imaging.ImageProcessor
@@ -223,9 +224,9 @@ class Editor(
     /**
      * Saves every page into [folder] as one PDF or one picture per page, never over an existing file,
      * and returns the files made. Several pictures get a folder of their own there, as when the phone sends
-     * them. If anything goes wrong, nothing is left half done.
+     * them. The pages of a PDF are made for [paper]. If anything goes wrong, nothing is left half done.
      */
-    fun save(folder: Path, name: String, format: SaveFormat, progress: (done: Int, total: Int) -> Unit = { _, _ -> }): List<Path> {
+    fun save(folder: Path, name: String, format: SaveFormat, paper: PaperSize = PaperSize.A4, progress: (done: Int, total: Int) -> Unit = { _, _ -> }): List<Path> {
         val pages = pages.toList()
         if (pages.isEmpty()) throw IOException("There are no pages to save.")
         val made = mutableListOf<Path>()
@@ -255,7 +256,7 @@ class Editor(
                         pages.forEachIndexed { i, page ->
                             progress(i, pages.size)
                             val jpeg = pageJpeg(page)
-                            writing { addA4Page(pdf, jpeg) }
+                            writing { addPage(pdf, jpeg, paper) }
                         }
                         writing {
                             pdf.close()
@@ -324,24 +325,19 @@ class Editor(
      */
     private fun isPlainJpeg(bytes: ByteArray) = Exif.read(bytes).orientation == 1 && PictureFiles.jpegChannels(bytes) == 3
 
-    /** As the phone's Exporter lays out its PDFs: each page on A4, turned to match the picture, in the middle. */
-    private fun addA4Page(pdf: JpegPdfWriter, jpeg: Jpeg) {
-        val landscape = jpeg.width > jpeg.height
-        val pageW = if (landscape) A4_LONG else A4_SHORT
-        val pageH = if (landscape) A4_SHORT else A4_LONG
-        val scale = min(pageW / jpeg.width, pageH / jpeg.height)
-        val drawW = jpeg.width * scale
-        val drawH = jpeg.height * scale
+    /** As the phone's Exporter lays out its PDFs. */
+    private fun addPage(pdf: JpegPdfWriter, jpeg: Jpeg, paper: PaperSize) {
+        val place = paper.place(jpeg.width, jpeg.height)
         pdf.addPage(
             jpeg = jpeg.bytes,
             imageWidthPx = jpeg.width,
             imageHeightPx = jpeg.height,
-            pageWidth = pageW,
-            pageHeight = pageH,
-            imageX = (pageW - drawW) / 2f,
-            imageY = (pageH - drawH) / 2f,
-            imageWidth = drawW,
-            imageHeight = drawH,
+            pageWidth = place.pageWidth,
+            pageHeight = place.pageHeight,
+            imageX = place.x,
+            imageY = place.y,
+            imageWidth = place.width,
+            imageHeight = place.height,
         )
     }
 
@@ -361,7 +357,5 @@ class Editor(
         const val THUMB_DIM = 300
         /** The phone's "Full quality". */
         const val JPEG_QUALITY = 90
-        private const val A4_SHORT = 595f
-        private const val A4_LONG = 842f
     }
 }

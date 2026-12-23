@@ -101,6 +101,7 @@ versions and changes are on the [Releases page](https://github.com/Peripazine/Sc
 ### Share
 
 - **PDF, JPG, PNG or text**, in full quality or as a smaller file for email.
+- **Paper sizes for PDFs:** A4, Letter, long bond (8.5 × 13 in), Legal or A5, ready to print, or fitted to the scan.
 - **Searchable PDFs:** the text can be searched and copied in any PDF reader.
 - **Hide personal info:** blacks out card numbers, ID and account numbers, emails and phone numbers in the
   copy you share. Your own scan isn't changed.
@@ -128,7 +129,7 @@ versions and changes are on the [Releases page](https://github.com/Peripazine/Sc
 
 ## Roadmap
 
-Planned for later versions. None of this is in the apps yet, and the order may change.
+Planned for later versions, and the order may change. What is ticked is in the apps already.
 
 ### Printing
 
@@ -136,8 +137,7 @@ Planned for later versions. None of this is in the apps yet, and the order may c
   Scancade crops it to the right shape, you choose how many pieces of each size you need, and it fills the sheet.
 - [ ] **IDs, front and back:** scan both sides of an ID and get a PDF in the card's real size, with both sides on one
   page, or on two pages that line up when you print back to back.
-- [ ] **Paper sizes for PDFs:** choose A4, Letter, Legal, long bond paper (8.5 × 13 in) and more. Today every PDF page
-  is A4.
+- [x] **Paper sizes for PDFs:** choose A4, Letter, Legal, long bond paper (8.5 × 13 in) and more.
 
 ### Expenses
 

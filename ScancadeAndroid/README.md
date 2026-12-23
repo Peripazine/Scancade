@@ -26,6 +26,7 @@ No account, no server, no ads, no watermark.
 | Hold a scan in the list to open, rename, see its properties or delete it | `LibraryScreen` |
 | OCR text: copy, share | ML Kit Text Recognition, bundled model, works offline |
 | Export PDF, JPG, PNG, TXT in full quality or as a smaller file, and share to any app | `Exporter` + system share sheet |
+| PDF pages for A4, Letter, long bond, Legal or A5 paper, or in the shape of the scan | `PaperSize` |
 | Library with type filters and search | Home screen |
 
 ### Beyond the basics
@@ -110,7 +111,7 @@ apksigner verify --print-certs Scancade-Android.apk
 ```
 
 Upload it to the GitHub release as `Scancade-Android.apk`, so the download links in the guide keep
-working, together with `latest.json`: `{"android": "0.12.1", "desktop": "0.7.1"}`, the newest version of both
+working, together with `latest.json`: `{"android": "0.13.0", "desktop": "0.8.0"}`, the newest version of both
 apps. Without it the update check finds nothing.
 
 `zipalign` and `apksigner` are in the Android SDK's `build-tools`. The key file lives outside the
@@ -134,7 +135,7 @@ app/src/main/java/com/scancade/scanner/
   imaging/     Filters, finding and cutting out the page, rotation, decoding
   ocr/         ML Kit text recognition wrapper
   smart/       DocAnalyzer (type, name, dates, totals), TitleFixer (misread words), SensitiveDataDetector   <- pure Kotlin
-  export/      JpegPdfWriter (searchable PDF), Exporter (redaction, JPG/PNG/TXT/CSV), sharing
+  export/      JpegPdfWriter (searchable PDF), PaperSize, Exporter (redaction, JPG/PNG/TXT/CSV), sharing
   update/      Updates: the daily look for a newer version (the desktop app has the same file)
   transfer/    PairingInfo (QR payload), TransferCrypto (chunked AES-GCM), TransferClient
   reminders/   WorkManager scheduling + notifications

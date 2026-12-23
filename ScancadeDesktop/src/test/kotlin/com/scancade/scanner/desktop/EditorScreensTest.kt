@@ -1,6 +1,10 @@
 package com.scancade.scanner.desktop
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.runDesktopComposeUiTest
 import com.scancade.scanner.data.PageFilter
 import com.scancade.scanner.desktop.edit.Editor
 import com.scancade.scanner.desktop.edit.Opening
@@ -107,6 +111,27 @@ class EditorScreensTest {
         val editor = imported()
         shoot("15-editor-save") { EditorScreen(editor, shown, null, null, EditorActions(), startDialog = EditorDialog.SAVE) }
         shoot("15b-editor-saving") { EditorScreen(editor, shown, Saving(1, 3), null, EditorActions(), startDialog = EditorDialog.SAVE) }
+    }
+
+    /** In the smallest window the save window scrolls: how far it is, or what went wrong, must not be below the edge. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun savingIsSeenInTheSmallestWindow() {
+        val editor = imported()
+        for ((saving, problem, text) in listOf(
+            Triple(Saving(1, 3), null, "Saving page 2 of 3…"),
+            Triple(null, "The folder can't be written to.", "The folder can't be written to."),
+        )) {
+            ScreenRender.save(ScreenRender.render(1f, 900, 640, settled = { false }, settleMs = 2_000) {
+                ScancadeTheme { EditorScreen(editor, shown, saving, problem, EditorActions(), startDialog = EditorDialog.SAVE) }
+            }, "15c-smallest-${if (saving != null) "saving" else "problem"}")
+            runDesktopComposeUiTest(width = 900, height = 640) {
+                setContent { ScancadeTheme { EditorScreen(editor, shown, saving, problem, EditorActions(), startDialog = EditorDialog.SAVE) } }
+                mainClock.advanceTimeBy(1_000)
+                onNodeWithText(text).assertIsDisplayed()
+                onNodeWithText("Cancel").assertIsDisplayed()
+            }
+        }
     }
 
     @Test

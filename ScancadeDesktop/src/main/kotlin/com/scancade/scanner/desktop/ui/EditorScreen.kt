@@ -68,6 +68,7 @@ import com.scancade.scanner.desktop.edit.EditPage
 import com.scancade.scanner.desktop.edit.Editor
 import com.scancade.scanner.desktop.edit.SaveFormat
 import com.scancade.scanner.desktop.plural
+import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.imaging.Corners
 import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.imaging.PictureFiles
@@ -101,7 +102,7 @@ class EditorActions(
     /** Back to the main screen. The editor has already asked, if changes would be lost. */
     val leave: () -> Unit = {},
     val addPictures: () -> Unit = {},
-    val save: (name: String, format: SaveFormat) -> Unit = { _, _ -> },
+    val save: (name: String, format: SaveFormat, paper: PaperSize) -> Unit = { _, _, _ -> },
 )
 
 /** How far saving has got: [done] of [total] pages made. */
@@ -124,6 +125,8 @@ fun EditorScreen(
     actions: EditorActions,
     startCropping: Boolean = false,
     startDialog: EditorDialog? = null,
+    /** The paper offered for a PDF. */
+    paper: PaperSize = PaperSize.A4,
 ) {
     var cropping by remember(editor) { mutableStateOf(startCropping) }
     var dialog by remember(editor) { mutableStateOf(startDialog) }
@@ -185,7 +188,7 @@ fun EditorScreen(
 
     when (dialog) {
         EditorDialog.SAVE -> SaveDialog(
-            editor.suggestedName, editor.pages.size, folder, saving, saveProblem,
+            editor.suggestedName, editor.pages.size, folder, paper, saving, saveProblem,
             onSave = actions.save,
             onCancel = { if (!busy) dialog = null },
         )
@@ -507,35 +510,47 @@ private fun ToolPanel(
 
 // ------------------------------------------------------------------ saving
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SaveDialog(
     suggested: String,
     pages: Int,
     folder: Path,
+    usualPaper: PaperSize,
     saving: Saving?,
     problem: String?,
-    onSave: (String, SaveFormat) -> Unit,
+    onSave: (String, SaveFormat, PaperSize) -> Unit,
     onCancel: () -> Unit,
 ) {
     var name by remember { mutableStateOf(suggested) }
     var format by remember { mutableStateOf(SaveFormat.PDF) }
+    var paper by remember { mutableStateOf(usualPaper) }
     val ready = saving == null && name.isNotBlank()
     PixelDialog(
         title = "Save ${plural(pages, "page")}",
         onDismiss = onCancel,
         icon = PixelIcons.Document,
-        modifier = Modifier.widthIn(max = 500.dp),
+        // Wide, so that the paper sizes need few rows.
+        modifier = Modifier.widthIn(max = 620.dp),
         buttons = {
             PixelButton("Cancel", onCancel, kind = ButtonKind.SECONDARY, enabled = saving == null)
-            PixelButton("Save", { onSave(name.trim(), format) }, icon = PixelIcons.Check, enabled = ready)
+            PixelButton("Save", { onSave(name.trim(), format, paper) }, icon = PixelIcons.Check, enabled = ready)
         },
     ) {
+        // Only this while saving, and a problem first of all: in a low window the rest reaches below the edge.
+        if (saving != null) {
+            Text(listOfNotNull(name.trim(), format.label, paper.label.takeIf { format == SaveFormat.PDF }).joinToString(" · "), style = MaterialTheme.typography.bodyLarge)
+            Text("Saving page ${min(saving.done + 1, saving.total)} of ${saving.total}…", style = MaterialTheme.typography.bodyMedium, color = Px.Yellow)
+            PixelProgress(progress = if (saving.total == 0) null else saving.done / saving.total.toFloat())
+            return@PixelDialog
+        }
+        if (problem != null) Text(problem, style = MaterialTheme.typography.bodyMedium, color = Px.Coral)
         Text("Name", style = MaterialTheme.typography.labelLarge, color = Px.Muted)
-        FileNameField(name, onChange = { name = it }, onDone = { if (ready) onSave(name.trim(), format) })
+        FileNameField(name, onChange = { name = it }, onDone = { if (ready) onSave(name.trim(), format, paper) })
         Text("Save as", style = MaterialTheme.typography.labelLarge, color = Px.Muted)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             SaveFormat.entries.forEach { option ->
-                PixelChip(option.label, selected = option == format, onClick = { format = option }, enabled = saving == null)
+                PixelChip(option.label, selected = option == format, onClick = { format = option })
             }
         }
         Text(
@@ -546,12 +561,16 @@ private fun SaveDialog(
             } + if (format == SaveFormat.PNG) " PNG keeps every detail, but the files are much larger than JPG." else "",
             style = MaterialTheme.typography.bodyMedium,
         )
-        Text("Saved in $folder. The files you opened are not changed.", style = MaterialTheme.typography.bodySmall, color = Px.Teal)
-        if (saving != null) {
-            Text("Saving page ${min(saving.done + 1, saving.total)} of ${saving.total}…", style = MaterialTheme.typography.bodyMedium, color = Px.Yellow)
-            PixelProgress(progress = if (saving.total == 0) null else saving.done / saving.total.toFloat())
+        if (format == SaveFormat.PDF) {
+            Text("Paper size", style = MaterialTheme.typography.labelLarge, color = Px.Muted)
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PaperSize.entries.forEach { size ->
+                    PixelChip(size.label, selected = size == paper, onClick = { paper = size })
+                }
+            }
+            Text(paper.about, style = MaterialTheme.typography.bodyMedium)
         }
-        if (problem != null && saving == null) Text(problem, style = MaterialTheme.typography.bodyMedium, color = Px.Coral)
+        Text("Saved in $folder. The files you opened are not changed.", style = MaterialTheme.typography.bodySmall, color = Px.Teal)
     }
 }
 

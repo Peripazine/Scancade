@@ -56,6 +56,29 @@ class ExporterTest {
         assertFalse(full.files.single().parentFile!!.exists())
     }
 
+    /** On every paper, the hidden text must lie on the words in the picture, or searching would mark the wrong place. */
+    @Test
+    fun thePagesOfAPdfHaveTheChosenPaper() {
+        val number = """(-?[\d.]+)"""
+        for ((w, h) in listOf(400 to 600, 600 to 400)) for (paper in PaperSize.entries) {
+            val pdf = export(ExportOptions(paper = paper), w, h).files.single().readText(Charsets.ISO_8859_1)
+            val name = "$paper, $w x $h"
+            val place = paper.place(w, h)
+            val boxes = Regex("""/MediaBox \[0 0 $number $number]""").findAll(pdf).map { it.groupValues.drop(1).map(String::toFloat) }.toList()
+            assertEquals(name, 2, boxes.size)
+            for ((pageW, pageH) in boxes) {
+                assertEquals(name, place.pageWidth, pageW, 0.01f)
+                assertEquals(name, place.pageHeight, pageH, 0.01f)
+            }
+            val (imageW, imageH, x, y) = Regex("""q $number 0 0 $number $number $number cm""").find(pdf)!!.groupValues.drop(1).map(String::toFloat)
+            assertEquals(name, listOf(place.width, place.height, place.x, place.y).map { it.toInt() }, listOf(imageW, imageH, x, y).map { it.toInt() })
+            // The first word starts one row in and stands on the second of 20 rows, as FakeReader puts it.
+            val (wordX, wordY) = Regex("""1 0 0 1 $number $number Tm \(Contact""").find(pdf)!!.groupValues.drop(1).map(String::toFloat)
+            assertEquals(name, h / 20f / w, (wordX - x) / imageW, 0.01f)
+            assertEquals(name, 1 - 1.7f / 20, (wordY - y) / imageH, 0.02f)
+        }
+    }
+
     @Test
     fun blacksOutOnlyWhatWasAsked() {
         val result = export(ExportOptions(format = ExportFormat.JPEG, redact = setOf(SensitiveType.EMAIL)))

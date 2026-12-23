@@ -1,5 +1,6 @@
 package com.scancade.scanner.desktop
 
+import com.scancade.scanner.export.PaperSize
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
@@ -12,6 +13,8 @@ data class Prefs(
     val folder: Path,
     /** Keep the same code after a restart (protocol section 5). */
     val remember: Boolean,
+    /** The paper chosen for the last PDF saved in the editor. */
+    val paper: PaperSize = PaperSize.A4,
 )
 
 /**
@@ -29,6 +32,7 @@ class SettingsStore(private val file: Path) {
             name = props.getProperty("name")?.trim()?.takeIf { it.isNotEmpty() } ?: Platform.computerName(),
             folder = props.getProperty("folder")?.let { runCatching { Paths.get(it) }.getOrNull() } ?: defaultFolder(),
             remember = props.getProperty("remember") == "true",
+            paper = PaperSize.of(props.getProperty("paper")),
         )
         return Saved(
             prefs,
@@ -44,6 +48,7 @@ class SettingsStore(private val file: Path) {
         props["name"] = prefs.name
         props["folder"] = prefs.folder.toString()
         props["remember"] = prefs.remember.toString()
+        props["paper"] = prefs.paper.name
         if (prefs.remember && pairing != null) {
             props["token"] = pairing.token
             props["key"] = pairing.keyText

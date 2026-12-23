@@ -12,6 +12,7 @@ import com.scancade.scanner.desktop.edit.PdfPages
 import com.scancade.scanner.desktop.receive.ReceivedFile
 import com.scancade.scanner.desktop.ui.ScancadeApp
 import com.scancade.scanner.export.JpegPdfWriter
+import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.imaging.ImageProcessor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -90,6 +91,12 @@ class EditorFlowTest {
 
         onNodeWithText("Save").performClick()
         waitFor("Save 1 page")
+        onNodeWithText("21 × 29.7 cm, the usual size in most countries.").assertExists()
+        onNodeWithText("PNG").performClick()
+        onNodeWithText("Paper size").assertDoesNotExist()
+        onNodeWithText("PDF").performClick()
+        onNodeWithText("Long bond").performClick()
+        onNodeWithText("8.5 × 13 inches, also called folio.").assertExists()
         // Reading the screen first plays out the "Saved" message's 4-second timer frame by frame, so
         // the message would be gone before it is looked for: from here on the clock moves only when told.
         mainClock.autoAdvance = false
@@ -101,6 +108,9 @@ class EditorFlowTest {
         assertEquals("Made-up photo.pdf", saved.name)
         assertEquals(ReceiverModel.THIS_COMPUTER, saved.device)
         assertEquals(1, PdfPages.read(Files.readAllBytes(saved.path)).size)
+        assertTrue("/MediaBox [0 0 612.00 936.00]" in Files.readAllBytes(saved.path).toString(Charsets.ISO_8859_1))
+        val prefs = SettingsStore(home.resolve("settings.properties")).load().prefs
+        assertEquals("offered again next time", PaperSize.LONG_BOND to "Test PC", prefs.paper to prefs.name)
         assertArrayEquals("the photo itself is not changed", before, Files.readAllBytes(photo))
         onNodeWithText("History").assertExists()
         onNodeWithText("Saved \"Made-up photo.pdf\".").assertExists()

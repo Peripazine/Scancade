@@ -12,6 +12,7 @@ import com.scancade.scanner.data.ScannedPage
 import com.scancade.scanner.data.categoryEnum
 import com.scancade.scanner.data.reason
 import com.scancade.scanner.export.ExportOptions
+import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.export.ExportResult
 import com.scancade.scanner.export.Exporter
 import com.scancade.scanner.reminders.ReminderScheduler
@@ -86,6 +87,7 @@ class DocumentViewModel(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val pairedComputer: StateFlow<PairingInfo?> = settings.pairedComputer
+    val paperSize: StateFlow<PaperSize> = settings.paperSize
 
     private val running = MutableStateFlow(0)
     val busy: StateFlow<Boolean> = running.map { it > 0 }.stateIn(viewModelScope, SharingStarted.Eagerly, false)
@@ -152,6 +154,8 @@ class DocumentViewModel(
     fun deleteReminder(id: Long) = work("Could not delete the reminder.") { repository.deleteReminder(id) }
 
     // ------------------------------------------------------------------ export & transfer
+
+    fun setPaperSize(value: PaperSize) = settings.setPaperSize(value)
 
     fun export(options: ExportOptions) = work("Export failed.") {
         val doc = repository.getDocument(documentId) ?: return@work

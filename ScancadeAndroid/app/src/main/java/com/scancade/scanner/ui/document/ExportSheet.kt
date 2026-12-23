@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import com.scancade.scanner.export.ExportFormat
 import com.scancade.scanner.export.ExportOptions
 import com.scancade.scanner.export.ExportQuality
+import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.smart.SensitiveType
 import com.scancade.scanner.transfer.PairingInfo
 import com.scancade.scanner.ui.pixel.ButtonKind
@@ -43,6 +44,8 @@ fun ExportSheet(
     target: ExportTarget,
     detectedTypes: Set<SensitiveType>,
     pairedComputer: PairingInfo?,
+    paper: PaperSize,
+    onPaper: (PaperSize) -> Unit,
     onDismiss: () -> Unit,
     onShare: (ExportOptions) -> Unit,
     onSendToPaired: (ExportOptions, PairingInfo) -> Unit,
@@ -59,6 +62,7 @@ fun ExportSheet(
     fun options() = ExportOptions(
         format = format,
         quality = quality,
+        paper = paper,
         searchablePdf = searchable,
         redact = if (redact) redactTypes else emptySet(),
     )
@@ -102,6 +106,15 @@ fun ExportSheet(
             }
 
             if (format == ExportFormat.PDF) {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Paper size", style = MaterialTheme.typography.labelLarge, color = Px.Muted)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PaperSize.entries.forEach { size ->
+                            PixelChip(size.label, selected = paper == size, onClick = { onPaper(size) })
+                        }
+                    }
+                    Text(paper.about, style = MaterialTheme.typography.bodySmall, color = Px.Muted)
+                }
                 PixelSwitchRow(
                     title = "Searchable PDF",
                     subtitle = "Adds the recognised text so you can search and copy it in any PDF reader.",
