@@ -19,6 +19,8 @@
   <a href="#screenshots">Screenshots</a> ·
   <a href="#features">Features</a> ·
   <a href="#privacy">Privacy</a> ·
+  <a href="#roadmap">Roadmap</a> ·
+  <a href="#disclaimer">Disclaimer</a> ·
   <a href="#build-from-source">Build</a> ·
   <a href="GUIDE.md"><b>Full guide</b></a>
 </p>
@@ -35,6 +37,11 @@ Scancade is a document scanner in two parts that work together:
 Everything happens on your own devices, in a navy and yellow pixel-art style.
 
 ## Download
+
+> [!IMPORTANT]
+> Scancade is a free personal project, provided **as is** and without any warranty. By installing or using it, you
+> accept that you do so **at your own risk**. Please read the [disclaimer](#disclaimer) first, and download Scancade
+> only from this page.
 
 | Device | File | Install |
 |---|---|---|
@@ -118,6 +125,56 @@ versions and changes are on the [Releases page](https://github.com/Peripazine/Sc
 - The **update check** reads one small public file on GitHub with the number of the newest version. It sends nothing
   about you or your scans, and can be switched off in the Settings of each app.
 - Google's ML Kit, which reads text and QR codes, may send Google usage and performance statistics.
+
+## Roadmap
+
+Planned for later versions. None of this is in the apps yet, and the order may change.
+
+### Printing
+
+- [ ] **ID photos, ready to print:** turn a formal picture into **1×1 inch**, **2×2 inch** and other common sizes.
+  Scancade crops it to the right shape, you choose how many pieces of each size you need, and it fills the sheet.
+- [ ] **IDs, front and back:** scan both sides of an ID and get a PDF in the card's real size, with both sides on one
+  page, or on two pages that line up when you print back to back.
+- [ ] **Paper sizes for PDFs:** choose A4, Letter, Legal, long bond paper (8.5 × 13 in) and more. Today every PDF page
+  is A4.
+
+### Expenses
+
+- [ ] **A better expenses spreadsheet:** a neatly laid out Excel file with totals, instead of today's plain CSV list.
+- [ ] **Save it straight to the phone**, without going through the share menu.
+
+### Saving
+
+- [ ] **Google Drive:** save scans to your own Google Drive. It will be optional: Scancade keeps working offline and
+  without an account, and nothing goes to Drive unless you choose it.
+
+### Google Play
+
+- [ ] **Play Store release:** if enough people download or support Scancade, it will come to the Google Play Store too.
+
+Smaller ideas for the phone app are in its [own README](ScancadeAndroid/README.md#roadmap).
+
+## Disclaimer
+
+By downloading, installing or using Scancade, you agree to the following:
+
+- **No warranty.** Scancade is provided "as is" and "as available", without warranties of any kind, express or
+  implied. It may contain errors, and it may change or stop being updated at any time.
+- **No liability.** As far as the law allows, the creator of Scancade is not liable for any loss or damage that comes
+  from using it or not being able to use it. This includes lost or damaged scans, wrong or missed information, and
+  problems with a device.
+- **Keep your originals and a backup.** Scans are stored only on your own devices. Uninstalling the phone app deletes
+  the scans in it, and nobody can bring them back for you.
+- **Check the results.** Names, dates, totals, reminders and the text that is read can be wrong, and **Hide personal
+  info** can miss something. Look over every document before you rely on it or share it.
+- **You are responsible for what you scan.** Only scan, share and print documents you have the right to use, and
+  follow the law where you live. Never use Scancade to forge or misuse IDs or other documents.
+- **Official downloads only.** The creator answers for no copy of Scancade from another website or person: it may have
+  been changed.
+
+Scancade is an independent project. It isn't made, endorsed or checked by Google, Microsoft or any other company named
+on this page. If you don't agree with this disclaimer, please don't install or use Scancade.
 
 ## Build from source
 

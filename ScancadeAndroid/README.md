@@ -167,6 +167,9 @@ To add words of your own, add them to `title-words.txt` or `cebuano-words.txt` t
 
 ## Roadmap
 
+The main plans are in the [front page's roadmap](../README.md#roadmap): ID photos and IDs ready to print, paper sizes,
+a better expenses spreadsheet and saving to Google Drive. The ideas below come on top of those.
+
 **Desktop app.** Done for Windows (`../ScancadeDesktop`): receives scans and edits pages. Later:
 send files from the computer to the phone.
 
@@ -176,8 +179,7 @@ send files from the computer to the phone.
 - App lock with fingerprint / face
 - More OCR scripts (ML Kit has Chinese, Japanese, Korean, Devanagari models)
 - On-device translation of page text (ML Kit Translate)
-- ID card mode: front and back on one page
-- Optional backup to the user's own Google Drive / OneDrive
+- Optional backup to the user's own OneDrive
 - Home-screen widget: "Scan" and "Upcoming expiries"
 
 ## Notes
