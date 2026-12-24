@@ -109,25 +109,28 @@ The debug build is several times slower than the released app. To test and time 
 ## Making a release
 
 The release build is shrunk (R8) and not debuggable. Gradle leaves it unsigned; it is signed by hand
-so that the key's password is only ever typed, never stored. First put the finished `Scancade-Windows-Setup.exe` of the
-same release into a folder, here `dist`, because its size and SHA-256 are signed too:
+so that the key's password is only ever typed, never stored. First put the finished `Scancade-Windows-Setup-0.31.0.exe`
+and `Scancade-Windows-Portable-0.31.0.zip` of the same release into a folder, here `dist`, because the size and SHA-256 of
+the installer are signed too:
 
 ```
 ./gradlew assembleRelease
 cd ..
 zipalign -p -f 4 ScancadeAndroid/app/build/outputs/apk/release/app-release-unsigned.apk Scancade-aligned.apk
-java -cp <build-tools>/lib/apksigner.jar ScancadeAndroid/tools/SignRelease.java ks=<path to scancade-release.jks> aligned=Scancade-aligned.apk dist=<dist> release=v0.40.2 android=0.40.2 desktop=0.30.2
-apksigner verify --print-certs <dist>/Scancade-Android.apk
+java -cp <build-tools>/lib/apksigner.jar ScancadeAndroid/tools/SignRelease.java ks=<path to scancade-release.jks> aligned=Scancade-aligned.apk dist=<dist> release=v0.41.0 android=0.41.0 desktop=0.31.0
+apksigner verify --print-certs <dist>/Scancade-Android-0.41.0.apk
 ```
 
-`tools/SignRelease.java` asks for the password once and writes two files into `dist`: `Scancade-Android.apk` and
-`latest.json`. Upload both to the GitHub release `v0.40.2` under these names, with the installer and the zip of the desktop
-app, so the download links in the guide keep working. Don't change any of the files afterwards.
+`tools/SignRelease.java` asks for the password once and writes `Scancade-Android-0.41.0.apk` and `latest.json` into `dist`,
+and a copy of the app, the installer and the zip without the version in their names. Upload all seven files to the GitHub
+release `v0.41.0` and don't change any of them afterwards. **The three plain names must stay:** Scancade before 0.41.0
+(0.31.0 on the computer) knows no others, and couldn't update itself without them. On GitHub they get a label that
+says so (`gh release create … "Scancade-Android.apk#For older versions: Android"`).
 
 `latest.json` is what both apps read to find updates:
 
 ```json
-{"android": "0.40.2", "desktop": "0.30.2", "signed": "{\"release\": \"v0.40.2\", …, \"files\": {…}}", "signature": "…"}
+{"android": "0.41.0", "desktop": "0.31.0", "signed": "{\"release\": \"v0.41.0\", …, \"files\": {…}}", "signature": "…"}
 ```
 
 `signed` holds the versions, the tag of the release, the size and SHA-256 of both files, and what is new; `signature` is made from

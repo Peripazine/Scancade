@@ -52,7 +52,7 @@ sealed interface DownloadState {
 class UpdateDownload(
     /** "android" or "desktop". */
     private val app: String,
-    /** The file of the release that this app wants. */
+    /** The file of the release that this app wants, without the version in its name. */
     private val file: String,
     private val current: String,
     private val folder: File,
@@ -193,8 +193,11 @@ class UpdateDownload(
             val signed = signed(answer, key())
             val version = signed.getString(app).also { require(Updates.isVersion(it)) }
             val tag = signed.getString("release")
-            val about = signed.getJSONObject("files").getJSONObject(file)
-            return Release(version, Updates.address(tag, file), about.getLong("size"), about.getString("sha256"))
+            val files = signed.getJSONObject("files")
+            // Versions before 0.41.0 and 0.31.0 know only the plain names, which releases have as well.
+            val name = Updates.named(file, version).takeIf { files.has(it) } ?: file
+            val about = files.getJSONObject(name)
+            return Release(version, Updates.address(tag, name), about.getLong("size"), about.getString("sha256"))
         } catch (e: JSONException) {
             throw notReal()
         } catch (e: StackOverflowError) {

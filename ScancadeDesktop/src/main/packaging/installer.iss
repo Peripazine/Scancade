@@ -46,7 +46,7 @@ WizardImageFile=installer-panel-*.png
 Compression=lzma2/max
 SolidCompression=yes
 OutputDir={#Output}
-OutputBaseFilename=Scancade-Windows-Setup
+OutputBaseFilename=Scancade-Windows-Setup-{#AppVersion}
 
 [Messages]
 ConfirmUninstall=Remove %1 from this computer now?

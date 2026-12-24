@@ -94,7 +94,7 @@ class ReceiveActions(
     val showProperties: (ReceivedFile) -> Unit = {},
     /** Asks first, then moves the files to the Recycle Bin. */
     val delete: (List<ReceivedFile>) -> Unit = {},
-    /** For files that can't be found: takes them off the list. */
+    /** Takes them off the list. The files themselves stay where they are. */
     val forget: (List<ReceivedFile>) -> Unit = {},
     /** Asks first, then empties the list; the files stay. */
     val clearHistory: () -> Unit = {},
@@ -167,6 +167,8 @@ fun ReceiveScreen(
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                         // In a small window the name of a file needs the room more than the word on a button.
                         val roomy = maxWidth >= 620.dp
+                        // With every button, a name still needs some room beside them.
+                        val wide = maxWidth >= 680.dp
                         LazyColumn(
                             Modifier.fillMaxSize().padding(end = 14.dp),
                             state = list,
@@ -175,7 +177,7 @@ fun ReceiveScreen(
                         ) {
                             for (entry in entries) {
                                 if (!entry.isGroup) {
-                                    item(entry.id) { entry.files.single().let { FileRow(it, exists(it.path), now, roomy, actions) } }
+                                    item(entry.id) { entry.files.single().let { FileRow(it, exists(it.path), now, roomy, wide, actions) } }
                                     continue
                                 }
                                 val open = entry.id in unfolded.value
@@ -185,7 +187,7 @@ fun ReceiveScreen(
                                     }
                                 }
                                 if (open) items(entry.files, key = { it.id }) { file ->
-                                    FileRow(file, exists(file.path), now, roomy, actions, Modifier.padding(start = if (roomy) 28.dp else 10.dp))
+                                    FileRow(file, exists(file.path), now, roomy, wide, actions, Modifier.padding(start = if (roomy) 28.dp else 10.dp))
                                 }
                             }
                         }
@@ -529,7 +531,7 @@ private fun EntryRow(
                 )
             }
         }
-        buttons()
+        Row(horizontalArrangement = Arrangement.spacedBy(if (roomy) 6.dp else 4.dp), verticalAlignment = Alignment.CenterVertically, content = buttons)
     }
 }
 
@@ -554,16 +556,13 @@ private fun GroupRow(
         val (arrow, says) = if (open) PixelIcons.ArrowUp to "Hide files" else PixelIcons.ArrowDown to "Show files"
         if (roomy) PixelButton(says, toggle, icon = arrow, kind = ButtonKind.SECONDARY) else PixelIconButton(arrow, says, toggle, tint = Px.Yellow)
         PixelIconButton(PixelIcons.Folder, "Open their folder", { actions.openFolderOf(entry.files) }, enabled = exists)
-        if (exists) {
-            PixelIconButton(PixelIcons.Trash, "Delete all ${entry.files.size}", { actions.delete(entry.files) }, tint = Px.Coral)
-        } else {
-            PixelIconButton(PixelIcons.Trash, "Remove all ${entry.files.size} from history", { actions.forget(entry.files) }, tint = Px.Coral)
-        }
+        PixelIconButton(PixelIcons.Cross, "Clear from history (the ${entry.files.size} files stay)", { actions.forget(entry.files) })
+        if (exists) PixelIconButton(PixelIcons.Trash, "Delete all ${entry.files.size}", { actions.delete(entry.files) }, tint = Px.Coral)
     }
 }
 
 @Composable
-private fun FileRow(file: ReceivedFile, exists: Boolean, now: LocalDateTime, roomy: Boolean, actions: ReceiveActions, modifier: Modifier = Modifier) {
+private fun FileRow(file: ReceivedFile, exists: Boolean, now: LocalDateTime, roomy: Boolean, wide: Boolean, actions: ReceiveActions, modifier: Modifier = Modifier) {
     val about = if (exists) "${formatWhen(file.receivedAt, now)} · ${file.device}" else null
     EntryRow(iconFor(file), file.name, file.size, about, roomy, modifier) {
         if (roomy) {
@@ -574,13 +573,11 @@ private fun FileRow(file: ReceivedFile, exists: Boolean, now: LocalDateTime, roo
         if (actions.canEdit(file)) {
             PixelIconButton(PixelIcons.Pencil, "Edit (saved as a new file)", { actions.editFile(file) }, enabled = exists)
         }
-        PixelIconButton(PixelIcons.Folder, "Show in folder", { actions.showFile(file) }, enabled = exists)
+        // In a small window the name needs the room, and Properties can show the folder, too.
+        if (wide) PixelIconButton(PixelIcons.Folder, "Show in folder", { actions.showFile(file) }, enabled = exists)
         PixelIconButton(PixelIcons.Info, "Properties", { actions.showProperties(file) })
-        if (exists) {
-            PixelIconButton(PixelIcons.Trash, "Delete", { actions.delete(listOf(file)) }, tint = Px.Coral)
-        } else {
-            PixelIconButton(PixelIcons.Trash, "Remove from history", { actions.forget(listOf(file)) }, tint = Px.Coral)
-        }
+        PixelIconButton(PixelIcons.Cross, "Clear from history (the file stays)", { actions.forget(listOf(file)) })
+        if (exists) PixelIconButton(PixelIcons.Trash, "Delete", { actions.delete(listOf(file)) }, tint = Px.Coral)
     }
 }
 

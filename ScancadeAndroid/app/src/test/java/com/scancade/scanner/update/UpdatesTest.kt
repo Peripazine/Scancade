@@ -354,6 +354,8 @@ class UpdatesTest {
 
     @Test
     fun theDownloadsAreOnlyOnGitHub() {
-        assertEquals("https://github.com/Peripazine/Scancade/releases/latest/download/Scancade-Android.apk", Updates.download("Scancade-Android.apk"))
+        assertEquals("https://github.com/Peripazine/Scancade/releases/latest/download/latest.json", Updates.download("latest.json"))
+        assertEquals("Scancade-Android-0.41.0.apk", Updates.named("Scancade-Android.apk", "0.41.0"))
+        assertEquals("Scancade-Windows-Setup-1.10.exe", Updates.named("Scancade-Windows-Setup.exe", "1.10"))
     }
 }

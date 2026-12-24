@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "com.scancade.scanner"
-version = "0.30.2"
+version = "0.31.0"
 
 dependencies {
     implementation(compose.desktop.currentOs)
@@ -101,7 +101,7 @@ compose.desktop {
 }
 
 // Makes the installer people download, with Inno Setup (jrsoftware.org, or "winget install JRSoftware.InnoSetup"):
-// build/installer/Scancade-Windows-Setup.exe. What it does is in src/main/packaging/installer.iss.
+// build/installer/Scancade-Windows-Setup-<version>.exe. What it does is in src/main/packaging/installer.iss.
 tasks.register<Exec>("packageSetup") {
     group = "distribution"
     description = "Makes the Windows installer in build/installer"

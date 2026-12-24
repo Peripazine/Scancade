@@ -80,10 +80,13 @@ import javax.swing.SwingUtilities
 
 enum class Screen { RECEIVE, SETTINGS, EDIT, CAMERA, ID_PHOTO }
 
-const val VERSION = "0.30.2"
+const val VERSION = "0.31.0"
 
 /** How often an open window sees whether a day has passed since the last look for a newer version. */
 private const val LOOK_AGAIN_MS = 60 * 60 * 1000L
+
+/** Two clicks within this time were meant as one. */
+private const val DOUBLE_CLICK_NS = 500_000_000L
 
 /** The camera is open to take photos into the folder [work]: for the editor [into], or else for something new. */
 private class CameraTask(val use: CameraUse, val work: Path, val into: Editor?) {
@@ -209,15 +212,15 @@ fun ScancadeApp(
             if (download != null) {
                 download.start()
             } else {
-                browse(Updates.download("Scancade-Windows-Portable.zip"))
-                notice = Notice("Your browser downloads the new version. Close Scancade, then replace its folder with the one in the zip.", problem = false)
+                browse(Updates.NEWS)
+                notice = Notice("Your browser opens the download page. Take the Portable zip under Assets, close Scancade, then replace its folder with the one in the zip.", problem = false)
             }
         },
         cancel = { download?.cancel() },
         install = ::install,
         useBrowser = {
-            browse(Updates.download("Scancade-Windows-Setup.exe"))
-            notice = Notice("Your browser downloads the installer. Open it and choose Update.", problem = false)
+            browse(Updates.NEWS)
+            notice = Notice("Your browser opens the download page. Take the Setup file under Assets, open it and choose Update.", problem = false)
         },
         showNews = { updates?.news().orEmpty().let { if (it.isEmpty()) browse(Updates.NEWS) else news = it } },
         later = { updates?.later() },
@@ -259,6 +262,16 @@ fun ScancadeApp(
     val showPlace: (Path) -> Unit = { folder -> Platform.openFolder(folder) { complain("Windows couldn't open the folder: $it") } }
     val showFile: (ReceivedFile) -> Unit = { file -> Platform.showInFolder(file.path) { complain("Windows couldn't show \"${file.name}\": $it") } }
     val openFolder = { showPlace(prefs.folder) }
+    // The entries below move up at once, so the second click of a double click would clear the next one as well.
+    var clearedAt by remember { mutableStateOf<Long?>(null) }
+    fun clearFromHistory(files: List<ReceivedFile>) {
+        val time = System.nanoTime()
+        if (clearedAt?.let { time - it < DOUBLE_CLICK_NS } == true) return
+        clearedAt = time
+        model.forget(files)
+        val what = files.singleOrNull()?.let { "\"${it.name}\" is" } ?: "${files.size} files are"
+        notice = Notice("$what off the list. ${if (files.size == 1) "The file stays" else "The files stay"} in the folder.", problem = false)
+    }
     val askToClear = { if (model.received.value.isNotEmpty()) confirm = Confirm.ClearHistory }
 
     /** Photos that aren't needed any more. */
@@ -544,7 +557,7 @@ fun ScancadeApp(
                         showFile = showFile,
                         showProperties = { properties = it },
                         delete = { files -> confirm = Confirm.Delete(files) },
-                        forget = model::forget,
+                        forget = ::clearFromHistory,
                         clearHistory = askToClear,
                         openFolder = openFolder,
                         openFolderOf = { files -> showPlace(files.map { it.path.parent }.distinct().singleOrNull() ?: prefs.folder) },

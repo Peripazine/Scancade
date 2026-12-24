@@ -210,8 +210,11 @@ class Updates(
         /** The newest release: what changed, and every file. */
         const val NEWS = "https://github.com/Peripazine/Scancade/releases/latest"
 
-        /** The address of a [file] of the newest release. The names never change. */
+        /** The address of a [file] of the newest release, for one that has the same name in every release. */
         fun download(file: String) = "$NEWS/download/$file"
+
+        /** What [file] is called in a release: Scancade-Android.apk of 0.41.0 is Scancade-Android-0.41.0.apk. */
+        fun named(file: String, version: String) = file.substringBeforeLast('.') + "-$version." + file.substringAfterLast('.')
 
         /** The address of a [file] of one release, by its [tag]: that never turns into another version meanwhile. */
         fun address(tag: String, file: String): String {

@@ -7,6 +7,7 @@ import java.io.InputStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.nio.file.StandardCopyOption;
 import java.security.KeyStore;
 import java.security.MessageDigest;
 import java.security.PrivateKey;
@@ -28,11 +29,14 @@ import java.util.regex.Pattern;
  *   java -cp <Android SDK>/build-tools/35.0.0/lib/apksigner.jar SignRelease.java
  *     ks=<scancade-release.jks> aligned=<zipaligned, unsigned APK> dist=<folder> release=v0.14.0 android=0.14.0 desktop=0.9.0
  *
- * The folder must hold the finished Scancade-Windows-Setup.exe. Scancade-Android.apk and latest.json are written to it.
+ * The folder must hold the finished Scancade-Windows-Setup-0.9.0.exe and Scancade-Windows-Portable-0.9.0.zip.
+ * Scancade-Android-0.14.0.apk and latest.json are written to it. So is a copy of each file without the version in its
+ * name: Scancade before 0.41.0 on Android and 0.31.0 on Windows looks for those when it updates itself.
  */
 public class SignRelease {
     private static final String APK = "Scancade-Android.apk";
     private static final String SETUP = "Scancade-Windows-Setup.exe";
+    private static final String PORTABLE = "Scancade-Windows-Portable.zip";
 
     public static void main(String[] args) throws Exception {
         Map<String, String> given = new HashMap<>();
@@ -49,8 +53,10 @@ public class SignRelease {
         }
         if (!given.get("release").startsWith("v")) stop("The release must look like v0.14.0.");
         Path dist = Paths.get(given.get("dist"));
-        Path setup = dist.resolve(SETUP);
-        if (!Files.isRegularFile(setup)) stop(setup + " is missing.");
+        Path apk = dist.resolve(named(APK, given.get("android")));
+        Path setup = dist.resolve(named(SETUP, given.get("desktop")));
+        Path portable = dist.resolve(named(PORTABLE, given.get("desktop")));
+        for (Path file : List.of(setup, portable)) if (!Files.isRegularFile(file)) stop(file + " is missing.");
 
         String news = "{\"android\":" + json(news("ScancadeAndroid/app/src/main/assets/whats-new.txt", given.get("android")))
             + ",\"desktop\":" + json(news("ScancadeDesktop/src/main/resources/whats-new.txt", given.get("desktop"))) + "}";
@@ -63,17 +69,19 @@ public class SignRelease {
             stop("This is not the key the apps check updates with (RELEASE_KEY in UpdateDownload.kt).");
         }
 
-        File apk = dist.resolve(APK).toFile();
         ApkSigner.SignerConfig signer = new ApkSigner.SignerConfig.Builder("scancade", key, List.of(certificate)).build();
         new ApkSigner.Builder(List.of(signer))
             .setInputApk(new File(given.get("aligned")))
-            .setOutputApk(apk)
+            .setOutputApk(apk.toFile())
             .setV4SigningEnabled(false)
             .build()
             .sign();
+        Files.copy(apk, dist.resolve(APK), StandardCopyOption.REPLACE_EXISTING);
+        Files.copy(setup, dist.resolve(SETUP), StandardCopyOption.REPLACE_EXISTING);
+        Files.copy(portable, dist.resolve(PORTABLE), StandardCopyOption.REPLACE_EXISTING);
 
         String text = "{\"release\":\"" + given.get("release") + "\",\"android\":\"" + given.get("android") + "\",\"desktop\":\"" + given.get("desktop")
-            + "\",\"files\":{" + about(apk.toPath()) + "," + about(setup) + "},\"news\":" + news + "}";
+            + "\",\"files\":{" + about(apk) + "," + about(setup) + "," + about(dist.resolve(APK)) + "," + about(dist.resolve(SETUP)) + "},\"news\":" + news + "}";
         Signature signature = Signature.getInstance("SHA256withRSA");
         signature.initSign(key);
         signature.update(text.getBytes("UTF-8"));
@@ -84,7 +92,13 @@ public class SignRelease {
         if (latest.length() > 40_000) stop("latest.json would be too long. Shorten the two whats-new.txt.");
         Files.write(dist.resolve("latest.json"), latest.getBytes("UTF-8"));
         System.out.println();
-        System.out.println("Signed " + APK + " and latest.json for " + given.get("release") + ".");
+        System.out.println("Signed " + apk.getFileName() + " and latest.json for " + given.get("release") + ".");
+    }
+
+    /** The same as Updates.named in the apps. */
+    private static String named(String file, String version) {
+        int dot = file.lastIndexOf('.');
+        return file.substring(0, dot) + "-" + version + file.substring(dot);
     }
 
     private static PrivateKey key;

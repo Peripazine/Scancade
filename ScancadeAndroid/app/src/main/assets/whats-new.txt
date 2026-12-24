@@ -1,3 +1,10 @@
+0.41.0
+- Major update! The biggest additions since 0.16.1:
+- IDs, front and back: scan both sides and print them in their real size, on one page or back to back.
+- Custom layout: drag, resize and turn your scans on the page, on any paper or a size you type in cm or inches.
+- See it first: sharing or sending a scan shows how the file will look.
+- Every button can be reached on small and large phones.
+
 0.40.2
 - Nothing new on the phone. Scancade Desktop 0.30.2 shows files that you sent together as one entry in its History.
 

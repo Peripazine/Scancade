@@ -19,7 +19,7 @@ cd ScancadeDesktop
 .\gradlew.bat run                    # opens the app
 .\gradlew.bat test                   # all tests, plus pictures of every screen in build\screens
 .\gradlew.bat createDistributable    # a stand-alone app: build\compose\binaries\main\app\Scancade\Scancade.exe
-.\gradlew.bat packageSetup           # the installer: build\installer\Scancade-Windows-Setup.exe
+.\gradlew.bat packageSetup           # the installer: build\installer\Scancade-Windows-Setup-<version>.exe
 ```
 
 The `Scancade` folder made by `createDistributable` carries its own Java, so it runs on a computer
@@ -39,10 +39,9 @@ and `/SILENT` alone keeps the settings. When Scancade updates itself, it starts 
 
 **For a release:** raise `version` in `build.gradle.kts` and `VERSION` in `App.kt`, and write what is new at the top of
 `src/main/resources/whats-new.txt`, which people see in the app before and after the update; never change `AppId`
-in `installer.iss`, or the new installer won't find the old one. Upload the installer as
-`Scancade-Windows-Setup.exe` and the zipped `Scancade` folder as `Scancade-Windows-Portable.zip`, so
-the download links in the guide keep working. Zip it with `jar cfM Scancade-Windows-Portable.zip -C build\compose\binaries\main\app Scancade`:
-zips made by Windows PowerShell have backslashes in their names, which some programs can't unpack.
+in `installer.iss`, or the new installer won't find the old one. A release needs the installer,
+`Scancade-Windows-Setup-0.31.0.exe`, and the zipped `Scancade` folder, `Scancade-Windows-Portable-0.31.0.zip`.
+Zip it with `jar cfM Scancade-Windows-Portable-0.31.0.zip -C build\compose\binaries\main\app Scancade`: zips made by Windows PowerShell have backslashes in their names, which some programs can't unpack.
 
 Every release, of either app, also needs a file `latest.json`, which is where the apps look for updates. It holds the
 newest version of both, and the size and SHA-256 of the files, signed with the release key: Scancade installs nothing
@@ -76,7 +75,7 @@ it and prints the memory and processor time it takes: waiting, editing, and afte
    hides it), and point the camera at it.
 4. Files land in `Downloads\Scancade` (change it with **Change…** at the bottom or in Settings) and
    appear in the **History**, each with **Open**, a folder button that shows it in Explorer, an
-   **i** button for its properties, and a red bin button that deletes it. A scan sent as several pictures gets a folder of its own there, named
+   **i** button for its properties, a **×** that takes it off the list, and a red bin button that deletes it. A scan sent as several pictures gets a folder of its own there, named
    after the scan; a second one with the same name becomes "Name (1)". The phone app has to be 0.10.0 or newer.
 
 ## History, Delete and Clear
@@ -86,17 +85,19 @@ it and prints the memory and processor time it takes: waiting, editing, and afte
   names, sizes and times only, the newest 1000).
 - Files that were sent together, or saved in one go, are **one entry** with their number and size together. It is
   called like their folder, or like the first file "and 3 more". **Show files** lists each of them with its own buttons;
-  the red bin on the entry asks, then deletes them all. Files received before 0.30.2 are together only if they have a
+  the × clears them all from the list, and the red bin on the entry asks, then deletes them all. Files received before 0.30.2 are together only if they have a
   folder of their own.
 - **Properties** (the **i** on a file) shows its name, type, size, the pages and paper of a PDF or the pixels of a
   picture, when it arrived, which phone sent it, and its folder. The words can be selected and copied.
 - **Delete** (the red bin on a file) asks first, then moves the file to the Recycle Bin, so it can
   still be put back from there. A file that is open in another program can't be deleted; the app says so.
+- **Clear one entry** (the × on it) takes it off the list at once and says so. Its files stay in their folder, so nothing
+  is asked. The second click of a double click is left out, or it would clear the entry below as well.
 - **Clear history** (above the list, or in Settings) asks first, then empties the list. The files
   themselves stay in their folder.
 - A file you delete or move in Explorer leaves the list by itself within a couple of seconds, also
   when it happened while Scancade was closed. A file on a USB stick or network drive that isn't
-  connected stays listed as "Not found" until the drive is back; its bin button takes it off the list.
+  connected stays listed as "Not found" until the drive is back; its × takes it off the list.
 
 ## Editing and importing pictures
 
@@ -135,8 +136,8 @@ always makes a new file in the save folder, and it joins the History as coming f
   least half of the time. Without a drawn picture no new ones are made, so a hidden window does little.
 - **IDs** makes ID photos (the face is found by Windows) and copies of IDs, front and back, with the phone's own layout code.
 - Nothing had to be added to the app for this: camera, text and faces are parts of Windows, called through JNA
-  (`desktop/windows`). **It has only been tried with films in the formats webcams send, not with a real camera**: the computer
-  it was made on has none.
+  (`desktop/windows`). It has been tried with a real webcam; the tests use films in the
+  formats that webcams send, because not every computer that builds this has one.
 
 **Remember this phone** (Settings) keeps the same code after restarts, so the phone can send
 without scanning again. **New code** (the round arrow beside the eye) or **Forget phone** makes a
@@ -209,7 +210,7 @@ fresh code; a phone that saw the old one can no longer send.
   cut-off files, hang-ups, stalls, size limits, name clashes, folder escapes.
 - **ScreensTest**: draws every screen and state into `build\screens` at 150 % and 100 %, and reads
   the QR code back from the drawn pixels.
-- **HistoryTest**: the history after a restart, files sent together, Delete, a failed Delete, Clear history, files deleted
+- **HistoryTest**: the history after a restart, files sent together, Delete, a failed Delete, clearing one entry or all, files deleted
   or moved in the folder (also while Scancade was closed), unplugged drives, a damaged history file.
 - **FileDetailsTest**: what Properties say about pictures, PDFs, damaged files and files that are gone.
 - **OpeningSizeTest**: the window opens no larger than the screen, and the code and every button fit in it.

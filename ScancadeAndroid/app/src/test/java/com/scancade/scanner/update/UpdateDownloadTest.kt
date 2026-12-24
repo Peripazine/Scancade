@@ -70,7 +70,7 @@ class UpdateDownloadTest {
         val download = download()
         assertEquals(DownloadState.Idle, download.state.value)
         assertEquals(DownloadState.Ready("0.14.0"), download.finish())
-        assertEquals(listOf("https://github.com/Peripazine/Scancade/releases/download/v0.14.0/Scancade-Android.apk"), asked)
+        assertEquals(listOf("https://github.com/Peripazine/Scancade/releases/download/v0.14.0/Scancade-Android-0.14.0.apk"), asked)
         assertEquals(listOf("0.14.0-Scancade-Android.apk"), kept())
         assertArrayEquals(content, download.checked()!!.readBytes())
         assertTrue("goes on by itself", download.takeUntouched())
@@ -79,6 +79,20 @@ class UpdateDownloadTest {
         assertEquals(DownloadState.Ready("0.14.0"), download.finish())
         assertEquals(DownloadState.Ready("0.14.0"), download().finish())
         assertEquals(1, asked.size)
+    }
+
+    /** As in releases before 0.41.0, or with only the new names once nobody has an older version any more. */
+    @Test
+    fun findsTheFileWithAndWithoutTheVersionInItsName() {
+        listOf("Scancade-Android.apk", "Scancade-Android-0.14.0.apk").forEach { name ->
+            answer = { TestRelease("0.14.0", "Scancade-Android.apk", content, names = listOf(name)).answer() }
+            assertEquals(DownloadState.Ready("0.14.0"), download().finish())
+            assertEquals("https://github.com/Peripazine/Scancade/releases/download/v0.14.0/$name", asked.last())
+            folder.deleteRecursively()
+        }
+        answer = { TestRelease("0.14.0", "Scancade-Android.apk", content, names = listOf("Scancade-Android-0.13.0.apk")).answer() }
+        assertRefused("only another version's file", download().finish())
+        assertEquals(2, asked.size)
     }
 
     @Test

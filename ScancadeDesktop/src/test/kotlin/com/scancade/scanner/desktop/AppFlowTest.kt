@@ -173,6 +173,29 @@ class AppFlowTest {
     }
 
     @Test
+    fun oneEntryCanBeClearedAndItsFilesStay() = runComposeUiTest {
+        val files = listOf(arrive("Sample A.pdf"), arrive("Sample B.pdf"), arrive("Sample C.pdf"))
+        setContent { ScancadeApp(model, null) }
+        val clear = "Clear from history (the file stays)"
+        onAllNodesWithContentDescription(clear).assertCountEquals(3)
+        mainClock.autoAdvance = false
+        onAllNodesWithContentDescription(clear)[0].performClick()
+        mainClock.advanceTimeByFrame()
+        // The other half of a double click finds the next entry in the same place.
+        onAllNodesWithContentDescription(clear)[0].performClick()
+        mainClock.advanceTimeByFrame()
+        assertEquals(listOf("Sample B.pdf", "Sample A.pdf"), model.received.value.map { it.name })
+        onNodeWithText("\"Sample C.pdf\" is off the list. The file stays in the folder.").assertExists()
+        Thread.sleep(550)
+        onAllNodesWithContentDescription(clear)[0].performClick()
+        mainClock.advanceTimeByFrame()
+        assertEquals(listOf("Sample A.pdf"), model.received.value.map { it.name })
+        assertTrue(files.all { Files.exists(it.path) })
+        assertTrue(recycled.isEmpty())
+        assertEquals("also after a restart", listOf("Sample A.pdf"), HistoryStore(home.resolve("history.json")).load().map { it.name })
+    }
+
+    @Test
     fun propertiesTellAboutAFileAndCloseWhenItIsGone() = runComposeUiTest {
         arrive("Sample A.pdf")
         val newer = arrive("Sample B.pdf")

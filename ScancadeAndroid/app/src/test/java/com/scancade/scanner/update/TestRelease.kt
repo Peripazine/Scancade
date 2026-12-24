@@ -17,10 +17,12 @@ class TestRelease(
     /** Written like whats-new.txt, the same for both apps. Null for a release from before there were any. */
     private val news: String? = null,
     private val sha256: String = MessageDigest.getInstance("SHA-256").digest(content).joinToString("") { "%02x".format(it) },
+    /** Releases have each file twice: with the version in its name, and without it for older versions of the app. */
+    private val names: List<String> = listOf(Updates.named(file, version), file),
 ) {
     val text: String = JSONObject()
         .put("release", tag).put("android", version).put("desktop", version)
-        .put("files", JSONObject().put(file, JSONObject().put("size", content.size).put("sha256", sha256)))
+        .put("files", JSONObject().apply { names.forEach { put(it, JSONObject().put("size", content.size).put("sha256", sha256)) } })
         .apply { if (news != null) put("news", JSONObject().put("android", news).put("desktop", news)) }
         .toString()
 

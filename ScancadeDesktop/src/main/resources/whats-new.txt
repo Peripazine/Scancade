@@ -1,3 +1,11 @@
+0.31.0
+- Major update! The biggest additions since 0.11.1:
+- Camera, ID photos and IDs, front and back, right on your computer, also with a USB camera.
+- Import and Save have windows of their own, with large previews of every page.
+- Custom layout and custom paper size, in cm or inches. PDFs you save can be searched.
+- History: files sent together are one entry, and the i button shows a file's properties.
+- New: the × button clears one entry from the History. Its files stay in the folder.
+
 0.30.2
 - History: files that were sent together are one entry. Show files lists each of them, with its own buttons.
 - History: the new i button shows a file's properties, such as its type, size, pages, paper, when it arrived and which phone sent it.

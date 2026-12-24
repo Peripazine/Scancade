@@ -12,9 +12,9 @@ scans stay on your devices.
 
 ## Quick start
 
-1. **Phone:** on the phone, download [`Scancade-Android.apk`][apk], open it, allow installing when
+1. **Phone:** on the phone, download [`Scancade-Android-0.41.0.apk`][apk], open it, allow installing when
    Android asks, and tap **Install**.
-2. **Computer:** download [`Scancade-Windows-Setup.exe`][setup] and open it. If Windows warns, click
+2. **Computer:** download [`Scancade-Windows-Setup-0.31.0.exe`][setup] and open it. If Windows warns, click
    **More info › Run anyway**. Click **Next**, **Next**, **Install** and **Finish**: Scancade opens, and
    when Windows asks, allow it on **Private networks**.
 3. **Send a scan:** put both on the same Wi-Fi. On the phone, scan a page, open it, tap the computer
@@ -23,9 +23,9 @@ scans stay on your devices.
 
 The rest of this guide explains each step and every screen.
 
-[apk]: https://github.com/Peripazine/Scancade/releases/latest/download/Scancade-Android.apk
-[setup]: https://github.com/Peripazine/Scancade/releases/latest/download/Scancade-Windows-Setup.exe
-[portable]: https://github.com/Peripazine/Scancade/releases/latest/download/Scancade-Windows-Portable.zip
+[apk]: https://github.com/Peripazine/Scancade/releases/download/v0.41.0/Scancade-Android-0.41.0.apk
+[setup]: https://github.com/Peripazine/Scancade/releases/download/v0.41.0/Scancade-Windows-Setup-0.31.0.exe
+[portable]: https://github.com/Peripazine/Scancade/releases/download/v0.41.0/Scancade-Windows-Portable-0.31.0.zip
 [releases]: https://github.com/Peripazine/Scancade/releases/latest
 
 **Contents**
@@ -45,24 +45,22 @@ The rest of this guide explains each step and every screen.
 
 | For | File |
 |---|---|
-| Android phones and tablets, Android 8.0 or newer | [`Scancade-Android.apk`][apk] |
-| Windows 10 or 11, 64-bit | [`Scancade-Windows-Setup.exe`][setup] (installer, recommended) |
-| Windows, without installing | [`Scancade-Windows-Portable.zip`][portable] |
+| Android phones and tablets, Android 8.0 or newer | [`Scancade-Android-0.41.0.apk`][apk] |
+| Windows 10 or 11, 64-bit | [`Scancade-Windows-Setup-0.31.0.exe`][setup] (installer, recommended) |
+| Windows, without installing | [`Scancade-Windows-Portable-0.31.0.zip`][portable] |
 
-The links always give the newest finished version. All files, and what changed in each version, are on the
-[Releases page][releases].
+The number in a file's name is its version. All files, and what changed in each version, are on the
+[Releases page][releases]. The files without a number there are the same ones once more: older versions of Scancade need
+them to update themselves, and you don't need to download them.
 
-**0.40.2 is a pre-release.** These parts of the guide are only about that version (0.30.2 on the computer): the ID front
-and back, the layouts of a PDF, paper sizes of your own, the preview of a file, and on the computer the camera, IDs, ID photos, the text on the
-pages, the hidden QR code, the window for choosing pictures, and the properties and grouped files in the History. To try it, get
-the files from [its own page](https://github.com/Peripazine/Scancade/releases/tag/v0.40.2) and install them over the
-version you have. Your scans and settings stay.
+**0.41.0 is a major update** (0.31.0 on the computer). If you have an older version, **Update** in the app brings it, or
+install the new file over the old version. Your scans and settings stay.
 
 ---
 
 ## 2. Install on your phone
 
-1. On the phone, download [`Scancade-Android.apk`][apk] in your browser. (Or copy it to the phone
+1. On the phone, download [`Scancade-Android-0.41.0.apk`][apk] in your browser. (Or copy it to the phone
    with a USB cable.) If the browser says the file may be harmful, tap **Download anyway**.
 2. Open the downloaded file: tap the download notification, or find it in *My Files › Downloads*.
 3. Android asks whether this app (your browser or *My Files*) may install apps. Tap **Settings**,
@@ -335,7 +333,7 @@ after the phone restarts. Delete one with its bin button.
 
 ## 4. Install on your computer
 
-1. Download [`Scancade-Windows-Setup.exe`][setup]. If your browser says the file isn't commonly
+1. Download [`Scancade-Windows-Setup-0.31.0.exe`][setup]. If your browser says the file isn't commonly
    downloaded, choose **Keep** (in Edge: **…** › **Keep**).
 2. Open it. Windows may say **"Windows protected your PC"**, because the app isn't signed by a known
    publisher: click **More info**, then **Run anyway**.
@@ -381,10 +379,10 @@ Scancade › **Uninstall**. Scancade asks how much to remove:
 Either way, the scans you received stay in their folder: they are your files. Delete them yourself if you don't
 want them.
 
-**Without installing:** download [`Scancade-Windows-Portable.zip`][portable], right-click it ›
+**Without installing:** download [`Scancade-Windows-Portable-0.31.0.zip`][portable], right-click it ›
 **Extract All…**, and open **Scancade.exe** in the extracted **Scancade** folder (not from inside the
-zip). Steps 2 and 5 above apply as well. This copy doesn't update itself: **Update** downloads the new zip with your
-browser, and you replace the folder with the newer one. To remove it, delete the folder, and
+zip). Steps 2 and 5 above apply as well. This copy doesn't update itself: **Update** opens the download page in your
+browser, where you take the new Portable zip under **Assets** and replace the folder with the newer one. To remove it, delete the folder, and
 `%USERPROFILE%\.scancade` for its settings and history.
 
 ---
@@ -417,9 +415,10 @@ phone, ends that.
 
 - **History:** every file received, newest first, with **Open**, a folder button that shows it in
   File Explorer, an **i** button for its properties (type, size, pages and paper or pixels, when it arrived, which phone
-  sent it, and its folder), and a red bin that moves it to the Recycle Bin (after asking). Files that were sent together
-  are one entry: **Show files** lists each of them with its own buttons, and the red bin deletes them all. **Clear history**
-  empties the list but keeps the files. Files you delete in File Explorer leave the list by themselves.
+  sent it, and its folder), a **×** that clears it from the list but keeps the file, and a red bin that moves it to the
+  Recycle Bin (after asking). Files that were sent together are one entry: **Show files** lists each of them with its own
+  buttons, the **×** clears the whole entry, and the red bin deletes them all. **Clear history** empties the whole list but
+  keeps the files. Files you delete in File Explorer leave the list by themselves.
 - **Save folder:** **Change…** at the bottom, or in Settings.
 - **Leave it open:** minimised, it still receives scans and uses very little memory. Opening Scancade
   again brings back the window that is already open.
@@ -495,11 +494,11 @@ Click **IDs** below the QR code.
 | "A secure connection to GitHub wasn't possible" | Some Wi-Fi, in a hotel for example, wants you to sign in first: open your browser and do that. Also check that the date and time are right. |
 | "The newest version couldn't be found out" | GitHub can't be reached just now. Try again later, or look at the [Releases page][releases]. |
 | "The update couldn't be confirmed as the real Scancade" | The download was damaged or changed, or a release is just being published. Nothing was installed. Try again later. |
-| The computer went off while Scancade was being updated | If Scancade doesn't start any more, run `Scancade-Windows-Setup.exe` and choose **Update** or **Repair Scancade**. |
-| Scancade doesn't start any more on the computer | Run `Scancade-Windows-Setup.exe` and choose **Repair Scancade**. |
+| The computer went off while Scancade was being updated | If Scancade doesn't start any more, run the installer again and choose **Update** or **Repair Scancade**. |
+| Scancade doesn't start any more on the computer | Run the installer (`Scancade-Windows-Setup-….exe`) again and choose **Repair Scancade**. |
 | "Windows protected your PC" | **More info › Run anyway**. |
-| The browser won't keep `Scancade-Windows-Setup.exe` | Choose **Keep** (Edge: **…** › **Keep**, then **Keep anyway**). |
-| The firewall question never came, or you clicked Cancel | Run `Scancade-Windows-Setup.exe` again, choose **Repair Scancade** and tick **My phone can't connect**. The next time Scancade starts, Windows asks again: tick **Private networks** and click **Allow**. Or by hand: *Windows Security › Firewall & network protection › Allow an app through firewall › Change settings*, then tick **Private** for Scancade (or **Allow another app…** and pick Scancade from the Start menu folder). |
+| The browser won't keep the installer | Choose **Keep** (Edge: **…** › **Keep**, then **Keep anyway**). |
+| The firewall question never came, or you clicked Cancel | Run the installer again, choose **Repair Scancade** and tick **My phone can't connect**. The next time Scancade starts, Windows asks again: tick **Private networks** and click **Allow**. Or by hand: *Windows Security › Firewall & network protection › Allow an app through firewall › Change settings*, then tick **Private** for Scancade (or **Allow another app…** and pick Scancade from the Start menu folder). |
 
 ---
 

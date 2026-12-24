@@ -82,7 +82,7 @@ class UpdateFlowTest {
         // The message at the bottom goes away after a few seconds of the test's own, faster clock.
         mainClock.autoAdvance = false
         onNodeWithText("Update").performClick()
-        assertEquals(listOf("https://github.com/Peripazine/Scancade/releases/latest/download/Scancade-Windows-Portable.zip"), opened)
+        assertEquals(listOf("https://github.com/Peripazine/Scancade/releases/latest"), opened)
         repeat(3) { mainClock.advanceTimeByFrame() }
         assertTrue(shown("replace its folder with the one in the zip."), "a portable copy is replaced by hand")
         mainClock.autoAdvance = true
@@ -199,7 +199,7 @@ class UpdateFlowTest {
         waitFor("Windows didn't start the update (Access is denied). Your Scancade is unchanged.")
         assertEquals(0, closed)
         onNodeWithText("Use the browser").performClick()
-        assertEquals(listOf("https://github.com/Peripazine/Scancade/releases/latest/download/Scancade-Windows-Setup.exe"), opened)
+        assertEquals(listOf("https://github.com/Peripazine/Scancade/releases/latest"), opened)
     }
 
     /** Pages in the editor would be lost: the update waits, and is offered again afterwards. */

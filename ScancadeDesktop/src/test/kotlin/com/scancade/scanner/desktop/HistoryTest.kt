@@ -20,6 +20,7 @@ import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.random.Random
 
 /**
  * The history: kept across restarts, Delete (to the Recycle Bin), Clear history, and files that
@@ -247,6 +248,66 @@ class HistoryTest {
         model.forget(listOf(a))
         assertEquals(listOf("B.pdf"), names())
         assertTrue(Files.exists(a.path))
+    }
+
+    /** Only Delete may ever touch a file, whatever was done before it. */
+    @Test
+    fun theListAndTheFilesStayRightInAnyOrderOfSteps() {
+        val random = Random(41)
+        var listed = emptyList<Path>()
+        val onDisk = mutableSetOf<Path>()
+        val done = mutableMapOf<String, Int>()
+        repeat(200) { step ->
+            val entry = entriesOf(model.received.value).randomOrNull(random)
+            val what = when (random.nextInt(10)) {
+                in 0..2 -> "receive".also {
+                    val names = Array(random.nextInt(1, 5)) { "$step-$it.jpg" }
+                    val new = together(*names, mime = "image/jpeg", folder = if (random.nextBoolean()) inbox.resolve("Scan $step") else inbox)
+                    listed = new.map { it.path }.reversed() + listed
+                    onDisk += new.map { it.path }
+                }
+                3 -> "save here".also {
+                    val new = List(random.nextInt(1, 4)) { Files.write(inbox.resolve("$step-saved-$it.pdf"), ByteArray(10)) }
+                    model.addSaved(new)
+                    listed = new + listed
+                    onDisk += new
+                }
+                4, 5 -> "clear an entry".also { if (entry != null) { model.forget(entry.files); listed = listed - entry.files.map { it.path }.toSet() } }
+                6 -> "clear one of its files".also { entry?.files?.random(random)?.let { model.forget(listOf(it)); listed = listed.filter { path -> path != it.path } } }
+                7 -> "delete an entry".also {
+                    if (entry != null) {
+                        val gone = entry.files.map { it.path }.toSet()
+                        model.delete(entry.files)
+                        listed = listed - gone
+                        onDisk -= gone
+                        waitFor { model.received.value.none { it.path in gone } }
+                    }
+                }
+                8 -> "clear the same twice".also { if (entry != null) { repeat(2) { model.forget(entry.files) }; listed = listed - entry.files.map { it.path }.toSet() } }
+                else -> "restart".also { restart() }
+            }
+            done.merge(what, 1, Int::plus)
+            val now = model.received.value
+            assertEquals("step $step: $what", listed, now.map { it.path })
+            assertEquals("step $step: $what", listed, HistoryStore(home.resolve("history.json")).load().map { it.path })
+            val entries = entriesOf(now)
+            assertEquals("each file is in one entry", now.size, entries.flatMap { it.files }.toSet().size)
+            assertEquals("no two entries look the same to the list", entries.size, entries.map { it.id }.toSet().size)
+            assertEquals("step $step: $what", onDisk, Files.walk(inbox).use { all -> all.filter { Files.isRegularFile(it) }.toList().toSet() })
+        }
+        assertEquals("every kind of step was tried: $done", 7, done.size)
+    }
+
+    @Test
+    fun anEntryOfSeveralFilesIsForgottenAsAWhole() {
+        arrive("A.pdf")
+        val files = together("One.jpg", "Two.jpg", mime = "image/jpeg", folder = inbox.resolve("Scan"))
+        arrive("B.pdf")
+        model.forget(files)
+        assertEquals(listOf("B.pdf", "A.pdf"), names())
+        assertTrue(files.all { Files.exists(it.path) })
+        restart()
+        assertEquals(listOf("B.pdf", "A.pdf"), names())
     }
 
     @Test

@@ -47,15 +47,15 @@ Everything happens on your own devices, in a navy and yellow pixel-art style.
 
 | Device | File | Install |
 |---|---|---|
-| **Android** 8.0 or newer | [**Scancade-Android.apk**](https://github.com/Peripazine/Scancade/releases/latest/download/Scancade-Android.apk) | Open it on the phone, allow installing when asked, tap **Install**. |
-| **Windows** 10 or 11 | [**Scancade-Windows-Setup.exe**](https://github.com/Peripazine/Scancade/releases/latest/download/Scancade-Windows-Setup.exe) | Open it. If Windows warns, choose **More info › Run anyway**. Click through to **Finish**. On first start, allow **Private networks**. |
-| **Windows**, no install | [**Scancade-Windows-Portable.zip**](https://github.com/Peripazine/Scancade/releases/latest/download/Scancade-Windows-Portable.zip) | Extract it and open `Scancade.exe`. |
+| **Android** 8.0 or newer | [**Scancade-Android-0.41.0.apk**](https://github.com/Peripazine/Scancade/releases/download/v0.41.0/Scancade-Android-0.41.0.apk) | Open it on the phone, allow installing when asked, tap **Install**. |
+| **Windows** 10 or 11 | [**Scancade-Windows-Setup-0.31.0.exe**](https://github.com/Peripazine/Scancade/releases/download/v0.41.0/Scancade-Windows-Setup-0.31.0.exe) | Open it. If Windows warns, choose **More info › Run anyway**. Click through to **Finish**. On first start, allow **Private networks**. |
+| **Windows**, no install | [**Scancade-Windows-Portable-0.31.0.zip**](https://github.com/Peripazine/Scancade/releases/download/v0.41.0/Scancade-Windows-Portable-0.31.0.zip) | Extract it and open `Scancade.exe`. |
 
 > [!NOTE]
-> **Version 0.40.2 is a pre-release.** It adds IDs front and back, your own layouts and paper sizes, and the preview on the phone, and the
-> camera, ID photos, IDs, text reading and a new window for choosing pictures on the computer. The camera on the computer hasn't been tried with a real webcam yet. The links
-> above and **Update** in the apps give you 0.16.1 until it has. To try the new version now, get it from
-> [its own page](https://github.com/Peripazine/Scancade/releases/tag/v0.40.2).
+> **Version 0.41.0 is a major update** (0.31.0 on the computer). It adds IDs front and back, your own layouts and paper
+> sizes, and the preview on the phone, and the camera, ID photos, IDs, text reading and new windows for choosing and
+> saving pictures on the computer. If you have Scancade already, **Update** in the app brings it, and your scans stay.
+> [Everything that is new](https://github.com/Peripazine/Scancade/releases/tag/v0.41.0)
 
 **Send your first scan:** put both devices on the same Wi-Fi, open a scan on the phone, tap the computer icon,
 then **Scan QR code on computer**. It arrives in `Downloads\Scancade`.
@@ -133,7 +133,7 @@ versions and changes are on the [Releases page](https://github.com/Peripazine/Sc
 - **Send by QR code**, straight over your Wi-Fi. The phone can remember the computer for next time.
 - **Sorted for you:** a scan sent as several pictures gets a folder of its own, named after the scan.
 - **History** of received files, to open, find in File Explorer or delete, with the properties of each one. Files sent
-  together are one entry.
+  together are one entry, and you can clear one entry without deleting its files.
 - **Choose pictures by looking at them:** large previews, your usual folders at the side, and numbers that show the order
   of the pages.
 - **See it before you save it:** a preview shows every page as it will be in the file.

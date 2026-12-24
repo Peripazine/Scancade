@@ -172,7 +172,7 @@ private fun UpdateSteps(state: DownloadState, download: UpdateDownload, onLater:
             Text(state.reason, style = MaterialTheme.typography.bodyMedium, color = Px.Coral)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 PixelButton("Try again", download::start)
-                if (state.byHand) PixelButton("Use the browser", { openWeb(context, Updates.download("Scancade-Android.apk")) }, kind = ButtonKind.SECONDARY)
+                if (state.byHand) PixelButton("Use the browser", { openWeb(context, Updates.NEWS) }, kind = ButtonKind.SECONDARY)
                 if (onLater != null) PixelButton("Later", onLater, kind = ButtonKind.SECONDARY)
             }
         }
