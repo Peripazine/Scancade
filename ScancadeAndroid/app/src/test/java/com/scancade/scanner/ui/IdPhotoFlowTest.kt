@@ -461,6 +461,37 @@ class IdPhotoFlowTest : ScreenTest() {
         waitUntilGone("Print it from there")
     }
 
+    @Test
+    fun oneTapClearsAllCounts() {
+        val full = SheetPlan(PhotoPaper.R4, true, mapOf(PhotoSize.ONE to 12, PhotoSize.TWO to 9, PhotoSize.WALLET to 3))
+        app.container.settings.setSheetPlan(full)
+        waitFor("No scans yet")
+        tap("Make")
+        choose(portrait())
+        tap("Next")
+        waitFor("24 photos on ${full.sheets().size} sheets")
+        shot("clear-0-before")
+        scrollTo("Clear")
+        shot("clear-1-button")
+        tap("Clear")
+        waitFor("Choose how many photos you need")
+        shot("clear-2-after")
+        for (size in PhotoSize.entries) assertTrue(size.label, shown("0 of ${size.label}"))
+        for (gone in listOf("Clear", "Download", "Share", "Computer")) assertTrue(gone, ui.onAllNodes(button(gone)).fetchSemanticsNodes().isEmpty())
+        // The paper stays as it was, and the empty sheet is remembered like any other.
+        assertEquals(full.cleared(), app.container.settings.sheetPlan.value)
+        tap("More 1×1 inch")
+        waitFor("1 photo on 1 sheet")
+        tap("Clear")
+        waitFor("Choose how many photos you need")
+        // From there, one more tap makes a full sheet of the size that was changed last.
+        scrollTo("Fill up with 1×1 inch")
+        tap("Fill up with 1×1 inch")
+        waitFor("photos on 1 sheet")
+        assertEquals(setOf(PhotoSize.ONE), app.container.settings.sheetPlan.value.counts.filterValues { it > 0 }.keys)
+        assertTrue(ui.onAllNodes(button("Download")).fetchSemanticsNodes().isNotEmpty())
+    }
+
     /** The names of the buttons, not shortened. */
     private fun assertReadable(text: String) {
         val laidOut = mutableListOf<TextLayoutResult>()
@@ -501,6 +532,10 @@ class IdPhotoFlowTest : ScreenTest() {
                 assertWhollyVisible(needed)
                 assertReadable(needed)
             }
+            scrollTo("Clear")
+            shot("small-${screen.takeLast(4)}-clear")
+            assertWhollyVisible("Clear")
+            assertReadable("Clear")
             for (end in listOf("Fewer 1×1 inch", "More Wallet", "Long bond", "Images (JPG)")) {
                 scrollTo(end)
                 ui.onAllNodes(hasText(end) or hasContentDescription(end)).onFirst().assertIsDisplayed()

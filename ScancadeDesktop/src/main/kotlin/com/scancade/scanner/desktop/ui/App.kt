@@ -81,7 +81,7 @@ import javax.swing.SwingUtilities
 
 enum class Screen { RECEIVE, SETTINGS, LICENSES, EDIT, CAMERA, ID_PHOTO }
 
-const val VERSION = "0.31.2"
+const val VERSION = "0.31.3"
 
 /** How often an open window sees whether a day has passed since the last look for a newer version. */
 private const val LOOK_AGAIN_MS = 60 * 60 * 1000L

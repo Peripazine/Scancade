@@ -148,6 +148,13 @@ class IdFlowTest {
         assertEquals(0, sheets("Sheet 7 of 7").size)
         repeat(7) { if (sheets("Next sheets").isNotEmpty()) { onNodeWithContentDescription("Next sheets").performClick(); repeat(40) { mainClock.advanceTimeByFrame() } } }
         assertEquals(1, sheets("Sheet 7 of 7").size)
+        // One click sets all counts back to zero, and there is nothing to save then.
+        onNodeWithText("Clear").performScrollTo()
+        repeat(3) { mainClock.advanceTimeByFrame() }
+        onNodeWithText("Clear").performClick()
+        waitFor("Choose how many photos you need")
+        assertEquals(0, model.prefs.value.sheet.total)
+        for (off in listOf("Clear", "Save")) onAllNodesWithText(off).onLast().assertIsNotEnabled()
         model.remember { it.copy(sheet = SheetPlan(counts = SheetPlan().counts + (PhotoSize.TWO to 5))) }
         waitFor("9 photos on 1 sheet")
         assertEquals("ID photos A4.pdf", save())

@@ -47,9 +47,9 @@ Everything happens on your own devices, in a navy and yellow pixel-art style.
 
 | Device | File | Install |
 |---|---|---|
-| **Android** 8.0 or newer | [**Scancade-Android-0.42.0.apk**](https://github.com/Peripazine/Scancade/releases/download/v0.42.0/Scancade-Android-0.42.0.apk) | Open it on the phone, allow installing when asked, tap **Install**. |
-| **Windows** 10 or 11 | [**Scancade-Windows-Setup-0.31.2.exe**](https://github.com/Peripazine/Scancade/releases/download/v0.42.0/Scancade-Windows-Setup-0.31.2.exe) | Open it. If Windows warns, choose **More info › Run anyway**. Click through to **Finish**. On first start, allow **Private networks**. |
-| **Windows**, no install | [**Scancade-Windows-Portable-0.31.2.zip**](https://github.com/Peripazine/Scancade/releases/download/v0.42.0/Scancade-Windows-Portable-0.31.2.zip) | Extract it and open `Scancade.exe`. |
+| **Android** 8.0 or newer | [**Scancade-Android-0.42.1.apk**](https://github.com/Peripazine/Scancade/releases/download/v0.42.1/Scancade-Android-0.42.1.apk) | Open it on the phone, allow installing when asked, tap **Install**. |
+| **Windows** 10 or 11 | [**Scancade-Windows-Setup-0.31.3.exe**](https://github.com/Peripazine/Scancade/releases/download/v0.42.1/Scancade-Windows-Setup-0.31.3.exe) | Open it. If Windows warns, choose **More info › Run anyway**. Click through to **Finish**. On first start, allow **Private networks**. |
+| **Windows**, no install | [**Scancade-Windows-Portable-0.31.3.zip**](https://github.com/Peripazine/Scancade/releases/download/v0.42.1/Scancade-Windows-Portable-0.31.3.zip) | Extract it and open `Scancade.exe`. |
 
 > [!NOTE]
 > **Version 0.41 is a major update** (0.31 on the computer). It adds IDs front and back, your own layouts and paper

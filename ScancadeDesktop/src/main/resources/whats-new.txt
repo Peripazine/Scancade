@@ -1,3 +1,6 @@
+0.31.3
+- ID photos: a Clear button on the print sheet sets all counts back to zero in one click.
+
 0.31.2
 - ID photos: when they need more than one sheet, the preview shows every sheet.
 - Support Scancade: a link to its Ko-fi page in the Settings, below Licenses. It is up to you: everyone gets the same app.

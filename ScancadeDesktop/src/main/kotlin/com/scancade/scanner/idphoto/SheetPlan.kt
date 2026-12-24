@@ -38,6 +38,9 @@ data class SheetPlan(
 
     fun with(size: PhotoSize, count: Int): SheetPlan = copy(counts = counts + (size to count.coerceIn(0, MOST)))
 
+    /** Without photos, on the same paper. */
+    fun cleared(): SheetPlan = copy(counts = emptyMap())
+
     /**
      * The photos on as few sheets as they fit on. They stand side by side without a gap, in rows from the top left:
      * that way one cut parts two photos, and what stays empty is one large piece of paper that can be used again.

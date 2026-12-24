@@ -36,6 +36,8 @@ import androidx.compose.ui.unit.dp
 import com.scancade.scanner.idphoto.PhotoSize
 import com.scancade.scanner.idphoto.Sheet
 import com.scancade.scanner.idphoto.SheetPlan
+import com.scancade.scanner.ui.pixel.ButtonKind
+import com.scancade.scanner.ui.pixel.PixelButton
 import com.scancade.scanner.ui.pixel.PixelIconButton
 import com.scancade.scanner.ui.pixel.PixelIcons
 import com.scancade.scanner.ui.pixel.Px
@@ -44,6 +46,15 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 // This file is the same in both apps.
+
+/** Stands above the counts of all sizes: one tap sets them back to zero. */
+@Composable
+internal fun CountHeader(plan: SheetPlan, enabled: Boolean, onPlan: (SheetPlan) -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("How many", Modifier.weight(1f), style = MaterialTheme.typography.labelLarge, color = Px.Muted)
+        PixelButton("Clear", { onPlan(plan.cleared()) }, icon = PixelIcons.Cross, kind = ButtonKind.SECONDARY, enabled = enabled && plan.total > 0)
+    }
+}
 
 /** How many photos of a size, with buttons for one fewer and one more. */
 @Composable

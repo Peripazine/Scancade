@@ -49,6 +49,7 @@ import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.imaging.Raster
 import com.scancade.scanner.imaging.fitting
 import com.scancade.scanner.ui.idphoto.CountRow
+import com.scancade.scanner.ui.idphoto.CountHeader
 import com.scancade.scanner.ui.idphoto.SheetsPreview
 import com.scancade.scanner.ui.idphoto.frameSide
 import com.scancade.scanner.ui.idphoto.photoInFrame
@@ -266,6 +267,7 @@ private fun SheetStep(view: PhotoView, frame: PhotoFrame, plan: SheetPlan, folde
         Column(Modifier.width(360.dp).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
                 PixelPanel {
+                    CountHeader(plan, enabled, actions.setPlan)
                     for (size in PhotoSize.entries) {
                         CountRow(size, plan.count(size), enabled) { count ->
                             filler = size

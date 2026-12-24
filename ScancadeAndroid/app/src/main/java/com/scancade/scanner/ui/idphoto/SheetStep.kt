@@ -106,6 +106,7 @@ internal fun SheetStep(
                 )
 
                 PixelPanel {
+                    CountHeader(plan, enabled, onPlan)
                     for (size in PhotoSize.entries) {
                         CountRow(size, plan.count(size), enabled) { count ->
                             filler = size

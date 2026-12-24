@@ -12,9 +12,9 @@ scans stay on your devices, unless you share them or save a copy to your own Goo
 
 ## Quick start
 
-1. **Phone:** on the phone, download [`Scancade-Android-0.42.0.apk`][apk], open it, allow installing when
+1. **Phone:** on the phone, download [`Scancade-Android-0.42.1.apk`][apk], open it, allow installing when
    Android asks, and tap **Install**.
-2. **Computer:** download [`Scancade-Windows-Setup-0.31.2.exe`][setup] and open it. If Windows warns, click
+2. **Computer:** download [`Scancade-Windows-Setup-0.31.3.exe`][setup] and open it. If Windows warns, click
    **More info › Run anyway**. Click **Next**, **Next**, **Install** and **Finish**: Scancade opens, and
    when Windows asks, allow it on **Private networks**.
 3. **Send a scan:** put both on the same Wi-Fi. On the phone, scan a page, open it, tap the computer
@@ -23,9 +23,9 @@ scans stay on your devices, unless you share them or save a copy to your own Goo
 
 The rest of this guide explains each step and every screen.
 
-[apk]: https://github.com/Peripazine/Scancade/releases/download/v0.42.0/Scancade-Android-0.42.0.apk
-[setup]: https://github.com/Peripazine/Scancade/releases/download/v0.42.0/Scancade-Windows-Setup-0.31.2.exe
-[portable]: https://github.com/Peripazine/Scancade/releases/download/v0.42.0/Scancade-Windows-Portable-0.31.2.zip
+[apk]: https://github.com/Peripazine/Scancade/releases/download/v0.42.1/Scancade-Android-0.42.1.apk
+[setup]: https://github.com/Peripazine/Scancade/releases/download/v0.42.1/Scancade-Windows-Setup-0.31.3.exe
+[portable]: https://github.com/Peripazine/Scancade/releases/download/v0.42.1/Scancade-Windows-Portable-0.31.3.zip
 [releases]: https://github.com/Peripazine/Scancade/releases/latest
 
 **Contents**
@@ -45,9 +45,9 @@ The rest of this guide explains each step and every screen.
 
 | For | File |
 |---|---|
-| Android phones and tablets, Android 8.0 or newer | [`Scancade-Android-0.42.0.apk`][apk] |
-| Windows 10 or 11, 64-bit | [`Scancade-Windows-Setup-0.31.2.exe`][setup] (installer, recommended) |
-| Windows, without installing | [`Scancade-Windows-Portable-0.31.2.zip`][portable] |
+| Android phones and tablets, Android 8.0 or newer | [`Scancade-Android-0.42.1.apk`][apk] |
+| Windows 10 or 11, 64-bit | [`Scancade-Windows-Setup-0.31.3.exe`][setup] (installer, recommended) |
+| Windows, without installing | [`Scancade-Windows-Portable-0.31.3.zip`][portable] |
 
 Do you have Scancade already? Then you don't need to download anything: open it and tap **Update**.
 
@@ -61,7 +61,7 @@ ignore the file there that says **Not needed**: Scancade reads it by itself when
 
 ## 2. Install on your phone
 
-1. On the phone, download [`Scancade-Android-0.42.0.apk`][apk] in your browser. (Or copy it to the phone
+1. On the phone, download [`Scancade-Android-0.42.1.apk`][apk] in your browser. (Or copy it to the phone
    with a USB cable.) If the browser says the file may be harmful, tap **Download anyway**.
 2. Open the downloaded file: tap the download notification, or find it in *My Files › Downloads*.
 3. Android asks whether this app (your browser or *My Files*) may install apps. Tap **Settings**,
@@ -240,8 +240,8 @@ Turn one photo into a sheet of ID photos that prints in the right size. On the h
    turns the photo.
 3. **Choose what to print.** The preview at the top shows it at once. If the photos need more than one sheet, you see
    them all: swipe, or tap the arrows.
-   - **How many:** use − and + for each size. **Fill up** uses the rest of the sheet for the size you changed last.
-     Scancade adds more sheets when one isn't enough.
+   - **How many:** use − and + for each size, or **Clear** to set them all back to zero. **Fill up** uses the rest of the
+     sheet for the size you changed last. Scancade adds more sheets when one isn't enough.
    - **Paper:** **4R** or **5R** photo paper, **A4**, **Letter** (short bond) or **Long bond**.
    - **Print to the edge** fits more photos, but only works with printers that can print without a white border. On
      4R paper it makes a big difference: six 2×2 photos instead of two.
@@ -373,7 +373,7 @@ after the phone restarts. Delete one with its bin button.
 
 ## 4. Install on your computer
 
-1. Download [`Scancade-Windows-Setup-0.31.2.exe`][setup]. If your browser says the file isn't commonly
+1. Download [`Scancade-Windows-Setup-0.31.3.exe`][setup]. If your browser says the file isn't commonly
    downloaded, choose **Keep** (in Edge: **…** › **Keep**).
 2. Open it. Windows may say **"Windows protected your PC"**, because the app isn't signed by a known
    publisher: click **More info**, then **Run anyway**.
@@ -420,7 +420,7 @@ Scancade › **Uninstall**. Scancade asks how much to remove:
 Either way, the scans you received stay in their folder: they are your files. Delete them yourself if you don't
 want them.
 
-**Without installing:** download [`Scancade-Windows-Portable-0.31.2.zip`][portable], right-click it ›
+**Without installing:** download [`Scancade-Windows-Portable-0.31.3.zip`][portable], right-click it ›
 **Extract All…**, and open **Scancade.exe** in the extracted **Scancade** folder (not from inside the
 zip). Steps 2 and 5 above apply as well. This copy doesn't update itself: **Update** opens the download page in your
 browser, where you take the new Portable zip under **Assets** and replace the folder with the newer one. To remove it, delete the folder, and

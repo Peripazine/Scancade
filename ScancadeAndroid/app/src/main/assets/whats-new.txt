@@ -1,3 +1,6 @@
+0.42.1
+- ID photos: a Clear button on the print sheet sets all counts back to zero in one tap.
+
 0.42.0
 - Download: save scans, IDs, ID photo sheets and expenses on your phone, in Downloads > Scancade. The button is on the screen of every scan.
 - ID photos: when they need more than one sheet, the preview shows every sheet.
