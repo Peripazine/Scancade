@@ -234,11 +234,12 @@ By downloading, installing or using Scancade, you agree to the following:
   info** can miss something. Look over every document before you rely on it or share it.
 - **You are responsible for what you scan.** Only scan, share and print documents you have the right to use, and
   follow the law where you live. Never use Scancade to forge or misuse IDs or other documents.
-- **Official downloads only.** The creator answers for no copy of Scancade from another website or person: it may have
-  been changed.
+- **Use the official downloads.** The [license](#license) lets others share and change Scancade, but the creator answers
+  for no copy from another website or person: it may have been changed.
 
 Scancade is an independent project. It isn't made, endorsed or checked by Google, Microsoft or any other company named
-on this page. If you don't agree with this disclaimer, please don't install or use Scancade.
+on this page. If you don't agree with this disclaimer, please don't install or use Scancade. The disclaimer takes away none
+of the rights that the [MIT License](#license) gives you.
 
 **How it was made:** Scancade was created by [Peripazine](https://github.com/Peripazine) with the help of
 [Claude](https://claude.com), the AI assistant made by Anthropic, which helped write and test the code and this guide.
@@ -264,6 +265,18 @@ cd ..\ScancadeDesktop
 | [`ScancadeAndroid`](ScancadeAndroid/README.md) | The Android app: features in detail, tests, project layout and how to make a release |
 | [`ScancadeDesktop`](ScancadeDesktop/README.md) | The Windows app: build, tests, packaging and settings |
 | [`docs/images`](docs/images) | The pictures on this page |
+
+## License
+
+Scancade's own code, pixel art and fonts are free to use, change and share under the [MIT License](LICENSE). Keep the
+copyright notice with every copy.
+
+Some parts come from others and keep their own terms:
+
+- The word list, [`words.txt`](ScancadeAndroid/app/src/main/assets/words.txt), is built from other people's lists and
+  shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). See [Credits](#credits).
+- The libraries Scancade uses have their own licenses. Google's ML Kit, which the phone app uses to read text and QR
+  codes and for Google's own scan screen, is free to use but isn't open source.
 
 ## Credits
 
