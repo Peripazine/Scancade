@@ -9,7 +9,7 @@ import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 
-/** All scans live in the app's private storage; nothing is uploaded anywhere. */
+/** All scans live in the app's private storage. Only copies leave it, when people share, send or save them somewhere. */
 class FileStore(private val context: Context) {
 
     private val root = File(context.filesDir, DOCS)

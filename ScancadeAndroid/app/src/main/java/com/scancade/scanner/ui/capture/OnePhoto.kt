@@ -35,7 +35,12 @@ internal const val NO_CAMERA = "Scancade may not use the camera. Allow it in And
 
 /** Goes on once the user has allowed the camera, which Android asks them the first time. */
 @Composable
-internal fun rememberCameraPermission(onAllowed: () -> Unit, onRefused: () -> Unit): () -> Unit {
+internal fun rememberCameraPermission(onAllowed: () -> Unit, onRefused: () -> Unit): () -> Unit =
+    rememberPermission(Manifest.permission.CAMERA, onAllowed, onRefused)
+
+/** Goes on once the user has allowed this. */
+@Composable
+internal fun rememberPermission(permission: String, onAllowed: () -> Unit, onRefused: () -> Unit): () -> Unit {
     val context = LocalContext.current
     val currentOnAllowed by rememberUpdatedState(onAllowed)
     val currentOnRefused by rememberUpdatedState(onRefused)
@@ -43,10 +48,10 @@ internal fun rememberCameraPermission(onAllowed: () -> Unit, onRefused: () -> Un
         if (allowed) currentOnAllowed() else currentOnRefused()
     }
     return {
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+        if (ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED) {
             currentOnAllowed()
         } else {
-            ask.launch(Manifest.permission.CAMERA)
+            ask.launch(permission)
         }
     }
 }

@@ -8,9 +8,11 @@ import com.scancade.scanner.data.DocumentSummary
 import com.scancade.scanner.data.ScannedPage
 import com.scancade.scanner.data.categoryEnum
 import com.scancade.scanner.data.reason
+import com.scancade.scanner.export.ExportResult
 import com.scancade.scanner.ui.Events
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,7 +22,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.io.File
 
 /** Totals for the home banner. */
 data class LibraryStats(val scans: Int = 0, val pages: Int = 0, val reminders: Int = 0)
@@ -41,7 +42,7 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
 
     val messages = Events<String>()
     val openDocument = Events<Long>()
-    val shareExpenses = Events<File>()
+    val share = Events<ExportResult>()
 
     val processing: StateFlow<Set<Long>> = repository.processing
 
@@ -111,19 +112,28 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun exportExpenses() {
-        viewModelScope.launch {
+    fun shareExpenses() = expenses("Export failed.") { share.send(it) }
+
+    /** Saves the spreadsheet in the phone's Downloads. */
+    fun downloadExpenses() = expenses("The spreadsheet could not be saved.") { sheet -> messages.send(container.downloads.finish { sheet }) }
+
+    private var expenses: Job? = null
+
+    private fun expenses(whenItFails: String, use: suspend (ExportResult) -> Unit) {
+        // A second tap right after the first would only make a second copy.
+        if (expenses?.isActive == true) return
+        expenses = viewModelScope.launch {
             try {
                 val docs = repository.getExpenseDocuments()
                 if (docs.isEmpty()) {
                     messages.send("No receipts or invoices yet. Scan one and Scancade reads the total for you.")
                 } else {
-                    shareExpenses.send(container.exporter.exportExpensesCsv(docs))
+                    use(ExportResult(listOf(container.exporter.exportExpensesCsv(docs)), "text/csv", 0))
                 }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                messages.send("Export failed. ${e.reason()}")
+                messages.send("$whenItFails ${e.reason()}")
             }
         }
     }

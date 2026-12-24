@@ -51,6 +51,8 @@ import com.scancade.scanner.ui.pixel.Px
 import com.scancade.scanner.ui.pixel.Sprite
 import com.scancade.scanner.ui.pixel.pixelPanel
 
+private const val SUPPORT = "https://ko-fi.com/peripazine"
+
 class SettingsActions(
     val back: () -> Unit = {},
     val rename: (String) -> Unit = {},
@@ -60,6 +62,7 @@ class SettingsActions(
     val forget: () -> Unit = {},
     val clearHistory: () -> Unit = {},
     val openLicenses: () -> Unit = {},
+    val openWeb: (String) -> Unit = {},
 )
 
 @Composable
@@ -157,6 +160,16 @@ fun SettingsScreen(prefs: Prefs, version: String, historySize: Int, actions: Set
                         color = Px.Muted,
                     )
                     PixelButton("Show the licenses", actions.openLicenses, kind = ButtonKind.SECONDARY)
+                }
+                SettingsPanel(PixelIcons.Heart, "Support Scancade") {
+                    Text(
+                        "Scancade is free for everyone, and we make it for free. If it helps you, you can support it on Ko-fi, as much or " +
+                            "as little as you like. Everyone gets the same app, with or without it.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Px.Muted,
+                    )
+                    PixelButton("Support on Ko-fi", { actions.openWeb(SUPPORT) }, icon = PixelIcons.Heart, kind = ButtonKind.SECONDARY)
+                    Text("Opens ${SUPPORT.removePrefix("https://")} in your browser.", style = MaterialTheme.typography.bodySmall, color = Px.Muted)
                 }
                 Text("Scancade Desktop $version · transfer protocol v1", style = MaterialTheme.typography.labelSmall, color = Px.Muted)
             }

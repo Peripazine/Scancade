@@ -225,4 +225,14 @@ class ExporterTest {
         assertTrue(rows[1], ",Comer Shcp,5.00" in rows[1])
         assertTrue(rows[2], ",Corner Shop,5.00" in rows[2])
     }
+
+    @Test
+    fun aNameIsNeverRunAsAFormula() {
+        for (start in listOf("=", "+", "-", "@", "\t=", "\r=")) {
+            val cell = Exporter.csv(start + "HYPERLINK(1)")
+            assertTrue(cell, cell.startsWith("'") || cell.startsWith("\"'"))
+        }
+        assertEquals("Corner Shop", Exporter.csv("Corner Shop"))
+        assertEquals("\"Rice, \"\"5 kg\"\"\"", Exporter.csv("Rice, \"5 kg\""))
+    }
 }

@@ -89,8 +89,8 @@ android {
         applicationId = "com.scancade.scanner"
         minSdk = 26
         targetSdk = 35
-        versionCode = 28
-        versionName = "0.41.1"
+        versionCode = 29
+        versionName = "0.42.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

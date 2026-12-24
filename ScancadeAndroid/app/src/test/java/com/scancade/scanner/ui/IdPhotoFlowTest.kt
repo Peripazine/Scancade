@@ -5,21 +5,31 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.MediaStore
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onFirst
+import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.core.graphics.Insets
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.scancade.scanner.Pictures
+import com.scancade.scanner.PretendDownloads
 import com.scancade.scanner.data.Settings
 import com.scancade.scanner.idphoto.Eyes
 import com.scancade.scanner.idphoto.PhotoPaper
@@ -37,6 +47,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.shadows.ShadowSystemClock
 import java.io.File
 import java.time.Duration
+import kotlin.math.abs
 
 @RunWith(AndroidJUnit4::class)
 class IdPhotoFlowTest : ScreenTest() {
@@ -70,6 +81,7 @@ class IdPhotoFlowTest : ScreenTest() {
     /** The home screen, down to the ID photos: on a small screen they start out of sight. */
     private fun home() {
         waitFor("Reminders")
+        ui.waitUntil("the list is there", 20_000) { ui.onAllNodes(hasScrollAction()).fetchSemanticsNodes().size == 1 }
         ui.onNode(hasScrollAction()).performScrollToNode(hasText("Make"))
         ui.waitForIdle()
     }
@@ -107,7 +119,8 @@ class IdPhotoFlowTest : ScreenTest() {
         assertTrue("$plan", plan.count(PhotoSize.TWO) > 5 && plan.sheets().size == 1)
         scrollTo("4R")
         tap("4R")
-        waitFor("sheets. This is the first one.")
+        waitFor("on 8 sheets")
+        assertTrue("the first of them is in the preview", sheet("Sheet 1 of 8:") != null)
         assertTrue("says how to save paper", shown("Needs only 3 sheets instead of 8"))
         scrollTo("Images (JPG)")
         shot("p4-options")
@@ -300,6 +313,129 @@ class IdPhotoFlowTest : ScreenTest() {
     }
 
     @Test
+    fun theSheetIsSavedOnThePhone() {
+        val phone = PretendDownloads.install()
+        app.container.settings.setSheetPlan(SheetPlan(PhotoPaper.A4, false, mapOf(PhotoSize.TWO to 30)))
+        waitFor("No scans yet")
+        tap("Make")
+        choose(portrait())
+        tap("Next")
+        waitFor("30 photos on 2 sheets")
+        shot("p9-download")
+        tap("Download")
+        waitFor("\"ID photos A4.pdf\" is now in Downloads › Scancade.")
+        shot("p9-saved")
+        assertTrue(phone.seen.getValue("Download/Scancade/ID photos A4.pdf").readText(Charsets.ISO_8859_1).startsWith("%PDF"))
+        // It is in front of the choices for a moment.
+        ui.waitUntil("the message is gone", 20_000) { !shown("is now in Downloads") }
+        scrollTo("Images (JPG)")
+        tap("Images (JPG)")
+        tap("Download")
+        waitFor("2 pictures are now in Downloads › Scancade › ID photos A4.")
+        assertEquals((1..2).map { "Download/Scancade/ID photos A4/ID photos A4_$it.jpg" }.toSet(), phone.seen.keys.filter { it.endsWith(".jpg") }.toSet())
+        for (sheet in phone.seen.filterKeys { it.endsWith(".jpg") }.values) assertEquals(2480 to 3508, ImageProcessor.sizeOf(sheet.path))
+        val opened = generateSequence { shadowOf(ui.activity).nextStartedActivity }.map { it.action }.toList()
+        assertFalse("nothing was shared: $opened", Intent.ACTION_CHOOSER in opened)
+    }
+
+    private fun sheet(name: String) = ui.onAllNodes(hasContentDescription(name, substring = true)).fetchSemanticsNodes().singleOrNull()
+
+    /** From side to side. On a low screen, people scroll down to its lower edge. */
+    private fun inFullView(name: String) = sheet(name)?.let { it.boundsInRoot.height > 0 && abs(it.size.width - it.boundsInRoot.width) <= 1 } ?: false
+
+    @Test
+    fun thePreviewShowsEverySheet() {
+        app.container.settings.setSheetPlan(SheetPlan(PhotoPaper.A4, false, mapOf(PhotoSize.TWO to 14)))
+        waitFor("No scans yet")
+        tap("Make")
+        choose(portrait())
+        tap("Next")
+        waitFor("14 photos on 1 sheet")
+        fun plus() = ui.onNode(hasContentDescription("More 2×2 inch")).fetchSemanticsNode().positionInRoot
+        val before = plus()
+        while (plan.sheets().size < 2) tap("More 2×2 inch")
+        waitFor("on 2 sheets")
+        for (i in 1..2) assertTrue("sheet $i of 2 is there at once", inFullView("Sheet $i of 2"))
+        assertFalse("no arrows when all can be seen", shown("Next sheets") || shown("Previous sheets"))
+        shot("s1-two")
+        while (plan.sheets().size < 3) tap("More 2×2 inch")
+        waitFor("on 3 sheets")
+        assertEquals("the button stays under the finger", before, plus())
+        shot("s2-three")
+
+        // Swiping goes on and back.
+        ui.onNode(hasContentDescription("Sheet 1 of 3", substring = true)).performTouchInput { swipeLeft() }
+        ui.waitForIdle()
+        assertTrue(inFullView("Sheet 3 of 3"))
+        assertFalse(shown("Next sheets"))
+        ui.onNode(hasContentDescription("Sheet 3 of 3", substring = true)).performTouchInput { swipeRight(endX = right + 1500f) }
+        ui.waitForIdle()
+        assertTrue(inFullView("Sheet 1 of 3"))
+
+        // Fewer photos while the last sheet is shown.
+        tap("Next sheets")
+        while (plan.sheets().size > 1) tap("Fewer 2×2 inch")
+        waitFor("on 1 sheet")
+        assertTrue(inFullView("Sheet: "))
+
+        // The number of sheets changes while the arrows are in use.
+        for (count in listOf(99, 31, 99, 16, 70, 1, 99, 46, 0, 99)) {
+            ui.runOnUiThread { app.container.settings.setSheetPlan(SheetPlan(PhotoPaper.A4, false, mapOf(PhotoSize.TWO to count))) }
+            repeat(4) { round ->
+                for (arrow in listOf("Next sheets", "Next sheets", "Previous sheets")) {
+                    ui.onAllNodes(button(arrow)).fetchSemanticsNodes().firstOrNull()?.config?.getOrNull(SemanticsActions.OnClick)?.action?.let { press ->
+                        ui.runOnUiThread { press(); app.container.settings.setSheetPlan(plan.copy(paper = if (round == 0) PhotoPaper.R5 else PhotoPaper.A4)); press() }
+                    }
+                }
+            }
+            ui.waitForIdle()
+        }
+        waitFor("99 photos on 7 sheets")
+    }
+
+    @Test
+    fun everySheetCanBeReachedOnAnyScreen() {
+        val plans = listOf(
+            PhotoPaper.A4 to mapOf(PhotoSize.TWO to 25), PhotoPaper.A4 to mapOf(PhotoSize.WALLET to 25),
+            PhotoPaper.R4 to mapOf(PhotoSize.WALLET to 7), PhotoPaper.LONG_BOND to mapOf(PhotoSize.PASSPORT to 99, PhotoSize.ONE to 99),
+        )
+        val letters = listOf(1f, 2f, 1.5f, 1f)
+        for ((n, screen) in listOf("w360dp-h780dp-port", "w320dp-h568dp-port", "w740dp-h360dp-land", "w800dp-h1280dp-port").withIndex()) {
+            RuntimeEnvironment.setQualifiers("+$screen")
+            RuntimeEnvironment.setFontScale(letters[n])
+            ui.activityRule.scenario.recreate()
+            home()
+            tap("Make")
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(2))
+            choose(portrait())
+            waitFor("Your photo in the frame")
+            tap("Next")
+            for ((i, wanted) in plans.withIndex()) {
+                val (paper, counts) = wanted
+                ui.runOnUiThread { app.container.settings.setSheetPlan(SheetPlan(paper, false, counts)) }
+                val count = plan.sheets().size
+                waitFor("on $count sheets")
+                shot("s3-$screen-$i")
+                if (i == 0) for (needed in listOf("Download", "Computer", "Share")) {
+                    assertWhollyVisible(needed)
+                    assertReadable(needed)
+                }
+                for (sheet in 1..count) {
+                    val name = "Sheet $sheet of $count:"
+                    if (!inFullView(name)) tap("Next sheets")
+                    assertTrue("$name of $wanted on $screen", inFullView(name))
+                    if (sheet == 3 && count > 3) shot("s4-$screen-$i-middle")
+                }
+                assertFalse("nothing comes after the last one", shown("Next sheets"))
+                repeat(count) { if (shown("Previous sheets")) tap("Previous sheets") }
+                assertTrue("back at the first on $screen", inFullView("Sheet 1 of $count:"))
+            }
+            repeat(3) { tap("Back") }
+            home()
+        }
+    }
+
+    @Test
     fun nothingToPrintCanNotBeShared() {
         app.container.settings.setSheetPlan(SheetPlan(PhotoPaper.A4, false, mapOf(PhotoSize.ONE to 1)))
         waitFor("No scans yet")
@@ -311,10 +447,26 @@ class IdPhotoFlowTest : ScreenTest() {
         waitFor("Choose how many photos you need")
         assertTrue(ui.onAllNodes(button("Share")).fetchSemanticsNodes().isEmpty())
         assertTrue(ui.onAllNodes(button("Computer")).fetchSemanticsNodes().isEmpty())
+        assertTrue(ui.onAllNodes(button("Download")).fetchSemanticsNodes().isEmpty())
         tap("More 1×1 inch")
         tap("Computer")
         waitFor("Print it from there")
         shot("p7-computer")
+        for (text in listOf("Print it from there", "Send to computer")) {
+            ui.onNodeWithText(text).performTouchInput { swipeDown(endY = bottom + 1500f) }
+            ui.waitForIdle()
+            ui.onNodeWithText(text).assertIsDisplayed()
+        }
+        tap("Close")
+        waitUntilGone("Print it from there")
+    }
+
+    /** The names of the buttons, not shortened. */
+    private fun assertReadable(text: String) {
+        val laidOut = mutableListOf<TextLayoutResult>()
+        ui.onAllNodes(hasText(text), useUnmergedTree = true).onLast().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(laidOut) }
+        val name = laidOut.single()
+        assertTrue("$text is shortened: ${name.size.width} of ${name.multiParagraph.maxIntrinsicWidth}", name.size.width >= name.multiParagraph.maxIntrinsicWidth)
     }
 
     private fun assertWhollyVisible(text: String) {
@@ -345,6 +497,10 @@ class IdPhotoFlowTest : ScreenTest() {
             tap("Next")
             waitFor("on 1 sheet")
             shot("small-${screen.takeLast(4)}-sheet")
+            for (needed in listOf("Download", "Computer", "Share")) {
+                assertWhollyVisible(needed)
+                assertReadable(needed)
+            }
             for (end in listOf("Fewer 1×1 inch", "More Wallet", "Long bond", "Images (JPG)")) {
                 scrollTo(end)
                 ui.onAllNodes(hasText(end) or hasContentDescription(end)).onFirst().assertIsDisplayed()

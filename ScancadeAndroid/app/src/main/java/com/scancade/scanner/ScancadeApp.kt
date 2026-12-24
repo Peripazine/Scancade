@@ -7,6 +7,7 @@ import com.scancade.scanner.data.FileStore
 import com.scancade.scanner.data.ScancadeDatabase
 import com.scancade.scanner.data.Settings
 import com.scancade.scanner.export.Exporter
+import com.scancade.scanner.export.PhoneDownloads
 import com.scancade.scanner.idphoto.AndroidFaces
 import com.scancade.scanner.idphoto.FaceFinder
 import com.scancade.scanner.idphoto.SheetMaker
@@ -64,6 +65,7 @@ class AppContainer(
     readNewest: () -> String = Updates::fetchNewest,
     openUpdate: (String) -> InputStream = { Updates.open(it).inputStream },
     updateKey: () -> PublicKey = UpdateDownload::releaseKey,
+    val downloads: PhoneDownloads = PhoneDownloads(context),
 ) {
     val database: ScancadeDatabase = ScancadeDatabase.create(context)
     val files = FileStore(context)

@@ -44,13 +44,12 @@ import com.scancade.scanner.desktop.windows.FaceFinder
 import com.scancade.scanner.idphoto.PhotoFrame
 import com.scancade.scanner.idphoto.PhotoPaper
 import com.scancade.scanner.idphoto.PhotoSize
-import com.scancade.scanner.idphoto.Sheet
 import com.scancade.scanner.idphoto.SheetPlan
 import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.imaging.Raster
 import com.scancade.scanner.imaging.fitting
 import com.scancade.scanner.ui.idphoto.CountRow
-import com.scancade.scanner.ui.idphoto.SheetPreview
+import com.scancade.scanner.ui.idphoto.SheetsPreview
 import com.scancade.scanner.ui.idphoto.frameSide
 import com.scancade.scanner.ui.idphoto.photoInFrame
 import com.scancade.scanner.ui.pixel.ButtonKind
@@ -257,9 +256,9 @@ private fun SheetStep(view: PhotoView, frame: PhotoFrame, plan: SheetPlan, folde
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SheetPreview(sheets.firstOrNull() ?: Sheet(plan.paper.short, plan.paper.long, emptyList()), head, summary, Modifier.weight(1f).fillMaxWidth())
+            SheetsPreview(plan, sheets, head, summary, Modifier.weight(1f).fillMaxWidth())
             Text(
-                if (sheets.size > 1) "$summary. This is the first one." else summary,
+                summary,
                 style = MaterialTheme.typography.bodyMedium,
                 color = if (sheets.isEmpty()) Px.Coral else Px.Yellow,
             )

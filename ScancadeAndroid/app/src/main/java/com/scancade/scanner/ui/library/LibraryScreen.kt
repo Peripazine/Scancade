@@ -99,6 +99,7 @@ import com.scancade.scanner.ui.pixel.SectionTitle
 import com.scancade.scanner.ui.pixel.Sprite
 import com.scancade.scanner.ui.pixel.pixelPanel
 import com.scancade.scanner.ui.rememberDocumentScanner
+import com.scancade.scanner.ui.rememberDownload
 import kotlinx.coroutines.launch
 import java.io.File
 import java.time.LocalTime
@@ -141,7 +142,8 @@ fun LibraryScreen(
     val showMessage: (String) -> Unit = { message -> scope.launch { snackbar.showSnackbar(message) } }
     HandleEvents(vm.messages, showMessage)
     HandleEvents(vm.openDocument, onOpenDocument)
-    HandleEvents(vm.shareExpenses) { file -> ShareUtil.shareFiles(context, listOf(file), "text/csv", "Export expenses") }
+    HandleEvents(vm.share) { result -> ShareUtil.shareFiles(context, result.files, result.mime, "Share expenses") }
+    val download = rememberDownload(showMessage)
 
     val gridState = rememberLazyGridState()
     val scanner = rememberDocumentScanner(
@@ -207,7 +209,7 @@ fun LibraryScreen(
                 )
             }
             wide { CategoryChips(selected = category, onSelect = vm::setCategory) }
-            if (!searching && category == DocCategory.INVOICE) wide { ExpensesPanel(onExport = vm::exportExpenses) }
+            if (!searching && category == DocCategory.INVOICE) wide { ExpensesPanel(onShare = vm::shareExpenses, onDownload = { download(vm::downloadExpenses) }) }
             if (category == DocCategory.UNKNOWN && list.isNotEmpty()) wide {
                 Text(
                     "Scancade couldn't tell what these are. Hold one and tap Set type to sort it.",
@@ -399,7 +401,7 @@ private fun IdRow(icon: Sprite, title: String, about: String, action: String, on
 
 /** Above the invoices: everything that was paid or is to be paid, in one spreadsheet. */
 @Composable
-private fun ExpensesPanel(onExport: () -> Unit) {
+private fun ExpensesPanel(onShare: () -> Unit, onDownload: () -> Unit) {
     PixelPanel {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             PixelIcon(PixelIcons.Receipt, contentDescription = null, tint = Px.Yellow, size = 30.dp)
@@ -407,7 +409,10 @@ private fun ExpensesPanel(onExport: () -> Unit) {
                 Text("Expenses", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
                 Text("Your invoices and receipts in one spreadsheet", style = MaterialTheme.typography.bodySmall, color = Px.Muted)
             }
-            PixelButton("Export", onExport, icon = PixelIcons.Share, kind = ButtonKind.SECONDARY)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PixelButton("Share", onShare, Modifier.weight(1f), icon = PixelIcons.Share, kind = ButtonKind.SECONDARY)
+            PixelButton("Download", onDownload, Modifier.weight(1.2f), icon = PixelIcons.Download, kind = ButtonKind.SECONDARY)
         }
     }
 }
@@ -560,6 +565,6 @@ private fun FirstScanHint() {
                 "Scancade finds the edges, names it for you, and reads the text so you can search it later.",
             style = MaterialTheme.typography.bodyLarge,
         )
-        Text("Your scans stay on this phone.", style = MaterialTheme.typography.bodySmall, color = Px.Teal)
+        Text("Your scans stay on this phone until you share them.", style = MaterialTheme.typography.bodySmall, color = Px.Teal)
     }
 }

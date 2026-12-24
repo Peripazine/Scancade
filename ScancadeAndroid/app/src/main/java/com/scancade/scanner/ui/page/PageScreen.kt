@@ -26,10 +26,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
@@ -72,6 +69,7 @@ import com.scancade.scanner.data.filterEnum
 import com.scancade.scanner.export.ShareUtil
 import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.ui.HandleEvents
+import com.scancade.scanner.ui.PixelSheet
 import com.scancade.scanner.ui.appContainer
 import com.scancade.scanner.ui.capture.CropScreen
 import com.scancade.scanner.ui.document.ConfirmDialog
@@ -85,7 +83,6 @@ import com.scancade.scanner.ui.pixel.PixelProgress
 import com.scancade.scanner.ui.pixel.PixelTag
 import com.scancade.scanner.ui.pixel.PixelTopBar
 import com.scancade.scanner.ui.pixel.Px
-import com.scancade.scanner.ui.pixel.SectionTitle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -306,7 +303,7 @@ private fun ZoomableImage(file: File, onZoomChange: (Boolean) -> Unit, modifier:
 private const val MAX_ZOOM = 6f
 private const val DETAIL_DIM = 4096
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun TextSheet(text: String?, processing: Boolean, onDismiss: () -> Unit) {
     val context = LocalContext.current
@@ -341,7 +338,7 @@ private fun TextSheet(text: String?, processing: Boolean, onDismiss: () -> Unit)
         }
     }
 
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    PixelSheet("Text on this page", onDismiss) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -350,7 +347,6 @@ private fun TextSheet(text: String?, processing: Boolean, onDismiss: () -> Unit)
                 .navigationBarsPadding(),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            SectionTitle("Text on this page")
             when {
                 text == null && processing -> {
                     Text("Reading text…", color = Px.Cyan)

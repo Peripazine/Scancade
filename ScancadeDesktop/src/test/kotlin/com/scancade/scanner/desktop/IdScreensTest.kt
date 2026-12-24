@@ -19,6 +19,8 @@ import com.scancade.scanner.desktop.ui.IdDialog
 import com.scancade.scanner.desktop.ui.IdPhotoActions
 import com.scancade.scanner.desktop.ui.IdPhotoScreen
 import com.scancade.scanner.desktop.windows.PageReader
+import com.scancade.scanner.idphoto.PhotoPaper
+import com.scancade.scanner.idphoto.PhotoSize
 import com.scancade.scanner.idphoto.SheetPlan
 import com.scancade.scanner.export.CardSize
 import com.scancade.scanner.export.PageLayout
@@ -81,6 +83,8 @@ class IdScreensTest {
     fun framingAndPrintSheet() {
         shoot("35-frame") { IdPhotoScreen(person, true, SheetPlan(), { null }, shown, false, null, IdPhotoActions()) }
         shoot("36-sheet") { IdPhotoScreen(person, true, SheetPlan(), { null }, shown, false, null, IdPhotoActions(), startFramed = true) }
+        val more = listOf("two" to SheetPlan(counts = mapOf(PhotoSize.TWO to 25)), "many" to SheetPlan(PhotoPaper.R4, counts = mapOf(PhotoSize.TWO to 9)), "sideways" to SheetPlan(PhotoPaper.R4, counts = mapOf(PhotoSize.WALLET to 6)))
+        for ((name, plan) in more) shoot("36-sheets-$name") { IdPhotoScreen(person, true, plan, { null }, shown, false, null, IdPhotoActions(), startFramed = true) }
         shoot("37-too-small") {
             val small = root.resolve("small.png").also { ImageIO.write(MadeUpPerson.portrait(60, 60, head = 30.0), "png", it.toFile()) }
             IdPhotoScreen(small, false, SheetPlan(), { null }, shown, false, null, IdPhotoActions())

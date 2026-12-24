@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,11 +14,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -27,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -36,19 +33,18 @@ import com.scancade.scanner.export.ExportFormat
 import com.scancade.scanner.idphoto.PhotoFrame
 import com.scancade.scanner.idphoto.PhotoPaper
 import com.scancade.scanner.idphoto.PhotoSize
-import com.scancade.scanner.idphoto.Sheet
 import com.scancade.scanner.idphoto.SheetPlan
 import com.scancade.scanner.transfer.PairingInfo
 import com.scancade.scanner.ui.ComputerChoice
+import com.scancade.scanner.ui.DownloadDeck
+import com.scancade.scanner.ui.PixelSheet
 import com.scancade.scanner.ui.pixel.ButtonKind
 import com.scancade.scanner.ui.pixel.PixelButton
 import com.scancade.scanner.ui.pixel.PixelChip
-import com.scancade.scanner.ui.pixel.PixelDeck
 import com.scancade.scanner.ui.pixel.PixelIcons
 import com.scancade.scanner.ui.pixel.PixelPanel
 import com.scancade.scanner.ui.pixel.PixelSwitchRow
 import com.scancade.scanner.ui.pixel.Px
-import com.scancade.scanner.ui.pixel.SectionTitle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlin.math.min
@@ -65,10 +61,13 @@ internal fun SheetStep(
     paired: PairingInfo?,
     enabled: Boolean,
     onPlan: (SheetPlan) -> Unit,
+    onDownload: (ExportFormat) -> Unit,
     onShare: (ExportFormat) -> Unit,
     onSend: (ExportFormat, PairingInfo) -> Unit,
     onScanQr: (ExportFormat) -> Unit,
     onForget: () -> Unit,
+    /** What has just been done or went wrong, above the buttons. */
+    messages: @Composable () -> Unit,
     modifier: Modifier,
 ) {
     var format by rememberSaveable { mutableStateOf(ExportFormat.PDF) }
@@ -86,79 +85,81 @@ internal fun SheetStep(
     val ready = enabled && sheets.isNotEmpty()
 
     Column(modifier.fillMaxSize()) {
-        Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            val photos = if (plan.total == 1) "1 photo" else "${plan.total} photos"
-            val summary = when (sheets.size) {
-                0 -> "Choose how many photos you need"
-                1 -> "$photos on 1 sheet"
-                else -> "$photos on ${sheets.size} sheets"
-            }
-            SheetPreview(sheets.firstOrNull() ?: Sheet(plan.paper.short, plan.paper.long, emptyList()), head, summary)
-            Text(
-                if (sheets.size > 1) "$summary. This is the first one." else summary,
-                Modifier.fillMaxWidth(),
-                style = MaterialTheme.typography.bodyMedium,
-                color = if (sheets.isEmpty()) Px.Coral else Px.Yellow,
-                textAlign = TextAlign.Center,
-            )
-
-            PixelPanel {
-                for (size in PhotoSize.entries) {
-                    CountRow(size, plan.count(size), enabled) { count ->
-                        filler = size
-                        onPlan(plan.with(size, count))
-                    }
+        Box(Modifier.weight(1f)) {
+            Column(
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                val photos = if (plan.total == 1) "1 photo" else "${plan.total} photos"
+                val summary = when (sheets.size) {
+                    0 -> "Choose how many photos you need"
+                    1 -> "$photos on 1 sheet"
+                    else -> "$photos on ${sheets.size} sheets"
                 }
-                PixelButton(
-                    "Fill up with ${filler.label}",
-                    { onPlan(filled) },
-                    Modifier.fillMaxWidth(),
-                    kind = ButtonKind.SECONDARY,
-                    enabled = enabled && filled != plan,
-                )
-            }
-
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Paper", style = MaterialTheme.typography.labelLarge, color = Px.Muted)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    PhotoPaper.entries.forEach { paper ->
-                        PixelChip(paper.label, selected = plan.paper == paper, onClick = { onPlan(plan.copy(paper = paper)) }, enabled = enabled)
-                    }
-                }
-                Text(plan.paper.about, style = MaterialTheme.typography.bodySmall, color = Px.Muted)
-            }
-            PixelSwitchRow(
-                title = "Print to the edge",
-                subtitle = (withoutBorder?.let { "Needs only $it ${if (it == 1) "sheet" else "sheets"} instead of ${sheets.size}" } ?: "Fits more photos") +
-                    ", but only for printers that can print without a white border",
-                checked = plan.toTheEdge,
-                onChange = { onPlan(plan.copy(toTheEdge = it)) },
-                enabled = enabled,
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("File", style = MaterialTheme.typography.labelLarge, color = Px.Muted)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (kind in listOf(ExportFormat.PDF, ExportFormat.JPEG)) {
-                        PixelChip(kind.label, selected = format == kind, onClick = { format = kind }, enabled = enabled)
-                    }
-                }
+                SheetsPreview(plan, sheets, head, summary)
                 Text(
-                    (if (format == ExportFormat.PDF) "Best for printers and print shops. " else "For photo shops and photo printers. ") +
-                        "Print it on ${plan.paper.label} paper at \"Actual size\" or 100%, or the photos come out too small.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = Px.Muted,
+                    summary,
+                    Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (sheets.isEmpty()) Px.Coral else Px.Yellow,
+                    textAlign = TextAlign.Center,
                 )
+
+                PixelPanel {
+                    for (size in PhotoSize.entries) {
+                        CountRow(size, plan.count(size), enabled) { count ->
+                            filler = size
+                            onPlan(plan.with(size, count))
+                        }
+                    }
+                    PixelButton(
+                        "Fill up with ${filler.label}",
+                        { onPlan(filled) },
+                        Modifier.fillMaxWidth(),
+                        kind = ButtonKind.SECONDARY,
+                        enabled = enabled && filled != plan,
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Paper", style = MaterialTheme.typography.labelLarge, color = Px.Muted)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PhotoPaper.entries.forEach { paper ->
+                            PixelChip(paper.label, selected = plan.paper == paper, onClick = { onPlan(plan.copy(paper = paper)) }, enabled = enabled)
+                        }
+                    }
+                    Text(plan.paper.about, style = MaterialTheme.typography.bodySmall, color = Px.Muted)
+                }
+                PixelSwitchRow(
+                    title = "Print to the edge",
+                    subtitle = (withoutBorder?.let { "Needs only $it ${if (it == 1) "sheet" else "sheets"} instead of ${sheets.size}" } ?: "Fits more photos") +
+                        ", but only for printers that can print without a white border",
+                    checked = plan.toTheEdge,
+                    onChange = { onPlan(plan.copy(toTheEdge = it)) },
+                    enabled = enabled,
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("File", style = MaterialTheme.typography.labelLarge, color = Px.Muted)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        for (kind in listOf(ExportFormat.PDF, ExportFormat.JPEG)) {
+                            PixelChip(kind.label, selected = format == kind, onClick = { format = kind }, enabled = enabled)
+                        }
+                    }
+                    Text(
+                        (if (format == ExportFormat.PDF) "Best for printers and print shops. " else "For photo shops and photo printers. ") +
+                            "Print it on ${plan.paper.label} paper at \"Actual size\" or 100%, or the photos come out too small.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Px.Muted,
+                    )
+                }
             }
+            Box(Modifier.align(Alignment.BottomCenter)) { messages() }
         }
-        PixelDeck {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PixelButton("Computer", { sending = true }, Modifier.weight(1.15f), icon = PixelIcons.Computer, kind = ButtonKind.SECONDARY, enabled = ready)
-                PixelButton("Share", { onShare(format) }, Modifier.weight(1f), icon = PixelIcons.Share, enabled = ready)
-            }
-        }
+        DownloadDeck(
+            download = { PixelButton("Download", { onDownload(format) }, it, icon = PixelIcons.Download, enabled = ready) },
+            first = 1.3f to { PixelButton("Computer", { sending = true }, it, icon = PixelIcons.Computer, kind = ButtonKind.SECONDARY, enabled = ready) },
+            second = 1f to { PixelButton("Share", { onShare(format) }, it, icon = PixelIcons.Share, kind = ButtonKind.SECONDARY, enabled = ready) },
+        )
     }
     if (sending) {
         ComputerSheet(
@@ -171,13 +172,12 @@ internal fun SheetStep(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun ComputerSheet(paired: PairingInfo?, onDismiss: () -> Unit, onSend: (PairingInfo) -> Unit, onScanQr: () -> Unit, onForget: () -> Unit) {
-    ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
+    PixelSheet("Send to computer", onDismiss) {
         Box(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
             Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                SectionTitle("Send to computer", subtitle = "Print it from there")
+                Text("Print it from there", style = MaterialTheme.typography.bodySmall, color = Px.Muted)
                 ComputerChoice(paired, enabled = true, onSend, onScanQr, onForget)
             }
         }

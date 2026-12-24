@@ -1,9 +1,16 @@
 package com.scancade.scanner.ui
 
+import android.Manifest
+import android.content.ComponentName
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Environment
 import androidx.activity.ComponentDialog
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -21,21 +28,25 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.scancade.scanner.Pictures
+import com.scancade.scanner.PretendDownloads
 import com.scancade.scanner.data.DocCategory
 import com.scancade.scanner.data.PageFilter
 import com.scancade.scanner.export.CardSize
 import com.scancade.scanner.export.PageLayout
 import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.export.Placement
+import com.scancade.scanner.export.ShareUtil
 import com.scancade.scanner.export.hasRealSize
 import com.scancade.scanner.data.ScannedPage
 import com.scancade.scanner.data.categoryEnum
@@ -48,6 +59,7 @@ import com.scancade.scanner.update.News
 import com.scancade.scanner.update.Updates
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -141,6 +153,9 @@ class AppScreensTest : ScreenTest() {
         waitFor("Text on this page")
         waitFor("CITY POWER CO.")
         shot("e-text")
+        swipeDownOn("CITY POWER CO.", "Copy", "Text on this page", title = "Text on this page")
+        tap("Close")
+        waitUntilGone("Text on this page")
     }
 
     @Test
@@ -439,6 +454,9 @@ class AppScreensTest : ScreenTest() {
         tap("Delete")
         tap("Delete")
         waitFor("0 pages")
+        shot("b-empty")
+        ui.onNodeWithText("Download").assertIsNotEnabled()
+        ui.onNodeWithText("Share").assertIsNotEnabled()
         waitFor("Add pages")
         shot("f-empty-document")
     }
@@ -448,7 +466,7 @@ class AppScreensTest : ScreenTest() {
         save(1)
         openBill()
         tap("Share")
-        waitFor("Share scan")
+        waitFor("Save or share")
         shot("g-share")
         tap("Images (PNG)")
         waitFor("PNG keeps every detail of the saved page, but the files are several times larger than JPG.")
@@ -468,6 +486,281 @@ class AppScreensTest : ScreenTest() {
         val pdf = file.readText(Charsets.ISO_8859_1)
         assertTrue(file.name, file.name.startsWith("Invoice") && pdf.startsWith("%PDF"))
         assertFalse("juan" in pdf)
+    }
+
+    // ------------------------------------------------------------------ Google Drive
+
+    private val driveUploads = ComponentName(ShareUtil.DRIVE, "sample.Upload")
+    private val driveCopies = ComponentName(ShareUtil.DRIVE, "sample.CopyText")
+
+    /** A pretend Google Drive app with two windows, of which only one uploads. */
+    private fun installDrive() {
+        val phone = shadowOf(app.packageManager)
+        for ((window, types, actions) in listOf(
+            Triple(driveCopies, "text/plain", listOf(Intent.ACTION_SEND)),
+            Triple(driveUploads, "*/*", listOf(Intent.ACTION_SEND, Intent.ACTION_SEND_MULTIPLE)),
+        )) {
+            phone.addOrUpdateActivity(ActivityInfo().apply { packageName = window.packageName; name = window.className; exported = true })
+            for (action in actions) phone.addIntentFilterForActivity(window, IntentFilter(action, types).apply { addCategory(Intent.CATEGORY_DEFAULT) })
+        }
+    }
+
+    /** Robolectric keeps the apps of the phone from one test to the next. */
+    @After
+    fun removeDrive() {
+        shadowOf(app.packageManager).run { removeActivity(driveUploads); removeActivity(driveCopies) }
+        shadowOf(app).checkActivities(false)
+    }
+
+    /** What Google Drive was opened with: straight away, without Android's menu of apps. */
+    private fun sentToDrive(): Pair<String?, List<File>> {
+        ui.waitUntil(20_000) { shadowOf(ui.activity).peekNextStartedActivity() != null }
+        val intent = shadowOf(ui.activity).nextStartedActivity
+        assertEquals("the window that uploads", driveUploads, intent.component)
+        assertTrue("Drive may read the files", intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+        val files = when (intent.action) {
+            Intent.ACTION_SEND -> listOf(intent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)!!)
+            Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra(Intent.EXTRA_STREAM, Uri::class.java)!!
+            else -> throw AssertionError("${intent.action}")
+        }
+        return intent.type to files.map { File(it.path!!) }
+    }
+
+    @Test
+    fun aScanIsSavedToGoogleDrive() {
+        installDrive()
+        save(2)
+        openBill()
+        tap("Share")
+        waitFor("Preview of page 1 of 2")
+        shot("g-share-drive")
+        ui.onNodeWithText("Hide personal info").performScrollTo()
+        tap("Hide personal info")
+        tap("Google Drive")
+        waitFor("of personal info w")
+        val (type, pdf) = sentToDrive()
+        assertEquals("application/pdf", type)
+        assertEquals("Invoice - City Power Co. - 10 Dec 2026.pdf", pdf.single().name)
+        val text = pdf.single().readText(Charsets.ISO_8859_1)
+        assertTrue(text.startsWith("%PDF") && "juan" !in text)
+
+        tap("Share")
+        tap("Images (JPG)")
+        tap("Google Drive")
+        val (pictures, both) = sentToDrive()
+        assertEquals("image/jpeg", pictures)
+        assertEquals(listOf("_1.jpg", "_2.jpg"), both.map { it.name.takeLast(6) })
+        assertTrue(both.all { it.length() > 0 })
+
+        // Its other window takes texts, too, but doesn't save them.
+        tap("Share")
+        tap("Text (TXT)")
+        tap("Google Drive")
+        val (words, txt) = sentToDrive()
+        assertEquals("text/plain", words)
+        assertTrue(txt.single().readText().contains("City Power", ignoreCase = true))
+        assertNull("nothing else was opened", shadowOf(ui.activity).peekNextStartedActivity())
+    }
+
+    @Test
+    fun aScanIsSavedOnThePhone() {
+        val phone = PretendDownloads.install()
+        save(2)
+        openBill()
+        tap("Share")
+        waitFor("Preview of page 1 of 2")
+        shot("d-share")
+        ui.onNodeWithText("Hide personal info").performScrollTo()
+        tap("Hide personal info")
+        tap("Download")
+        waitFor("of personal info w")
+        ui.waitUntil("the PDF is saved", 20_000) { phone.seen.size == 1 }
+        val pdf = phone.seen.getValue("Download/Scancade/Invoice - City Power Co. - 10 Dec 2026.pdf").readText(Charsets.ISO_8859_1)
+        assertTrue(pdf.startsWith("%PDF") && "juan" !in pdf)
+        waitFor("\"Invoice - City Power Co. - 10 Dec 2026.pdf\" is now in Downloads › Scancade.")
+        shot("d-saved")
+
+        // From the menu, too, where people look for it.
+        tap("More")
+        shot("d-menu")
+        tap("Download")
+        waitFor("Save on your phone")
+        tap("Images (JPG)")
+        tap("Download")
+        ui.waitUntil("both pictures are saved", 20_000) { phone.seen.size == 3 }
+        val folder = "Download/Scancade/Invoice - City Power Co. - 10 Dec 2026"
+        assertEquals(setOf("$folder/Invoice - City Power Co. - 10 Dec 2026_1.jpg", "$folder/Invoice - City Power Co. - 10 Dec 2026_2.jpg"), phone.seen.keys.filter { it.endsWith(".jpg") }.toSet())
+        assertTrue(phone.seen.values.all { it.length() > 0 })
+        assertNull("no other app was opened", shadowOf(ui.activity).peekNextStartedActivity())
+    }
+
+    /** On Android 8 or 9: opens a scan, taps Download, and answers what Android asks before the first one. Returns our folder. */
+    private fun downloadOnAnOlderPhone(answer: Int): File {
+        app.olderPhone = true
+        @Suppress("DEPRECATION")
+        val folder = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Scancade")
+        folder.deleteRecursively()
+        save(1)
+        openBill()
+        tap("Share")
+        tap("Download")
+        ui.waitUntil("Android asks", 20_000) { shadowOf(ui.activity).lastRequestedPermission != null }
+        val asked = shadowOf(ui.activity).lastRequestedPermission
+        assertEquals(listOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), asked.requestedPermissions.toList())
+        assertFalse("not before it is allowed", folder.exists())
+        if (answer == PackageManager.PERMISSION_GRANTED) shadowOf(app).grantPermissions(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+        ui.runOnUiThread { ui.activity.onRequestPermissionsResult(asked.requestCode, asked.requestedPermissions, intArrayOf(answer)) }
+        return folder
+    }
+
+    @Test
+    fun olderPhonesAskBeforeTheFirstDownload() {
+        val folder = downloadOnAnOlderPhone(PackageManager.PERMISSION_GRANTED)
+        waitFor("is now in Downloads › Scancade.")
+        tap("Share")
+        tap("Download")
+        waitFor("\"Invoice - City Power Co. - 10 Dec 2026 (1).pdf\" is now in Downloads › Scancade.")
+        assertEquals(setOf("Invoice - City Power Co. - 10 Dec 2026.pdf", "Invoice - City Power Co. - 10 Dec 2026 (1).pdf"), folder.list().orEmpty().toSet())
+    }
+
+    @Test
+    fun notAllowingItIsExplained() {
+        val folder = downloadOnAnOlderPhone(PackageManager.PERMISSION_DENIED)
+        waitFor("To save files, allow Scancade to use the storage")
+        assertFalse(folder.exists())
+    }
+
+    /** Without the app there is no button that leads nowhere, and one that fails says so. */
+    @Test
+    fun withoutGoogleDriveNothingBreaks() {
+        save(1)
+        openBill()
+        tap("Share")
+        waitFor("Preview of page 1 of 1")
+        waitFor("Share…")
+        assertTrue(ui.onAllNodes(hasText("Google Drive")).fetchSemanticsNodes().isEmpty())
+        ui.runOnUiThread { (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher.onBackPressed() }
+        waitUntilGone("Share…")
+
+        installDrive()
+        tap("Share")
+        waitFor("Google Drive")
+        removeDrive() // Uninstalled while the window was open.
+        tap("Google Drive")
+        waitFor("Google Drive didn't open. Try Share instead.")
+        assertNull(shadowOf(ui.activity).peekNextStartedActivity())
+        shot("g-share-drive-gone")
+    }
+
+    /** All buttons can be read in full and tapped on every phone, with the Google Drive app and without. */
+    @Test
+    fun theShareButtonsFitEveryScreen() {
+        save(1)
+        openBill()
+        for (drive in listOf(true, false)) for ((screen, letters) in listOf("w320dp-h533dp-port" to 1f, "w360dp-h640dp-port" to 1f, "w360dp-h740dp-port" to 1.3f, "w360dp-h640dp-port" to 2f, "w800dp-h360dp-land" to 1f, "w411dp-h891dp-port" to 1f)) {
+            if (drive) installDrive() else removeDrive()
+            RuntimeEnvironment.setQualifiers("+$screen")
+            RuntimeEnvironment.setFontScale(letters)
+            ui.activityRule.scenario.recreate()
+            waitFor("Smart insights")
+            tap("Share")
+            waitFor("Preview of page 1 of 1")
+            for (name in listOfNotNull("Download", "Google Drive".takeIf { drive }, "Share…")) {
+                val button = ui.onAllNodes(hasText(name)).onLast() // In the window; the scan behind it has a Download button of its own.
+                if (runCatching { button.assertIsDisplayed() }.isFailure) button.performScrollTo().assertIsDisplayed()
+                val laidOut = mutableListOf<TextLayoutResult>()
+                ui.onAllNodes(hasText(name), useUnmergedTree = true).onLast().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(laidOut) }
+                val text = laidOut.single()
+                assertTrue("$name is cut off on $screen with letters $letters: ${text.size.width} of ${text.multiParagraph.maxIntrinsicWidth}", text.size.width >= text.multiParagraph.maxIntrinsicWidth)
+            }
+            shot("g-${if (drive) "drive" else "nodrive"}-$screen-$letters")
+            ui.runOnUiThread { (ShadowDialog.getLatestDialog() as ComponentDialog).onBackPressedDispatcher.onBackPressed() }
+            waitUntilGone("Share…")
+        }
+    }
+
+    /** Saving a scan on the phone doesn't have to be looked for: the button is on the scan's own screen. */
+    @Test
+    fun theScanItselfHasADownloadButton() {
+        val phone = PretendDownloads.install()
+        save(2)
+        openBill()
+        for ((screen, letters) in listOf("w360dp-h780dp-port" to 1f, "w320dp-h480dp-port" to 1f, "w320dp-h568dp-port" to 1.5f, "w360dp-h780dp-port" to 2f, "w320dp-h568dp-port" to 2f, "w800dp-h360dp-land" to 1f, "w568dp-h320dp-land" to 1.5f, "w411dp-h891dp-port" to 1f)) {
+            RuntimeEnvironment.setQualifiers("+$screen")
+            RuntimeEnvironment.setFontScale(letters)
+            ui.activityRule.scenario.recreate()
+            waitFor("Smart insights")
+            shot("b-scan-$screen-$letters")
+            // The amount is never shortened, and no word is broken in two.
+            for (text in listOf("Smart insights", "Total PHP 2,345.67")) {
+                val laidOut = mutableListOf<TextLayoutResult>()
+                ui.onNodeWithText(text, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(laidOut) }
+                val lines = laidOut.single()
+                assertFalse("$text is cut off on $screen with letters $letters", (0 until lines.lineCount).any { lines.isLineEllipsized(it) })
+                for (line in 1 until lines.lineCount) assertEquals("$text breaks a word on $screen with letters $letters", ' ', text[lines.getLineStart(line) - 1])
+            }
+            val (download, share, add) = listOf("Download", "Share", "Add pages").map { name ->
+                val laidOut = mutableListOf<TextLayoutResult>()
+                ui.onNodeWithText(name, useUnmergedTree = true).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(laidOut) }
+                val text = laidOut.single()
+                assertTrue("$name is cut off on $screen with letters $letters", text.size.width >= text.multiParagraph.maxIntrinsicWidth)
+                ui.onNodeWithText(name).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            }
+            val name = "$screen with letters $letters"
+            if (letters == 2f || screen == "w320dp-h568dp-port") assertTrue(name, share.bottom <= add.top) else assertEquals(name, share.top, add.top)
+            if (screen.endsWith("land")) assertEquals(name, share.top, download.top) else assertTrue("above the others on $name", download.bottom <= share.top)
+        }
+        tap("Download")
+        waitFor("Save on your phone")
+        waitFor("Preview of page 1 of 2")
+        shot("b-window")
+        for (other in listOf("Share…", "Google Drive")) ui.onNodeWithText(other).assertDoesNotExist()
+        tap("Images (JPG)")
+        tap("Download")
+        waitFor("2 pictures are now in Downloads › Scancade › Invoice - City Power Co. - 10 Dec 2026.")
+        shot("b-saved")
+        assertEquals(2, phone.seen.size)
+    }
+
+    /** Swipes down, slowly and quickly, on everything that says one of [places]: people do that to scroll back up. */
+    private fun swipeDownOn(vararg places: String, title: String) {
+        for (place in places) for (duration in listOf(60L, 400L)) repeat(2) {
+            val top = ui.onNodeWithText(title).fetchSemanticsNode().positionInWindow.y
+            val node = ui.onAllNodes(hasText(place, substring = true) or hasContentDescription(place)).onLast() // In the window, which is in front.
+            if (runCatching { node.assertIsDisplayed() }.isFailure) node.performScrollTo()
+            node.performTouchInput { swipe(center, center + Offset(0f, 1200f), duration) }
+            ui.waitForIdle()
+            assertEquals("the window stays where it is after a swipe on $place in $duration ms", top, ui.onNodeWithText(title).assertIsDisplayed().fetchSemanticsNode().positionInWindow.y)
+        }
+    }
+
+    /** Swiping down scrolls, and never throws people out of what they are choosing. */
+    @Test
+    fun swipingDownDoesNotCloseTheWindow() {
+        save(1)
+        openBill()
+        for (screen in listOf("w411dp-h891dp-port", "w360dp-h640dp-port", "w800dp-h360dp-land")) {
+            RuntimeEnvironment.setQualifiers("+$screen")
+            ui.activityRule.scenario.recreate()
+            waitFor("Smart insights")
+            for ((open, title) in listOf("Share" to "Save or share", "Send to computer" to "Send to computer")) {
+                tap(open)
+                waitFor("Preview of page 1 of 1")
+                tap("Images (PNG)")
+                tap("PDF")
+                swipeDownOn("Searchable PDF", "Hide personal info", "Paper size", "Images (JPG)", "Preview of page 1 of 1", title, title = title)
+                // It still scrolls: down to the last choice, and with a swipe back up to the first.
+                ui.onNodeWithText("Hide personal info").performScrollTo()
+                val before = ui.onNodeWithText("Images (JPG)").fetchSemanticsNode().positionInWindow.y
+                ui.onNodeWithText("Hide personal info").performTouchInput { swipe(center, center + Offset(0f, 1500f), 200) }
+                ui.waitForIdle()
+                val after = ui.onNodeWithText("Images (JPG)").assertIsDisplayed().fetchSemanticsNode().positionInWindow.y
+                assertTrue("scrolled back up on $screen: $before, $after", after >= before)
+                shot("c-${title.take(4)}-$screen")
+                tap("Close")
+                waitUntilGone("Searchable PDF")
+            }
+        }
     }
 
     /** Before anything is sent to the computer, its pages can be seen and opened large. */
@@ -782,7 +1075,7 @@ class AppScreensTest : ScreenTest() {
         save(1, listOf("SAMPLE MART", "OFFICIAL RECEIPT", "Date: December 18, 2026", "TOTAL PHP 24.80", "Thank you, come again!"))
         waitFor("Receipt · Sample Mart · 18 Dec 2026")
         fun shown(text: String) = ui.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
-        assertFalse("not among all scans", shown("Expenses") || shown("Export"))
+        assertFalse("not among all scans", shown("Expenses") || shown("Download"))
         // The chips come before the cards, which say what they are as well.
         fun choose(type: String) = ui.onAllNodes(button(type)).onFirst().performClick()
         choose("Receipt")
@@ -792,12 +1085,20 @@ class AppScreensTest : ScreenTest() {
         waitFor("Expenses")
         waitUntilGone("Receipt · Sample Mart · 18 Dec 2026")
         shot("t-expenses")
-        tap("Export")
+        tap("Share")
         ui.waitUntil("the share menu opens", 20_000) { shadowOf(ui.activity).peekNextStartedActivity() != null }
         val sent = shadowOf(ui.activity).nextStartedActivity.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
         assertEquals("text/csv", sent.type)
         val csv = File(sent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)!!.path!!).readText()
         assertTrue("receipts are in it too: $csv", "2345.67" in csv && "24.80" in csv)
+
+        val phone = PretendDownloads.install()
+        tap("Download")
+        waitFor("is now in Downloads › Scancade.")
+        shot("t-expenses-saved")
+        val (place, sheet) = phone.seen.entries.single()
+        assertTrue(place, Regex("Download/Scancade/scancade-expenses-[0-9-]+\\.csv").matches(place))
+        assertEquals(csv, sheet.readText())
     }
 
     @Test

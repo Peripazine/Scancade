@@ -346,13 +346,13 @@ fun PixelTag(text: String, modifier: Modifier = Modifier, icon: Sprite? = null, 
 
 /** Yellow strip for the one number that matters on a card. */
 @Composable
-fun PrizeTag(text: String, modifier: Modifier = Modifier) {
+fun PrizeTag(text: String, modifier: Modifier = Modifier, maxLines: Int = 1) {
     Text(
         text,
         modifier.background(Px.Yellow, StairEnd).padding(start = 10.dp, end = 20.dp, top = 8.dp, bottom = 7.dp),
         color = Px.Ink,
         style = MaterialTheme.typography.labelMedium,
-        maxLines = 1,
+        maxLines = maxLines,
         overflow = TextOverflow.Ellipsis,
     )
 }

@@ -102,6 +102,8 @@ class DocumentViewModel(
 
     val messages = Events<String>()
     val share = Events<ExportResult>()
+    /** Files for the Google Drive app. */
+    val drive = Events<ExportResult>()
 
     // ------------------------------------------------------------------ document
 
@@ -167,11 +169,20 @@ class DocumentViewModel(
 
     fun setCardSize(value: CardSize) = settings.setCardSize(value)
 
-    fun export(options: ExportOptions) = work("Export failed.") {
-        val doc = repository.getDocument(documentId) ?: return@work
+    fun export(options: ExportOptions, toDrive: Boolean = false) = work("Export failed.") {
+        (if (toDrive) drive else share).send(make(options))
+    }
+
+    /** Saves the file in the phone's Downloads. */
+    fun download(options: ExportOptions) = work("The file could not be saved.") {
+        messages.send(container.downloads.finish { make(options) })
+    }
+
+    private suspend fun make(options: ExportOptions): ExportResult {
+        val doc = repository.getDocument(documentId) ?: throw IllegalStateException("The document was deleted.")
         val result = container.exporter.export(doc, repository.getPages(documentId), options)
         if (options.redact.isNotEmpty()) messages.send(hiddenMessage(result.redactedCount))
-        share.send(result)
+        return result
     }
 
     /** What [pages] will look like in the file, for the preview. Texts are read once and only if something is to be hidden. */

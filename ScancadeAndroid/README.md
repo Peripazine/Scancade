@@ -29,6 +29,8 @@ No account, no server, no ads, no watermark.
 | Hold a scan in the list to open, rename, see its properties or delete it | `LibraryScreen` |
 | OCR text: copy, share | ML Kit Text Recognition, bundled model, works offline |
 | Export PDF, JPG, PNG, TXT in full quality or as a smaller file, and share to any app | `Exporter` + system share sheet |
+| Download scans, IDs, print sheets and expenses to *Downloads › Scancade*; several pictures get a folder, and nothing there is replaced | `export/PhoneDownloads`: MediaStore, which needs no permission; Android 8 and 9 write the files themselves and ask once (`WRITE_EXTERNAL_STORAGE`, limited to those versions). A download is finished even if its screen is closed |
+| Save to Google Drive, when its app is on the phone | `ShareUtil.saveToDrive` opens the upload window of the Drive app itself: no Google sign-in, no Drive API and no extra permission |
 | PDF pages for A4, Letter, long bond, Legal or A5 paper, a size typed in cm or inches, or in the shape of the scan | `PaperSize`, `ui/layout/PaperSizeDialog` |
 | Library with type filters and search; scans whose type isn't known are kept under *Unrecognized* | Home screen; `DocCategory.UNKNOWN` is never saved, it is a scan without a chosen or recognized type |
 | ID photos: one photo becomes a print sheet of 1×1, 1.5×1.5, 2×2 inch, passport and wallet photos in their real size, as PDF or JPG | `idphoto/SheetPlan` lays the photos out, `PhotoFrame` holds the framing, `FaceFinder` uses the face search built into Android, `PortraitCamera` shows the outline on the front or back camera, `SheetMaker` writes the files (a PDF stores each size once) |
@@ -53,7 +55,7 @@ No account, no server, no ads, no watermark.
    licences, bills and warranties, and offers a one-tap reminder (a month before expiry, three
    days before a due date). Reminders survive reboots (WorkManager).
 5. **Receipts to an expense spreadsheet.** Pulls merchant, date, total and currency from
-   receipts and invoices. Choose the *Invoice* filter on the home screen, then *Expenses › Export*; the CSV file
+   receipts and invoices. Choose the *Invoice* filter on the home screen, then *Expenses › Download* or *Share*; the CSV file
    opens in Excel or Google Sheets.
 6. **Search inside every scan.** Full-text search over the OCR text of all pages, offline.
 7. **Read aloud.** Any page's text can be read with the phone's text-to-speech.
@@ -122,10 +124,14 @@ apksigner verify --print-certs <dist>/Scancade-Android-0.41.0.apk
 ```
 
 `tools/SignRelease.java` asks for the password once and writes `Scancade-Android-0.41.0.apk` and `latest.json` into `dist`,
-and a copy of the app, the installer and the zip without the version in their names. Upload all seven files to the GitHub
-release `v0.41.0` and don't change any of them afterwards. **The three plain names must stay:** Scancade before 0.41.0
-(0.31.0 on the computer) knows no others, and couldn't update itself without them. On GitHub they get a label that
-says so (`gh release create … "Scancade-Android.apk#For older versions: Android"`).
+and a copy of the app, the installer and the zip without the version in their names. Upload the three files with a version
+and `latest.json` to the GitHub release `v0.41.0` and don't change any of them afterwards. **The three plain names stay
+out since 0.42.0**, to keep the list short: only Scancade before 0.41.0 (0.31.0 on the computer) asks for them, and it
+can't update itself without them. `latest.json` still vouches for them, so uploading them later is enough to bring that
+back. On GitHub every file gets a label,
+so that new users see at once which one they need: `Android phone: Scancade-Android-0.41.0.apk`, `Windows computer: …`,
+`Windows without installing: …`, and `Not needed: used by the Update button` for
+`latest.json` (`gh release create … "<file>#<label>"`). The release notes start with *Which file do I need?*.
 
 `latest.json` is what both apps read to find updates:
 
@@ -140,7 +146,8 @@ read only the two numbers in front. Another key means another `RELEASE_KEY` ther
 won't accept its updates.
 
 A version for the Play Store must leave out the in-app update and the permission `REQUEST_INSTALL_PACKAGES`: Google Play
-does the updating there.
+does the updating there. Google Play also has rules of its own about links for donations, so check them for the Ko-fi
+link in the Settings.
 
 `zipalign` and `apksigner` are in the Android SDK's `build-tools`. The key file lives outside the
 repository and must never be committed. **Keep a copy of it and its password somewhere safe:**
@@ -220,8 +227,8 @@ services themselves aren't open source; their entry links to Google's terms.
 
 ## Roadmap
 
-The main plans are in the [front page's roadmap](../README.md#roadmap): large sheets, books, scans to Excel and Word, a better
-expenses spreadsheet and saving to Google Drive. The ideas below come on top of those.
+The main plans are in the [front page's roadmap](../README.md#roadmap): large sheets, books, scans to Excel and Word, and
+a better expenses spreadsheet. The ideas below come on top of those.
 
 **Desktop app.** Done for Windows (`../ScancadeDesktop`): receives scans and edits pages. Later:
 send files from the computer to the phone.

@@ -5,16 +5,14 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -36,6 +34,7 @@ import com.scancade.scanner.smart.SensitiveType
 import com.scancade.scanner.transfer.PairingInfo
 import com.scancade.scanner.ui.ComputerChoice
 import com.scancade.scanner.ui.FullScreenDialog
+import com.scancade.scanner.ui.PixelSheet
 import com.scancade.scanner.ui.layout.PaperSizeDialog
 import com.scancade.scanner.ui.layout.PlacementEditor
 import com.scancade.scanner.ui.layout.rememberPlacing
@@ -46,11 +45,10 @@ import com.scancade.scanner.ui.pixel.PixelChip
 import com.scancade.scanner.ui.pixel.PixelIcons
 import com.scancade.scanner.ui.pixel.PixelSwitchRow
 import com.scancade.scanner.ui.pixel.Px
-import com.scancade.scanner.ui.pixel.SectionTitle
 
-enum class ExportTarget { SHARE, COMPUTER }
+enum class ExportTarget(val title: String) { DOWNLOAD("Save on your phone"), SHARE("Save or share"), COMPUTER("Send to computer") }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun ExportSheet(
     target: ExportTarget,
@@ -70,7 +68,11 @@ fun ExportSheet(
     card: CardSize,
     onCard: (CardSize) -> Unit,
     onDismiss: () -> Unit,
+    /** Into the phone's own Downloads. */
+    onDownload: (ExportOptions) -> Unit,
     onShare: (ExportOptions) -> Unit,
+    /** Null if the Google Drive app isn't on this phone. */
+    onDrive: ((ExportOptions) -> Unit)?,
     onSendToPaired: (ExportOptions, PairingInfo) -> Unit,
     onScanComputerQr: (ExportOptions) -> Unit,
     onForgetComputer: () -> Unit,
@@ -114,8 +116,8 @@ fun ExportSheet(
             Text("Choose at least one thing to hide.", style = MaterialTheme.typography.bodySmall, color = Px.Coral)
         }
         when (target) {
-            ExportTarget.SHARE ->
-                PixelButton("Share…", { onShare(options()) }, Modifier.fillMaxWidth(), icon = PixelIcons.Share, enabled = ready)
+            ExportTarget.DOWNLOAD -> PixelButton("Download", { onDownload(options()) }, Modifier.fillMaxWidth(), icon = PixelIcons.Download, enabled = ready)
+            ExportTarget.SHARE -> ShareChoice(ready, { onDownload(options()) }, onDrive?.let { { it(options()) } }) { onShare(options()) }
             ExportTarget.COMPUTER -> ComputerChoice(
                 paired = pairedComputer,
                 enabled = ready,
@@ -126,21 +128,15 @@ fun ExportSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
-    ) {
+    PixelSheet(target.title, onDismiss) {
         // On a tall screen the preview stays in view, too, so that every choice is seen in it at once.
         val previewStays = pinned && screen.screenHeightDp >= 760
-        val title: @Composable () -> Unit = {
-            SectionTitle(
-                if (target == ExportTarget.SHARE) "Share scan" else "Send to computer",
-                subtitle = "How the file will look. Tap it to enlarge.",
-            )
+        val look: @Composable () -> Unit = {
+            Text("How the file will look. Tap it to enlarge.", style = MaterialTheme.typography.bodySmall, color = Px.Muted)
             ExportPreview(preview, options(), sizes)
         }
         if (previewStays) {
-            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { title() }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) { look() }
         }
         Column(
             Modifier
@@ -152,7 +148,7 @@ fun ExportSheet(
                 .then(if (pinned) Modifier else Modifier.navigationBarsPadding()),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            if (!previewStays) title()
+            if (!previewStays) look()
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 ExportFormat.entries.forEach { f ->
                     PixelChip(f.label, selected = format == f, onClick = { format = f })
@@ -267,6 +263,31 @@ fun ExportSheet(
                 onDone = done,
             )
         }
+    }
+}
+
+/** To the phone's Downloads, the Google Drive app, or any app: beside each other where there is room for their names. */
+@Composable
+private fun ShareChoice(ready: Boolean, onDownload: () -> Unit, onDrive: (() -> Unit)?, onShare: () -> Unit) {
+    val download: @Composable (Modifier) -> Unit = { PixelButton("Download", onDownload, it, icon = PixelIcons.Download, enabled = ready) }
+    val drive: @Composable (Modifier) -> Unit = { modifier ->
+        if (onDrive != null) PixelButton("Google Drive", onDrive, modifier, icon = PixelIcons.Drive, kind = ButtonKind.SECONDARY, enabled = ready)
+    }
+    val share: @Composable (Modifier) -> Unit = { PixelButton("Share…", onShare, it, icon = PixelIcons.Share, kind = ButtonKind.SECONDARY, enabled = ready) }
+    val screen = LocalConfiguration.current
+    val room = screen.screenWidthDp / screen.fontScale
+    val both = room >= 340
+    val all = both && (onDrive == null || room >= 520)
+    if (!all) download(Modifier.fillMaxWidth())
+    if (both) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            drive(Modifier.weight(1.3f))
+            share(Modifier.weight(1f))
+            if (all) download(Modifier.weight(1.1f))
+        }
+    } else {
+        drive(Modifier.fillMaxWidth())
+        share(Modifier.fillMaxWidth())
     }
 }
 

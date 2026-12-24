@@ -147,6 +147,9 @@ class LicensesTest {
             onNode(hasText("Skiko and Skia") and hasClickAction()).assertIsDisplayed()
             onNodeWithContentDescription("Back").performClick()
             onNodeWithText("Show the licenses").assertIsDisplayed()
+
+            onNodeWithText("Support on Ko-fi").performScrollTo().performClick()
+            assertEquals("https://ko-fi.com/peripazine", opened.last())
         } finally {
             scope.cancel()
             home.toFile().deleteRecursively()

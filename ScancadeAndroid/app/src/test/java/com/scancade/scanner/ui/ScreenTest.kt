@@ -28,6 +28,11 @@ import java.time.Duration
 /** Taps through the real app. Set SCANCADE_SHOTS to a folder to get a picture of every screen on the way. */
 abstract class ScreenTest {
 
+    /**
+     * Unlike on a phone, what a screen loads in the background goes on in that background thread here, not in the main
+     * one. Once in a few hundred times the screen is then not drawn again, and a test waits for something in vain. A
+     * StandardTestDispatcher would prevent it, but never comes to rest with the app's endless animations.
+     */
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
 
     @Before

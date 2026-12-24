@@ -57,7 +57,6 @@ import com.scancade.scanner.ui.appContainer
 import com.scancade.scanner.ui.formatDayTime
 import com.scancade.scanner.ui.pixel.ButtonKind
 import com.scancade.scanner.ui.pixel.PixelButton
-import com.scancade.scanner.ui.pixel.PixelDeck
 import com.scancade.scanner.ui.pixel.PixelIcon
 import com.scancade.scanner.ui.pixel.PixelIconButton
 import com.scancade.scanner.ui.pixel.PixelIcons
@@ -71,6 +70,8 @@ import com.scancade.scanner.ui.pixel.SectionTitle
 import com.scancade.scanner.ui.pixel.Sprite
 import com.scancade.scanner.ui.pixel.pixelPanel
 import com.scancade.scanner.ui.rememberDocumentScanner
+import com.scancade.scanner.ui.DownloadDeck
+import com.scancade.scanner.ui.rememberDownload
 import com.scancade.scanner.ui.scanPairingQr
 import kotlinx.coroutines.launch
 import java.io.File
@@ -105,7 +106,11 @@ fun DocumentScreen(documentId: Long, onBack: () -> Unit, onOpenPage: (Long) -> U
 
     val showMessage: (String) -> Unit = { message -> scope.launch { snackbar.showSnackbar(message) } }
     HandleEvents(vm.messages, showMessage)
+    val download = rememberDownload(showMessage)
     HandleEvents(vm.share) { result -> ShareUtil.shareFiles(context, result.files, result.mime) }
+    HandleEvents(vm.drive) { result ->
+        if (!ShareUtil.saveToDrive(context, result.files, result.mime)) showMessage("Google Drive didn't open. Try Share instead.")
+    }
     // Deleted here, or before a reminder for it was tapped.
     LaunchedEffect(missing) { if (missing) onBack() }
 
@@ -144,6 +149,7 @@ fun DocumentScreen(documentId: Long, onBack: () -> Unit, onOpenPage: (Long) -> U
                 Box {
                     PixelIconButton(PixelIcons.More, "More", onClick = { menuOpen = true })
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }, border = BorderStroke(2.dp, Px.Line)) {
+                        if (pages.isNotEmpty()) MenuItem("Download", PixelIcons.Download) { menuOpen = false; exportTarget = ExportTarget.DOWNLOAD }
                         MenuItem("Rename", PixelIcons.Pencil) { menuOpen = false; dialog = DocDialog.RENAME }
                         MenuItem("Document type", PixelIcons.Category) { menuOpen = false; dialog = DocDialog.CATEGORY }
                         MenuItem("Filter all pages", PixelIcons.Sparkle) { menuOpen = false; dialog = DocDialog.FILTER_ALL }
@@ -158,25 +164,23 @@ fun DocumentScreen(documentId: Long, onBack: () -> Unit, onOpenPage: (Long) -> U
             }
         },
         bottomBar = {
-            PixelDeck {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    PixelButton(
-                        "Share",
-                        onClick = { exportTarget = ExportTarget.SHARE },
-                        modifier = Modifier.weight(1f),
-                        icon = PixelIcons.Share,
-                        kind = ButtonKind.SECONDARY,
-                        enabled = pages.isNotEmpty(),
-                    )
-                    Box(Modifier.weight(1.3f)) {
-                        PixelButton("Add pages", { addOpen = true }, Modifier.fillMaxWidth(), icon = PixelIcons.AddPage)
+            // Without pages there is only one thing to do.
+            val filled = pages.isNotEmpty()
+            DownloadDeck(
+                download = {
+                    PixelButton("Download", { exportTarget = ExportTarget.DOWNLOAD }, it, icon = PixelIcons.Download, kind = if (filled) ButtonKind.PRIMARY else ButtonKind.SECONDARY, enabled = filled)
+                },
+                first = 1f to { PixelButton("Share", { exportTarget = ExportTarget.SHARE }, it, icon = PixelIcons.Share, kind = ButtonKind.SECONDARY, enabled = filled) },
+                second = 1.3f to { place ->
+                    Box(place) {
+                        PixelButton("Add pages", { addOpen = true }, Modifier.fillMaxWidth(), icon = PixelIcons.AddPage, kind = if (filled) ButtonKind.SECONDARY else ButtonKind.PRIMARY)
                         DropdownMenu(expanded = addOpen, onDismissRequest = { addOpen = false }, border = BorderStroke(2.dp, Px.Line)) {
                             MenuItem("Use camera", PixelIcons.Camera) { addOpen = false; scanner.scan() }
                             MenuItem("Import photos", PixelIcons.Photos) { addOpen = false; scanner.importPhotos() }
                         }
                     }
-                }
-            }
+                },
+            )
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
@@ -308,6 +312,7 @@ fun DocumentScreen(documentId: Long, onBack: () -> Unit, onOpenPage: (Long) -> U
     }
 
     exportTarget?.let { target ->
+        val hasDrive = remember { ShareUtil.hasDrive(context) }
         ExportSheet(
             target = target,
             preview = remember(doc?.title, pages) { vm.previewOf(doc?.title.orEmpty(), pages) },
@@ -324,9 +329,17 @@ fun DocumentScreen(documentId: Long, onBack: () -> Unit, onOpenPage: (Long) -> U
             card = vm.cardSize.collectAsStateWithLifecycle().value,
             onCard = vm::setCardSize,
             onDismiss = { exportTarget = null },
+            onDownload = { options ->
+                exportTarget = null
+                download { vm.download(options) }
+            },
             onShare = { options ->
                 exportTarget = null
                 vm.export(options)
+            },
+            onDrive = if (!hasDrive) null else { options ->
+                exportTarget = null
+                vm.export(options, toDrive = true)
             },
             onSendToPaired = { options, info ->
                 exportTarget = null

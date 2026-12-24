@@ -1,3 +1,7 @@
+0.31.2
+- ID photos: when they need more than one sheet, the preview shows every sheet.
+- Support Scancade: a link to its Ko-fi page in the Settings, below Licenses. It is up to you: everyone gets the same app.
+
 0.31.1
 - Licenses: Settings now shows the license of Scancade and of everything it is made with, also without internet.
 

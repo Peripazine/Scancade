@@ -24,6 +24,7 @@ import com.scancade.scanner.desktop.windows.FaceFinder
 import com.scancade.scanner.desktop.windows.PageReader
 import com.scancade.scanner.export.PageLayout
 import com.scancade.scanner.idphoto.PhotoSize
+import com.scancade.scanner.idphoto.SheetPlan
 import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.smart.Box
 import com.scancade.scanner.smart.OcrLine
@@ -135,6 +136,19 @@ class IdFlowTest {
         onNodeWithContentDescription("More ${PhotoSize.TWO.label}").performScrollTo()
         repeat(3) { mainClock.advanceTimeByFrame() }
         onNodeWithContentDescription("More ${PhotoSize.TWO.label}").performClick()
+        waitFor("9 photos on 1 sheet")
+        // Every sheet is in the preview, not only the first.
+        fun sheets(text: String) = onAllNodesWithContentDescription(text, substring = true).fetchSemanticsNodes()
+        model.remember { it.copy(sheet = SheetPlan(counts = mapOf(PhotoSize.TWO to 25))) }
+        waitFor("25 photos on 2 sheets")
+        for (i in 1..2) assertEquals(1, sheets("Sheet $i of 2").size)
+        assertEquals(0, sheets("Next sheets").size)
+        model.remember { it.copy(sheet = SheetPlan(counts = mapOf(PhotoSize.TWO to 99))) }
+        waitFor("99 photos on 7 sheets")
+        assertEquals(0, sheets("Sheet 7 of 7").size)
+        repeat(7) { if (sheets("Next sheets").isNotEmpty()) { onNodeWithContentDescription("Next sheets").performClick(); repeat(40) { mainClock.advanceTimeByFrame() } } }
+        assertEquals(1, sheets("Sheet 7 of 7").size)
+        model.remember { it.copy(sheet = SheetPlan(counts = SheetPlan().counts + (PhotoSize.TWO to 5))) }
         waitFor("9 photos on 1 sheet")
         assertEquals("ID photos A4.pdf", save())
         assertEquals("remembered for next time", 5, SettingsStore(home.resolve("settings.properties")).load().prefs.sheet.count(PhotoSize.TWO))

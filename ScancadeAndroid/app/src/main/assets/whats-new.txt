@@ -1,3 +1,10 @@
+0.42.0
+- Download: save scans, IDs, ID photo sheets and expenses on your phone, in Downloads > Scancade. The button is on the screen of every scan.
+- ID photos: when they need more than one sheet, the preview shows every sheet.
+- Google Drive: save a scan to your own Drive from the Share window. It opens the Google Drive app, where you choose the account and folder.
+- Save or share and Send to computer: swiping down only scrolls and no longer closes the window. An X button closes it.
+- Support Scancade: a link to its Ko-fi page in the Settings, below Licenses. It is up to you: everyone gets the same app.
+
 0.41.1
 - Licenses: Settings now shows the license of Scancade and of everything it is made with, also without internet.
 

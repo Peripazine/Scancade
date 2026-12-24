@@ -62,6 +62,7 @@ import com.scancade.scanner.ui.pixel.PixelIcons
 import com.scancade.scanner.ui.pixel.PixelPanel
 import com.scancade.scanner.ui.pixel.PixelTopBar
 import com.scancade.scanner.ui.pixel.Px
+import com.scancade.scanner.ui.rememberDownload
 import com.scancade.scanner.ui.scanPairingQr
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -119,6 +120,7 @@ fun IdPhotoScreen(onBack: () -> Unit) {
     val taps = remember { OneTap() }
     val openCamera = rememberCameraPermission(onAllowed = { taking = true }, onRefused = { showMessage(NO_CAMERA) })
     val openCameraApp = rememberCamera(onPhoto = { if (it != null) use(it) }, onError = showMessage)
+    val download = rememberDownload(showMessage)
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> picked = uri?.toString() }
     LaunchedEffect(picked) {
         val uri = picked ?: return@LaunchedEffect
@@ -242,7 +244,8 @@ fun IdPhotoScreen(onBack: () -> Unit) {
                 }
             }
         },
-        snackbarHost = { SnackbarHost(snackbar) },
+        // The print sheet has buttons at the bottom, and shows them above those.
+        snackbarHost = { if (photo == null || !framed || frame == null) SnackbarHost(snackbar) },
     ) { padding ->
         val path = photo
         val current = frame
@@ -257,9 +260,11 @@ fun IdPhotoScreen(onBack: () -> Unit) {
                 enabled = !working,
                 onPlan = vm::setPlan,
                 onShare = { format -> vm.share(path, current, format) },
+                onDownload = { format -> download { vm.download(path, current, format) } },
                 onSend = { format, info -> vm.send(path, current, format, info) },
                 onScanQr = { format -> scanPairingQr(context, onResult = { vm.onPairingScanned(it, path, current, format) }, onError = showMessage) },
                 onForget = vm.computer::forgetComputer,
+                messages = { SnackbarHost(snackbar) },
                 modifier = Modifier.padding(padding),
             )
         }

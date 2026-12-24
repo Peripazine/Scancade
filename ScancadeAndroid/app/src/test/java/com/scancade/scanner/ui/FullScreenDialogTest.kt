@@ -10,6 +10,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -48,6 +51,7 @@ import org.junit.runner.Description
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 
@@ -168,6 +172,42 @@ class FullScreenDialogTest {
     @Test @Config(sdk = [35]) fun everyButtonOfCustomCanBeReachedOnAndroid15() = everyButton()
 
     @Test @Config(sdk = [34]) fun everyButtonOfCustomCanBeReachedOnAndroid14() = everyButton()
+
+    /**
+     * The windows from the bottom of the screen, with little and with more in them than there is room for. They lay
+     * themselves out again whenever their size changes, so here the test tool's own screen has the size of each phone.
+     */
+    private fun titleAndButtons() {
+        for (phone in phones) for (count in listOf(60, 1)) {
+            val screen = phone.screen
+            RuntimeEnvironment.setQualifiers("w${screen.width / 3}dp-h${screen.height / 3}dp-${if (screen.width > screen.height) "land" else "port"}-xxhdpi")
+            ui.activityRule.scenario.recreate()
+            ui.activityRule.scenario.onActivity {
+                it.setContent {
+                    ScancadeTheme {
+                        PixelSheet("Save or share", {}) {
+                            Column(Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())) { repeat(count) { Text("line $it") } }
+                            Text("last button")
+                        }
+                    }
+                }
+            }
+            ui.waitForIdle()
+            val window = ShadowDialog.getShownDialogs().last { it.isShowing }.window!!
+            val frame = screen.show(window) { ui.waitForIdle() }
+            ui.waitForIdle()
+            val name = "a sheet with $count lines on ${phone.name}"
+            assertEquals("$name: the test tool has the same size", frame.width() to frame.height(), window.decorView.width to window.decorView.height)
+            for (node in listOf(ui.onNodeWithText("Save or share"), ui.onNodeWithContentDescription("Close"), ui.onNodeWithText("last button"))) {
+                val at = node.fetchSemanticsNode().on(frame)
+                assertTrue("$name: $at isn't inside ${screen.free}, window $frame", at.height() > 0 && screen.free.contains(at))
+            }
+        }
+    }
+
+    @Test @Config(sdk = [35]) fun sheetsKeepClearOfTheBarsOnAndroid15() = titleAndButtons()
+
+    @Test @Config(sdk = [34]) fun sheetsKeepClearOfTheBarsOnAndroid14() = titleAndButtons()
 
     @Test @Config(sdk = [35])
     fun goingBackClosesItAndWhatWasInItIsKeptWhenThePhoneIsTurned() {

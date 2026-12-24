@@ -18,6 +18,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -26,6 +27,7 @@ import com.scancade.scanner.data.PageFilter
 import com.scancade.scanner.smart.NamingLanguage
 import com.scancade.scanner.ui.UpdateSettings
 import com.scancade.scanner.ui.appContainer
+import com.scancade.scanner.ui.openWeb
 import com.scancade.scanner.ui.pixel.ButtonKind
 import com.scancade.scanner.ui.pixel.PixelButton
 import com.scancade.scanner.ui.pixel.PixelChip
@@ -40,6 +42,7 @@ import com.scancade.scanner.ui.pixel.Sprite
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
+    val context = LocalContext.current
     val container = appContainer()
     val settings = container.settings
     val autoCapture by settings.autoCapture.collectAsStateWithLifecycle()
@@ -135,7 +138,9 @@ fun SettingsScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
                 Text(
                     "Scancade has no account and no ads. Scanning, text recognition, smart naming and " +
                         "personal-info detection all run on this phone, and your scans leave it only when you share " +
-                        "them or send them to your own computer, encrypted with a key from its QR code. The update check " +
+                        "them, save a copy to your own Google Drive, or send them to your own computer, encrypted with a key from " +
+                        "its QR code. The Google Drive app does the uploading, so Scancade never sees your Google account. Download saves a copy in " +
+                        "this phone's Downloads, where other apps can open it. The update check " +
                         "only reads from GitHub which version is the newest and what is new in it. Google's scanning components may send " +
                         "Google usage and performance statistics.",
                     style = MaterialTheme.typography.bodyMedium,
@@ -152,9 +157,21 @@ fun SettingsScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
                 )
                 PixelButton("Show the licenses", onOpenLicenses, kind = ButtonKind.SECONDARY)
             }
+            SettingsPanel(PixelIcons.Heart, "Support Scancade") {
+                Text(
+                    "Scancade is free for everyone, and we make it for free. If it helps you, you can support it on Ko-fi, as much or " +
+                        "as little as you like. Everyone gets the same app, with or without it.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Px.Muted,
+                )
+                PixelButton("Support on Ko-fi", { openWeb(context, SUPPORT) }, icon = PixelIcons.Heart, kind = ButtonKind.SECONDARY)
+                Text("Opens ${SUPPORT.removePrefix("https://")} in your browser.", style = MaterialTheme.typography.bodySmall, color = Px.Muted)
+            }
         }
     }
 }
+
+private const val SUPPORT = "https://ko-fi.com/peripazine"
 
 @Composable
 private fun SettingsPanel(icon: Sprite, title: String, content: @Composable ColumnScope.() -> Unit) {

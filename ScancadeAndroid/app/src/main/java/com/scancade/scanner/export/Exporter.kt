@@ -249,7 +249,7 @@ class Exporter(private val files: FileStore, private val ocr: TextReader) {
 
         internal fun csv(value: String): String {
             // A name that starts like a formula would be run by Excel; the apostrophe makes it plain text.
-            val safe = if (value.firstOrNull() in listOf('=', '+', '-', '@')) "'$value" else value
+            val safe = if (value.firstOrNull() in listOf('=', '+', '-', '@', '\t', '\r')) "'$value" else value
             return if (safe.any { it in ",\"\r\n" }) "\"" + safe.replace("\"", "\"\"") + "\"" else safe
         }
     }

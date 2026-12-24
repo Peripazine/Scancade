@@ -13,6 +13,7 @@ import com.scancade.scanner.data.PhotoQuality
 import com.scancade.scanner.data.PictureSize
 import com.scancade.scanner.data.ReminderEntity
 import com.scancade.scanner.data.pick
+import com.scancade.scanner.export.PhoneDownloads
 import com.scancade.scanner.idphoto.Eyes
 import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.ocr.TextReader
@@ -57,6 +58,9 @@ class TestApp : ScancadeApp() {
     private val release get() =
         TestRelease(newestVersion ?: throw UnknownHostException("github.com"), "Scancade-Android.apk", ByteArray(300_000) { it.toByte() }, news = newsOfNewest)
 
+    /** Android 8 or 9. */
+    @Volatile var olderPhone = false
+
     /** As if Scancade had been closed and opened again. */
     fun startAgain() {
         container = createContainer()
@@ -70,6 +74,7 @@ class TestApp : ScancadeApp() {
             ByteArrayInputStream(updateFile)
         },
         updateKey = { TestRelease.keys.public },
+        downloads = PhoneDownloads(this) { olderPhone },
     )
 }
 

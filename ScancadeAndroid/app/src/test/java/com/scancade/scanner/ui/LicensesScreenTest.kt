@@ -77,6 +77,17 @@ class LicensesScreenTest : ScreenTest() {
         waitFor("Show the licenses")
     }
 
+    /** Below the licenses: the page for people who want to support Scancade. */
+    @Test
+    fun opensKoFi() {
+        tap("Settings")
+        ui.onNodeWithText("Opens ko-fi.com/peripazine in your browser.").performScrollTo()
+        shot("l8-support")
+        tap("Support on Ko-fi")
+        val web = shadowOf(ui.activity).nextStartedActivity
+        assertEquals(Intent.ACTION_VIEW to "https://ko-fi.com/peripazine", web.action to web.dataString)
+    }
+
     /** Turning the phone keeps the page that is open. */
     @Test
     fun staysOpenWhenThePhoneIsTurned() {

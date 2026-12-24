@@ -47,23 +47,27 @@ Everything happens on your own devices, in a navy and yellow pixel-art style.
 
 | Device | File | Install |
 |---|---|---|
-| **Android** 8.0 or newer | [**Scancade-Android-0.41.1.apk**](https://github.com/Peripazine/Scancade/releases/download/v0.41.1/Scancade-Android-0.41.1.apk) | Open it on the phone, allow installing when asked, tap **Install**. |
-| **Windows** 10 or 11 | [**Scancade-Windows-Setup-0.31.1.exe**](https://github.com/Peripazine/Scancade/releases/download/v0.41.1/Scancade-Windows-Setup-0.31.1.exe) | Open it. If Windows warns, choose **More info › Run anyway**. Click through to **Finish**. On first start, allow **Private networks**. |
-| **Windows**, no install | [**Scancade-Windows-Portable-0.31.1.zip**](https://github.com/Peripazine/Scancade/releases/download/v0.41.1/Scancade-Windows-Portable-0.31.1.zip) | Extract it and open `Scancade.exe`. |
+| **Android** 8.0 or newer | [**Scancade-Android-0.42.0.apk**](https://github.com/Peripazine/Scancade/releases/download/v0.42.0/Scancade-Android-0.42.0.apk) | Open it on the phone, allow installing when asked, tap **Install**. |
+| **Windows** 10 or 11 | [**Scancade-Windows-Setup-0.31.2.exe**](https://github.com/Peripazine/Scancade/releases/download/v0.42.0/Scancade-Windows-Setup-0.31.2.exe) | Open it. If Windows warns, choose **More info › Run anyway**. Click through to **Finish**. On first start, allow **Private networks**. |
+| **Windows**, no install | [**Scancade-Windows-Portable-0.31.2.zip**](https://github.com/Peripazine/Scancade/releases/download/v0.42.0/Scancade-Windows-Portable-0.31.2.zip) | Extract it and open `Scancade.exe`. |
 
 > [!NOTE]
 > **Version 0.41 is a major update** (0.31 on the computer). It adds IDs front and back, your own layouts and paper
 > sizes, and the preview on the phone, and the camera, ID photos, IDs, text reading and new windows for choosing and
-> saving pictures on the computer. If you have Scancade already, **Update** in the app brings it, and your scans stay.
+> saving pictures on the computer. If your Scancade is older than that, install the new file over it (its
+> **Update** button can't get it), and your scans stay.
 > [Everything that is new in 0.41.0](https://github.com/Peripazine/Scancade/releases/tag/v0.41.0)
+>
+> **New in 0.42:** a **Download** button saves scans on your phone, and you can save them to your own **Google Drive**.
 
 **Send your first scan:** put both devices on the same Wi-Fi, open a scan on the phone, tap the computer icon,
 then **Scan QR code on computer**. It arrives in `Downloads\Scancade`.
 
 **Updating:** both apps look for a newer version once a day and tell you on their home screen. **Update** there
 downloads and installs it: on the phone Android asks you to confirm, on the computer Scancade closes and opens again by
-itself. Your scans and settings stay. **What's new** in the app says what has changed. Update both apps together. (Android 0.13.0, Desktop 0.8.0 and older download the
-file with your browser: open it to install it.)
+itself. Your scans and settings stay. **What's new** in the app says what has changed. Update both apps together. (Versions older than
+Android 0.41.0 and Desktop 0.31.0 can't update themselves any more: download the new file and install it over the old
+one.)
 
 The [guide](GUIDE.md) explains every step, every screen and what to do when something goes wrong. Older
 versions and changes are on the [Releases page](https://github.com/Peripazine/Scancade/releases).
@@ -113,8 +117,8 @@ versions and changes are on the [Releases page](https://github.com/Peripazine/Sc
   English, Filipino, Cebuano and Spanish words, you choose which to use, and it works offline.
 - **Search inside every scan**, not only in the names.
 - **Reminders** for expiry and due dates that Scancade spots on IDs, bills and warranties.
-- **Expenses, right with your invoices:** choose the **Invoice** filter and export the shop, date, total and
-  currency of all your invoices and receipts to a spreadsheet (CSV).
+- **Expenses, right with your invoices:** choose the **Invoice** filter and download or share the shop, date, total and
+  currency of all your invoices and receipts as a spreadsheet (CSV).
 - **Read aloud, copy or share** the text on any page.
 
 ### Share
@@ -127,6 +131,10 @@ versions and changes are on the [Releases page](https://github.com/Peripazine/Sc
 - **Searchable PDFs:** the text can be searched and copied in any PDF reader.
 - **Hide personal info:** blacks out card numbers, ID and account numbers, emails and phone numbers in the
   copy you share. Your own scan isn't changed.
+- **Download to your phone:** save scans, IDs, ID photo sheets and expenses in **Downloads › Scancade**, where your other
+  apps find them.
+- **Google Drive, if you like:** save a copy of a scan to your own Drive. The Google Drive app on your phone does the
+  uploading, and you choose the account and the folder.
 
 ### On the computer
 
@@ -151,7 +159,9 @@ versions and changes are on the [Releases page](https://github.com/Peripazine/Sc
 
 - Scanning, text recognition, naming and finding personal info all run **on the phone**, or on your computer when you
   use the desktop app.
-- Scans leave the phone only when **you** share them or send them to your computer.
+- Scans are kept inside the app. **Download** puts a copy into your phone's Downloads, where other apps can open it.
+- Scans leave the phone only when **you** share them, save a copy to your Google Drive or send them to your computer.
+  Scancade never sees your Google account: the Google Drive app does the uploading.
 - The **camera** is used only while you scan or take a photo. The live view is looked at on that device, and only
   the photos you take are kept.
 - Transfers are encrypted with **AES-256-GCM**, with a key that exists only in the QR code on your screen, and
@@ -193,11 +203,11 @@ Planned for later versions, and the order may change. What is ticked is in the a
 ### Expenses
 
 - [ ] **A better expenses spreadsheet:** a neatly laid out Excel file with totals, instead of today's plain CSV list.
-- [ ] **Save it straight to the phone**, without going through the share menu.
+- [x] **Save it straight to the phone**, without going through the share menu.
 
 ### Saving
 
-- [ ] **Google Drive:** save scans to your own Google Drive. It will be optional: Scancade keeps working offline and
+- [x] **Google Drive:** save scans to your own Google Drive from the phone. It's optional: Scancade keeps working offline and
   without an account, and nothing goes to Drive unless you choose it.
 
 ### Google Play
@@ -216,7 +226,7 @@ a lot. If Scancade helps you, you can say thanks here:
   <a href="https://ko-fi.com/peripazine">ko-fi.com/peripazine</a>
 </p>
 
-Support is voluntary. Everyone gets the same app, and a tip doesn't buy extra features, a warranty or a promise about the
+The same link is in both apps, under **Settings › Support Scancade**. Support is voluntary. Everyone gets the same app, and a tip doesn't buy extra features, a warranty or a promise about the
 [roadmap](#roadmap). Telling a friend about Scancade helps too.
 
 ## Disclaimer

@@ -8,13 +8,13 @@ Scancade has two parts:
   edit pages on the computer.
 
 Neither needs an account, and both work without the internet, which they only use to look for updates. Your
-scans stay on your devices.
+scans stay on your devices, unless you share them or save a copy to your own Google Drive.
 
 ## Quick start
 
-1. **Phone:** on the phone, download [`Scancade-Android-0.41.1.apk`][apk], open it, allow installing when
+1. **Phone:** on the phone, download [`Scancade-Android-0.42.0.apk`][apk], open it, allow installing when
    Android asks, and tap **Install**.
-2. **Computer:** download [`Scancade-Windows-Setup-0.31.1.exe`][setup] and open it. If Windows warns, click
+2. **Computer:** download [`Scancade-Windows-Setup-0.31.2.exe`][setup] and open it. If Windows warns, click
    **More info › Run anyway**. Click **Next**, **Next**, **Install** and **Finish**: Scancade opens, and
    when Windows asks, allow it on **Private networks**.
 3. **Send a scan:** put both on the same Wi-Fi. On the phone, scan a page, open it, tap the computer
@@ -23,9 +23,9 @@ scans stay on your devices.
 
 The rest of this guide explains each step and every screen.
 
-[apk]: https://github.com/Peripazine/Scancade/releases/download/v0.41.1/Scancade-Android-0.41.1.apk
-[setup]: https://github.com/Peripazine/Scancade/releases/download/v0.41.1/Scancade-Windows-Setup-0.31.1.exe
-[portable]: https://github.com/Peripazine/Scancade/releases/download/v0.41.1/Scancade-Windows-Portable-0.31.1.zip
+[apk]: https://github.com/Peripazine/Scancade/releases/download/v0.42.0/Scancade-Android-0.42.0.apk
+[setup]: https://github.com/Peripazine/Scancade/releases/download/v0.42.0/Scancade-Windows-Setup-0.31.2.exe
+[portable]: https://github.com/Peripazine/Scancade/releases/download/v0.42.0/Scancade-Windows-Portable-0.31.2.zip
 [releases]: https://github.com/Peripazine/Scancade/releases/latest
 
 **Contents**
@@ -45,22 +45,23 @@ The rest of this guide explains each step and every screen.
 
 | For | File |
 |---|---|
-| Android phones and tablets, Android 8.0 or newer | [`Scancade-Android-0.41.1.apk`][apk] |
-| Windows 10 or 11, 64-bit | [`Scancade-Windows-Setup-0.31.1.exe`][setup] (installer, recommended) |
-| Windows, without installing | [`Scancade-Windows-Portable-0.31.1.zip`][portable] |
+| Android phones and tablets, Android 8.0 or newer | [`Scancade-Android-0.42.0.apk`][apk] |
+| Windows 10 or 11, 64-bit | [`Scancade-Windows-Setup-0.31.2.exe`][setup] (installer, recommended) |
+| Windows, without installing | [`Scancade-Windows-Portable-0.31.2.zip`][portable] |
 
-The number in a file's name is its version. All files, and what changed in each version, are on the
-[Releases page][releases]. The files without a number there are the same ones once more: older versions of Scancade need
-them to update themselves, and you don't need to download them.
+Do you have Scancade already? Then you don't need to download anything: open it and tap **Update**.
 
-**0.41 is a major update** (0.31 on the computer). If you have an older version, **Update** in the app brings it, or
-install the new file over the old version. Your scans and settings stay.
+The number in a file's name is its version. What changed in each version is on the [Releases page][releases]. You can
+ignore the file there that says **Not needed**: Scancade reads it by itself when you tap **Update**.
+
+**0.41 is a major update** (0.31 on the computer). If your version is older than that, install the new file over it: its
+**Update** button can't get the new version. Don't uninstall the old one first. Your scans and settings stay.
 
 ---
 
 ## 2. Install on your phone
 
-1. On the phone, download [`Scancade-Android-0.41.1.apk`][apk] in your browser. (Or copy it to the phone
+1. On the phone, download [`Scancade-Android-0.42.0.apk`][apk] in your browser. (Or copy it to the phone
    with a USB cable.) If the browser says the file may be harmful, tap **Download anyway**.
 2. Open the downloaded file: tap the download notification, or find it in *My Files › Downloads*.
 3. Android asks whether this app (your browser or *My Files*) may install apps. Tap **Settings**,
@@ -88,8 +89,9 @@ source** and go back. Scancade uses this only for its own updates.
 If the internet drops, or Scancade is closed before the download is finished, nothing is installed and the version
 you have keeps working. Tap **Update** again: the download starts from the beginning.
 
-**Coming from 0.13.0 or older:** those versions can't install the update themselves, so this works one more time as
-before. **Update** opens your browser, which downloads the file. Open that file and tap **Update**.
+**Coming from a version older than 0.41.0:** its **Update** button can't get the new version. Download the Android file
+once more from the [Releases page][releases], open it and tap **Update**. Your scans stay. Don't uninstall the old app
+first, because that deletes its scans. From then on, **Update** works by itself.
 
 To look yourself, open **Settings › Updates** and tap **Check now**. There you can also switch off **Check once
 a day**.
@@ -170,9 +172,9 @@ takes the picture by itself. It needs Google Play services and is off unless you
 - **Search** (the magnifier) looks in the names and in the text inside every page.
 - **Hold a scan** to **Open**, **Rename**, see its **Properties** (pages, size on the phone, when it was
   scanned and changed, and for bills and receipts the date, total and shop) or **Delete** it.
-- **Expenses** appears when you tap the **Invoice** chip. **Export** makes one spreadsheet (CSV) of all your
-  invoices and receipts, with shop, date, total and currency, and lets you share it to Excel, Google Sheets or
-  email.
+- **Expenses** appears when you tap the **Invoice** chip. It makes one spreadsheet (CSV) of all your
+  invoices and receipts, with shop, date, total and currency. **Download** saves it on your phone, and **Share** opens it
+  in Excel or Google Sheets, or sends it by email.
 - **Reminders** (the bell) lists your upcoming reminders.
 
 ### A document
@@ -183,6 +185,7 @@ Tap a scan to open it.
 - **What Scancade found:** the type, the shop, dates such as "valid until" or "due" with a one-tap
   reminder, and personal info it noticed (card or ID numbers, emails, phone numbers). Tap the type to
   change it.
+- **Download:** [save it on your phone](#save-a-scan-on-your-phone).
 - **Add pages:** **Use camera** or **Import photos**.
 - **Share** first shows **how the file will look**: its pages with the layout and paper you choose, and with personal
   info covered if you hide it. Tap a page to see it large. Then choose **PDF**, **Images (JPG)**, **Images (PNG)**
@@ -196,9 +199,11 @@ Tap a scan to open it.
   it, load the same paper and choose "Actual size" or 100%.
   **Searchable PDF** (the text can be searched and copied in any PDF reader);
   **Hide personal info** (blacks out the kinds you tick, in the copy only: your saved scan isn't
-  changed). Then **Share…** opens Android's share menu.
+  changed). Then choose where it goes: **Download** [saves it on your phone](#save-a-scan-on-your-phone), **Google Drive**
+  [saves a copy to your Drive](#save-a-scan-to-google-drive), and **Share…** opens Android's share menu.
+  Swiping up and down only scrolls. To close the window, tap the **X**, go back, or tap beside it.
 - **Computer icon** at the top: send it to your computer ([section 5](#5-send-scans-from-the-phone-to-the-computer)).
-- **More** (⋮): **Rename** (or tap the title), **Document type**, **Filter all pages** (one filter for
+- **More** (⋮): **Download**, **Rename** (or tap the title), **Document type**, **Filter all pages** (one filter for
   every page), **Add reminder** (pick a date and time), **Delete**.
 
 ### A page
@@ -233,14 +238,16 @@ Turn one photo into a sheet of ID photos that prints in the right size. On the h
 2. **Frame the head.** Scancade looks for the face and puts it in the frame. Drag and pinch until the head fits the
    dashed oval. Passport and wallet photos are narrower: they show what is between the dashed lines. The round arrow
    turns the photo.
-3. **Choose what to print.** The sheet at the top shows it at once.
+3. **Choose what to print.** The preview at the top shows it at once. If the photos need more than one sheet, you see
+   them all: swipe, or tap the arrows.
    - **How many:** use − and + for each size. **Fill up** uses the rest of the sheet for the size you changed last.
      Scancade adds more sheets when one isn't enough.
    - **Paper:** **4R** or **5R** photo paper, **A4**, **Letter** (short bond) or **Long bond**.
    - **Print to the edge** fits more photos, but only works with printers that can print without a white border. On
      4R paper it makes a big difference: six 2×2 photos instead of two.
    - **File:** **PDF** is best for printers and print shops, **JPG** for photo shops.
-4. Tap **Share**, or **Computer** to send the sheet to your computer and print it there.
+4. Tap **Download** to save the sheet [on your phone](#save-a-scan-on-your-phone), **Share** to send it to another app, or
+   **Computer** to print it from your computer.
 
 | Size | In centimetres |
 |---|---|
@@ -298,6 +305,36 @@ On the computer, the arrow keys move the chosen scan by 1 mm (with **Shift** by 
 **Ctrl+Z** is Undo. Tap **Done** when it looks right, and **Move and resize** to change it again. Most printers can't
 print outside the dashed line. On a small screen, a yellow arrow shows that there are more buttons: swipe up to see them.
 
+### Save a scan on your phone
+
+Scans are kept inside Scancade, so your phone's file and gallery apps don't show them. **Download** saves a copy where
+those apps find it. The button is on the screen of every scan and ID, below ID photos, and with **Expenses**.
+
+1. Open the scan and tap **Download**.
+2. Choose the file type and the other options. **Hide personal info** works here too.
+3. Tap **Download** again. A message says when the file is saved, and under which name.
+
+You find it in **Downloads › Scancade**, with an app such as *My Files* or *Files*. A scan saved as several pictures gets
+a folder of its own there. Saving a scan again doesn't replace anything: the new file or folder gets a number, such as
+*(1)*. If saving fails or is stopped, nothing half-finished is left there.
+
+These copies are ordinary files. Other apps that may read your files can open them, and they stay when you change or
+delete the scan, or uninstall Scancade. Android 8 and 9 ask you once to allow this.
+
+### Save a scan to Google Drive
+
+This is optional, and Scancade itself needs no account for it. The Google Drive app must be on your phone, as it is on most
+Android phones, and you must be signed in there.
+
+1. Open the scan and tap **Share**.
+2. Choose the file type and the other options, as for sharing. **Hide personal info** works here too.
+3. Tap **Google Drive**. The upload window of the Google Drive app opens.
+4. Check the name, the account and the folder, and save it.
+
+The Google Drive app uploads the file and shows when it's done. If you are offline, it is up to that app when it uploads.
+Every time you save a scan, Drive gets a new copy: changing or deleting the scan in Scancade later doesn't change what is
+in your Drive.
+
 ### A paper size of your own
 
 When you share, send or save a PDF, choose **Custom size** after the paper sizes. In the **Custom** layout it is the last
@@ -330,12 +367,13 @@ after the phone restarts. Delete one with its bin button.
 - **Updates:** whether there is a newer version, **What's new**, **Check now**, and the switch for looking once a day.
 - **Licenses:** **Show the licenses** lists Scancade and everything it is made with. Tap a name to read who made it and
   its full license. This works without internet too.
+- **Support Scancade:** **Support on Ko-fi** opens our Ko-fi page in your browser, if you would like to give something.
 
 ---
 
 ## 4. Install on your computer
 
-1. Download [`Scancade-Windows-Setup-0.31.1.exe`][setup]. If your browser says the file isn't commonly
+1. Download [`Scancade-Windows-Setup-0.31.2.exe`][setup]. If your browser says the file isn't commonly
    downloaded, choose **Keep** (in Edge: **…** › **Keep**).
 2. Open it. Windows may say **"Windows protected your PC"**, because the app isn't signed by a known
    publisher: click **More info**, then **Run anyway**.
@@ -359,8 +397,9 @@ under **Settings › Updates**.
 If the internet drops, or Scancade is closed before the download is finished, nothing is installed and the version
 you have keeps working. Click **Update** again.
 
-**Coming from 0.8.0 or older:** those versions can't install the update themselves. **Update** opens your browser,
-which downloads the installer. Save what you are working on, close Scancade, open the installer and choose **Update**.
+**Coming from a version older than 0.31.0:** its **Update** button can't get the new version. Download the Windows
+installer once more from the [Releases page][releases]. Save what you are working on, close Scancade, open the installer
+and choose **Update**. From then on, **Update** works by itself.
 
 When Scancade is already on the computer, the installer asks what you want to do:
 
@@ -381,7 +420,7 @@ Scancade › **Uninstall**. Scancade asks how much to remove:
 Either way, the scans you received stay in their folder: they are your files. Delete them yourself if you don't
 want them.
 
-**Without installing:** download [`Scancade-Windows-Portable-0.31.1.zip`][portable], right-click it ›
+**Without installing:** download [`Scancade-Windows-Portable-0.31.2.zip`][portable], right-click it ›
 **Extract All…**, and open **Scancade.exe** in the extracted **Scancade** folder (not from inside the
 zip). Steps 2 and 5 above apply as well. This copy doesn't update itself: **Update** opens the download page in your
 browser, where you take the new Portable zip under **Assets** and replace the folder with the newer one. To remove it, delete the folder, and
@@ -445,7 +484,7 @@ phone, ends that.
   you share it. If your Windows has no text recognition, these choices aren't shown.
 - Turning pages upright by their text and correcting misread words in names work only on the phone.
 - **Licenses:** **Settings › Licenses › Show the licenses** lists Scancade and everything it is made with, each with its
-  full license, also without internet.
+  full license, also without internet. Below it, **Support on Ko-fi** opens our Ko-fi page in your browser.
 
 ### Scan with a camera on the computer
 
@@ -481,6 +520,9 @@ Click **IDs** below the QR code.
 | "Blocked by Play Protect" | Tap **More details › Install anyway**. |
 | The phone can't reach the computer | Same Wi-Fi on both, not a guest network; the Wi-Fi is **Private** in Windows; Scancade is allowed in *Windows Security › Firewall & network protection › Allow an app through firewall*; switch off any VPN. |
 | "That is not a Scancade desktop QR code" | Point the camera at the code in Scancade Desktop. If you did, one of the two apps is older: update both to the newest version. |
+| My scans aren't in the phone's files or gallery | They are kept inside Scancade. Open the scan and tap **Download**: the copy is in **Downloads › Scancade**. |
+| "To save files, allow Scancade to use the storage" | Only on Android 8 and 9: open the phone's settings, then *Apps › Scancade › Permissions › Storage*, and allow it. |
+| There is no **Google Drive** button | It is shown only when the Google Drive app is on your phone and switched on. Install it from the Play Store, or use **Share…** for another app. |
 | "The computer did not accept the code" | The code changed. Scan the code on the screen again. |
 | "Scancade may not use the camera" | Open the phone's settings, then *Apps › Scancade › Permissions › Camera*, and allow it. You can still use **Import** without it. |
 | The yellow frame doesn't find the page | Keep all four corners in the picture with a little of the table around them, on a table of another colour. **Light** helps in the dark. You can take the photo anyway and set the corners afterwards. |
@@ -512,8 +554,12 @@ Click **IDs** below the QR code.
   the phone, or on your computer when you use the desktop app.
 - The camera is on only while you scan or take a photo. What it sees is looked at on that device, and only the
   photos you take are kept.
-- Your scans leave the phone only when you share them, or send them to your own computer over Wi-Fi,
-  encrypted.
+- **Download** saves a copy in your phone's Downloads. Other apps that may read your files can open it, and it stays until
+  you delete it there.
+- Your scans leave the phone only when you share them, save a copy to your own Google Drive, or send them to your own
+  computer over Wi-Fi, encrypted.
+- **Google Drive** is optional. The Google Drive app does the uploading, so Scancade never sees your Google account, your
+  password or the other files in your Drive. What you save there is kept by Google under its own privacy policy.
 - The update check reads one small public file on GitHub with the newest version and what is new in it, once a day at
   most. It sends nothing about you or your scans, and you can switch it off in the Settings of each app. The new version
   itself is downloaded only when you choose **Update**.

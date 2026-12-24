@@ -34,16 +34,23 @@ class IdPhotoViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setPlan(value: SheetPlan) = container.settings.setSheetPlan(value)
 
-    fun share(photo: String, frame: PhotoFrame, format: ExportFormat) {
+    fun share(photo: String, frame: PhotoFrame, format: ExportFormat) =
+        make(photo, frame, format, "The sheet could not be made.") { share.send(it) }
+
+    /** Saves the sheet in the phone's Downloads. */
+    fun download(photo: String, frame: PhotoFrame, format: ExportFormat) =
+        make(photo, frame, format, "The sheet could not be saved.") { messages.send(container.downloads.keep(it)) }
+
+    private fun make(photo: String, frame: PhotoFrame, format: ExportFormat, whenItFails: String, use: suspend (ExportResult) -> Unit) {
         if (_busy.value) return
         _busy.value = true
         making = viewModelScope.launch {
             try {
-                share.send(container.sheetMaker.make(photo, frame, plan.value, format))
+                use(container.sheetMaker.make(photo, frame, plan.value, format))
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                messages.send("The sheet could not be made. ${e.reason()}")
+                messages.send("$whenItFails ${e.reason()}")
             } finally {
                 _busy.value = false
             }

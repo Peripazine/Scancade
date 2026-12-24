@@ -10,11 +10,14 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera.any" android:required="false" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
+    <!-- For Download on Android 8 and 9, which ask people the first time. Newer ones let every app save files there. -->
+    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="28" />
     <!-- For updating Scancade itself: it may only open Android's installer, which asks the user each time. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
-    <!-- Since Android 11 an app must say that it looks for the phone's voice, or "Read aloud" finds none. -->
+    <!-- Since Android 11 an app must say which others it looks for: the phone's voice for "Read aloud", and Google Drive to save scans to. -->
     <queries>
+        <package android:name="com.google.android.apps.docs" />
         <intent>
             <action android:name="android.intent.action.TTS_SERVICE" />
         </intent>

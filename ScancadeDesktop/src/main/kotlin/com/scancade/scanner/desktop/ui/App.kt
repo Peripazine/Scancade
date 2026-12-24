@@ -81,7 +81,7 @@ import javax.swing.SwingUtilities
 
 enum class Screen { RECEIVE, SETTINGS, LICENSES, EDIT, CAMERA, ID_PHOTO }
 
-const val VERSION = "0.31.1"
+const val VERSION = "0.31.2"
 
 /** How often an open window sees whether a day has passed since the last look for a newer version. */
 private const val LOOK_AGAIN_MS = 60 * 60 * 1000L
@@ -548,6 +548,7 @@ fun ScancadeApp(
                         forget = model::newCode,
                         clearHistory = askToClear,
                         openLicenses = { screen = Screen.LICENSES },
+                        openWeb = browse,
                     ),
                     updates = if (updates == null) null else ({ UpdateSettings(VERSION, updateState, updateAutomatic, updateActions, getting) }),
                     scroll = settingsScroll,
