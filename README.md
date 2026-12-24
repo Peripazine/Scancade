@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/images/banner.png" alt="Scancade, the private pocket document scanner" width="100%">
+  <img src="docs/images/banner.gif" alt="Scancade, the private pocket document scanner" width="100%">
 </p>
 
 <p align="center">
@@ -52,10 +52,10 @@ Everything happens on your own devices, in a navy and yellow pixel-art style.
 | **Windows**, no install | [**Scancade-Windows-Portable.zip**](https://github.com/Peripazine/Scancade/releases/latest/download/Scancade-Windows-Portable.zip) | Extract it and open `Scancade.exe`. |
 
 > [!NOTE]
-> **Version 0.40.1 is a pre-release.** It adds IDs front and back, your own layouts and paper sizes, and the preview on the phone, and the
+> **Version 0.40.2 is a pre-release.** It adds IDs front and back, your own layouts and paper sizes, and the preview on the phone, and the
 > camera, ID photos, IDs, text reading and a new window for choosing pictures on the computer. The camera on the computer hasn't been tried with a real webcam yet. The links
 > above and **Update** in the apps give you 0.16.1 until it has. To try the new version now, get it from
-> [its own page](https://github.com/Peripazine/Scancade/releases/tag/v0.40.1).
+> [its own page](https://github.com/Peripazine/Scancade/releases/tag/v0.40.2).
 
 **Send your first scan:** put both devices on the same Wi-Fi, open a scan on the phone, tap the computer icon,
 then **Scan QR code on computer**. It arrives in `Downloads\Scancade`.
@@ -132,7 +132,8 @@ versions and changes are on the [Releases page](https://github.com/Peripazine/Sc
 
 - **Send by QR code**, straight over your Wi-Fi. The phone can remember the computer for next time.
 - **Sorted for you:** a scan sent as several pictures gets a folder of its own, named after the scan.
-- **History** of received files, to open, find in File Explorer or delete.
+- **History** of received files, to open, find in File Explorer or delete, with the properties of each one. Files sent
+  together are one entry.
 - **Choose pictures by looking at them:** large previews, your usual folders at the side, and numbers that show the order
   of the pages.
 - **See it before you save it:** a preview shows every page as it will be in the file.

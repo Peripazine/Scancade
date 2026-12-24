@@ -3,6 +3,7 @@ package com.scancade.scanner.desktop.edit
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.util.zip.InflaterInputStream
+import kotlin.math.abs
 
 /**
  * Takes the pages out of a PDF that is one JPG picture per page, as the phone's PDFs are (and those of
@@ -19,8 +20,20 @@ object PdfPages {
         val jpeg: ByteArray get() = pdf.copyOfRange(from, from + length)
     }
 
-    fun read(bytes: ByteArray): List<Page> = try {
-        pagesOf(bytes)
+    /** How large a page is as it is shown, in points, 72 to an inch. */
+    data class Sheet(val width: Double, val height: Double)
+
+    fun read(bytes: ByteArray): List<Page> = carefully { pagesOf(bytes) }
+
+    /** The size of every page, also in a PDF that isn't made of pictures. */
+    fun sheets(bytes: ByteArray): List<Sheet> = carefully {
+        val sheets = mutableListOf<Sheet>()
+        eachPage(bytes) { pdf, page, _ -> sheets += pdf.sheet(page) }
+        sheets
+    }
+
+    private fun <T> carefully(read: () -> T): T = try {
+        read()
     } catch (e: RuntimeException) {
         // A damaged file can point anywhere at all.
         throw notMadeOfPictures()
@@ -29,13 +42,17 @@ object PdfPages {
     }
 
     private fun pagesOf(bytes: ByteArray): List<Page> {
+        val pages = mutableListOf<Page>()
+        eachPage(bytes) { pdf, page, contents -> pages += pdf.page(page, contents) }
+        if (pages.isEmpty()) throw NotEditable("This PDF has no pages.")
+        return pages
+    }
+
+    private fun eachPage(bytes: ByteArray, visit: (Parsed, Inherited, Any?) -> Unit) {
         if (!startsWith(bytes, "%PDF-")) throw NotEditable("This file isn't a PDF.")
         val pdf = Parsed(bytes)
         val catalog = pdf.dict(pdf.trailer["Root"]) ?: throw notMadeOfPictures()
-        val pages = mutableListOf<Page>()
-        pdf.walk(pdf.dict(catalog["Pages"]) ?: throw notMadeOfPictures(), inherited = Inherited(null, 0), pages, depth = 0)
-        if (pages.isEmpty()) throw NotEditable("This PDF has no pages.")
-        return pages
+        pdf.walk(pdf.dict(catalog["Pages"]) ?: throw notMadeOfPictures(), Inherited(null, 0, null), depth = 0) { page, contents -> visit(pdf, page, contents) }
     }
 
     private fun notMadeOfPictures() =
@@ -45,7 +62,7 @@ object PdfPages {
 
     private class Name(val name: String)
 
-    private class Inherited(val resources: Any?, val rotate: Int)
+    private class Inherited(val resources: Any?, val rotate: Int, val box: Any?)
 
     private class Parsed(private val b: ByteArray) {
         private val offsets = HashMap<Int, Int>()
@@ -106,19 +123,34 @@ object PdfPages {
         fun dict(value: Any?): Map<String, Any?>? = resolve(value) as? Map<String, Any?>
 
         private var visited = 0
+        private var found = 0
 
-        fun walk(node: Map<String, Any?>, inherited: Inherited, into: MutableList<Page>, depth: Int) {
+        fun walk(node: Map<String, Any?>, inherited: Inherited, depth: Int, visit: (Inherited, Any?) -> Unit) {
             // A damaged list of pages can go round in circles.
-            if (depth > 32 || into.size > 5000 || ++visited > 20_000) throw notMadeOfPictures()
-            val here = Inherited(node["Resources"] ?: inherited.resources, (resolve(node["Rotate"]) as? Int) ?: inherited.rotate)
+            if (depth > 32 || found > 5000 || ++visited > 20_000) throw notMadeOfPictures()
+            val here = Inherited(
+                node["Resources"] ?: inherited.resources,
+                (resolve(node["Rotate"]) as? Int) ?: inherited.rotate,
+                node["CropBox"] ?: node["MediaBox"] ?: inherited.box,
+            )
             when ((node["Type"] as? Name)?.name) {
-                "Pages" -> (resolve(node["Kids"]) as? List<*>)?.forEach { kid -> dict(kid)?.let { walk(it, here, into, depth + 1) } }
-                "Page" -> into += page(here, node["Contents"])
+                "Pages" -> (resolve(node["Kids"]) as? List<*>)?.forEach { kid -> dict(kid)?.let { walk(it, here, depth + 1, visit) } }
+                "Page" -> {
+                    found++
+                    visit(here, node["Contents"])
+                }
                 else -> throw notMadeOfPictures()
             }
         }
 
-        private fun page(page: Inherited, contents: Any?): Page {
+        fun sheet(page: Inherited): Sheet {
+            val box = (resolve(page.box) as? List<*>)?.map { (resolve(it) as? Number)?.toDouble() ?: throw notMadeOfPictures() }
+            if (box?.size != 4) throw notMadeOfPictures()
+            val (width, height) = abs(box[2] - box[0]) to abs(box[3] - box[1])
+            return if (page.rotate.mod(180) == 90) Sheet(height, width) else Sheet(width, height)
+        }
+
+        fun page(page: Inherited, contents: Any?): Page {
             val xobjects = dict(dict(page.resources)?.get("XObject")) ?: throw notMadeOfPictures()
             val pictures = xobjects.values.filterIsInstance<Ref>().filter { (dict(it)?.get("Subtype") as? Name)?.name == "Image" }
             // A page that is more than one picture, or a picture and drawings, can't be edited as a photo.

@@ -1,3 +1,6 @@
+0.40.2
+- Nothing new on the phone. Scancade Desktop 0.30.2 shows files that you sent together as one entry in its History.
+
 0.40.1
 - Custom layout: every button can be reached now, on small and large phones. The buttons fill the whole width.
 - Custom paper size: type any width and height, in cm or inches.

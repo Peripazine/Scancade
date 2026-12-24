@@ -36,6 +36,7 @@ import com.scancade.scanner.desktop.Activity
 import com.scancade.scanner.desktop.Memory
 import com.scancade.scanner.desktop.Platform
 import com.scancade.scanner.desktop.ReceiverModel
+import com.scancade.scanner.desktop.receive.ReceivedFile
 import com.scancade.scanner.desktop.UpdateInstaller
 import com.scancade.scanner.desktop.camera.Cameras
 import com.scancade.scanner.desktop.edit.Editor
@@ -79,7 +80,7 @@ import javax.swing.SwingUtilities
 
 enum class Screen { RECEIVE, SETTINGS, EDIT, CAMERA, ID_PHOTO }
 
-const val VERSION = "0.30.1"
+const val VERSION = "0.30.2"
 
 /** How often an open window sees whether a day has passed since the last look for a newer version. */
 private const val LOOK_AGAIN_MS = 60 * 60 * 1000L
@@ -126,6 +127,9 @@ fun ScancadeApp(
     var screen by remember { mutableStateOf(Screen.RECEIVE) }
     var notice by remember { mutableStateOf<Notice?>(null) }
     var confirm by remember { mutableStateOf<Confirm?>(null) }
+    var properties by remember { mutableStateOf<ReceivedFile?>(null) }
+    // Which files that came together are shown one by one: still so when coming back from the editor.
+    val unfolded = remember { mutableStateOf(emptySet<String>()) }
     var editor by remember { mutableStateOf<Editor?>(null) }
     var saving by remember { mutableStateOf<Saving?>(null) }
     var saveProblem by remember { mutableStateOf<String?>(null) }
@@ -253,6 +257,7 @@ fun ScancadeApp(
     }
 
     val showPlace: (Path) -> Unit = { folder -> Platform.openFolder(folder) { complain("Windows couldn't open the folder: $it") } }
+    val showFile: (ReceivedFile) -> Unit = { file -> Platform.showInFolder(file.path) { complain("Windows couldn't show \"${file.name}\": $it") } }
     val openFolder = { showPlace(prefs.folder) }
     val askToClear = { if (model.received.value.isNotEmpty()) confirm = Confirm.ClearHistory }
 
@@ -536,9 +541,10 @@ fun ScancadeApp(
                         retry = model::retry,
                         dismiss = model::dismiss,
                         openFile = { file -> Platform.open(file.path) { complain("Windows couldn't open \"${file.name}\": $it") } },
-                        showFile = { file -> Platform.showInFolder(file.path) { complain("Windows couldn't show \"${file.name}\": $it") } },
-                        deleteFile = { file -> confirm = Confirm.Delete(file) },
-                        forgetFile = model::forget,
+                        showFile = showFile,
+                        showProperties = { properties = it },
+                        delete = { files -> confirm = Confirm.Delete(files) },
+                        forget = model::forget,
                         clearHistory = askToClear,
                         openFolder = openFolder,
                         openFolderOf = { files -> showPlace(files.map { it.path.parent }.distinct().singleOrNull() ?: prefs.folder) },
@@ -550,6 +556,7 @@ fun ScancadeApp(
                         canEdit = { file -> Opening.isEditable(file.path) },
                     ),
                     now = now,
+                    unfolded = unfolded,
                     notice = updateNotice?.let { version -> { UpdateNotice(version, updateActions, getting) } },
                 )
             }
@@ -574,6 +581,10 @@ fun ScancadeApp(
             onPictures = { choosingId = false; usePictures(it) },
             onCancel = { choosingId = false },
         )
+        // Gone from the History, for example deleted in Explorer: then there is nothing left to show.
+        properties?.takeIf { it in received }?.let { file ->
+            PropertiesDialog(file, onShow = { showFile(file) }, onClose = { properties = null })
+        }
         confirm?.let { asked ->
             ConfirmDialog(
                 asked,
@@ -583,10 +594,14 @@ fun ScancadeApp(
                     confirm = null
                     when (asked) {
                         is Confirm.Delete -> model.delete(
-                            asked.file,
+                            asked.files,
                             onDeleted = {
+                                val one = asked.files.singleOrNull()?.let { "\"${it.name}\"" }
                                 notice = Notice(
-                                    if (Platform.canRecycle) "\"${asked.file.name}\" is in the Recycle Bin." else "\"${asked.file.name}\" was deleted.",
+                                    when {
+                                        Platform.canRecycle -> if (one != null) "$one is in the Recycle Bin." else "${asked.files.size} files are in the Recycle Bin."
+                                        else -> if (one != null) "$one was deleted." else "${asked.files.size} files were deleted."
+                                    },
                                     problem = false,
                                 )
                             },

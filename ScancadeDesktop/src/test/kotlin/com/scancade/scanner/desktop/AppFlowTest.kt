@@ -3,13 +3,16 @@ package com.scancade.scanner.desktop
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runComposeUiTest
 import com.scancade.scanner.desktop.receive.ReceivedFile
@@ -71,8 +74,56 @@ class AppFlowTest {
         val path = inbox.resolve(name)
         val bytes = MadeUpScans.pdf("Made-up $name")
         Files.write(path, bytes)
-        return ReceivedFile(name, path, bytes.size.toLong(), "application/pdf", "Sample Test Phone", Instant.now())
-            .also(model::onFileSaved)
+        // Said hello again: sent on its own, not together with the one before.
+        model.onHello("Sample Test Phone")
+        model.onFileSaved(ReceivedFile(name, path, bytes.size.toLong(), "application/pdf", "Sample Test Phone", Instant.now()))
+        return model.received.value.first()
+    }
+
+    @Test
+    fun filesSentTogetherAreOneEntryThatUnfolds() = runComposeUiTest {
+        arrive("Alone.pdf")
+        model.onHello("Sample Test Phone")
+        val names = listOf("Sample 1.pdf", "Sample 2.pdf", "Sample 3.pdf")
+        val paths = names.map { inbox.resolve(it) }
+        for ((name, path) in names.zip(paths)) {
+            Files.write(path, MadeUpScans.pdf("Made-up $name"))
+            model.onFileSaved(ReceivedFile(name, path, Files.size(path), "application/pdf", "Sample Test Phone", Instant.now()))
+        }
+        setContent { ScancadeApp(model, null) }
+
+        onNodeWithText("Sample 1.pdf and 2 more").assertExists()
+        onNodeWithText("4 files, newest first").assertExists()
+        onNodeWithText("Sample 2.pdf").assertDoesNotExist()
+        onAllNodesWithContentDescription("Properties").assertCountEquals(1)
+        onNodeWithText("Show files").performClick()
+        for (name in names.take(2)) onNodeWithText(name).assertExists()
+        // The last one is further down.
+        onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Sample 3.pdf"))
+        onNodeWithText("Sample 3.pdf").assertExists()
+        onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Sample 1.pdf and 2 more"))
+        // Each has its own buttons: here, those of the second.
+        onAllNodesWithContentDescription("Delete")[1].performClick()
+        onNodeWithText("Delete this file?").assertExists()
+        onAllNodesWithText("Sample 2.pdf").assertCountEquals(2)
+        onNodeWithText("Cancel").performClick()
+
+        // Still unfolded after a look at the settings.
+        onNodeWithContentDescription("Settings").performClick()
+        onNodeWithContentDescription("Back").performClick()
+        onNodeWithText("Sample 2.pdf").assertExists()
+        onNodeWithText("Hide files").performClick()
+        onNodeWithText("Sample 2.pdf").assertDoesNotExist()
+
+        onNodeWithContentDescription("Delete all 3").performClick()
+        onNodeWithText("Delete these 3 files?").assertExists()
+        for (name in names) onNodeWithText(name).assertExists()
+        mainClock.autoAdvance = false
+        onNodeWithText("Delete").performClick()
+        waitUntil(timeoutMillis = 5_000) { model.received.value.size == 1 }
+        waitUntil(timeoutMillis = 5_000) { mainClock.advanceTimeByFrame(); onAllNodesWithText("3 files are in the Recycle Bin.").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(paths, recycled)
+        assertEquals(listOf("Alone.pdf"), model.received.value.map { it.name })
     }
 
     @Test
@@ -119,6 +170,27 @@ class AppFlowTest {
         assertTrue("the other file is untouched", Files.exists(older.path))
         assertEquals(listOf("Sample A.pdf"), model.received.value.map { it.name })
         onAllNodesWithText("Sample B.pdf").fetchSemanticsNodes().let { assertTrue("$it", it.isEmpty()) }
+    }
+
+    @Test
+    fun propertiesTellAboutAFileAndCloseWhenItIsGone() = runComposeUiTest {
+        arrive("Sample A.pdf")
+        val newer = arrive("Sample B.pdf")
+        setContent { ScancadeApp(model, null) }
+
+        onAllNodesWithContentDescription("Properties")[0].performClick()
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("Letter (21.6 × 27.9 cm)").fetchSemanticsNodes().isNotEmpty() }
+        for (line in listOf("PDF document", "Sample Test Phone", inbox.toString())) assertTrue(line, onAllNodesWithText(line).fetchSemanticsNodes().isNotEmpty())
+        onAllNodesWithText("Sample B.pdf").assertCountEquals(2)
+        onNodeWithText("Close").performClick()
+        onNodeWithText("PDF document").assertDoesNotExist()
+
+        onAllNodesWithContentDescription("Properties")[0].performClick()
+        onNodeWithText("PDF document").assertExists()
+        // Deleted in Explorer meanwhile: nothing is left to tell about.
+        Files.delete(newer.path)
+        waitUntil(timeoutMillis = 10_000) { onAllNodesWithText("PDF document").fetchSemanticsNodes().isEmpty() }
+        assertEquals(listOf("Sample A.pdf"), model.received.value.map { it.name })
     }
 
     @Test

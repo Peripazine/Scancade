@@ -1,3 +1,8 @@
+0.30.2
+- History: files that were sent together are one entry. Show files lists each of them, with its own buttons.
+- History: the new i button shows a file's properties, such as its type, size, pages, paper, when it arrived and which phone sent it.
+- Scancade opens in a larger window, with room for the code and every button. On a small screen it opens only as large as fits.
+
 0.30.1
 - Custom paper size: type any width and height, in cm or inches, when you save a PDF or place your scans by hand.
 - The filters in the editor and the buttons of the Custom layout fill the whole width.

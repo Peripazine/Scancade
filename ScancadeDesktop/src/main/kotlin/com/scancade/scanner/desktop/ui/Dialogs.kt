@@ -16,9 +16,12 @@ import com.scancade.scanner.ui.pixel.PixelDialog
 import com.scancade.scanner.ui.pixel.PixelIcons
 import com.scancade.scanner.ui.pixel.Px
 
+/** How many of the files to be deleted are named; for the others, a number has to do. */
+private const val NAMES_SHOWN = 4
+
 /** Something that needs a yes first. */
 sealed interface Confirm {
-    data class Delete(val file: ReceivedFile) : Confirm
+    data class Delete(val files: List<ReceivedFile>) : Confirm
     data object ClearHistory : Confirm
 }
 
@@ -30,7 +33,7 @@ sealed interface Confirm {
 fun ConfirmDialog(confirm: Confirm, historySize: Int, recycle: Boolean, onConfirm: () -> Unit, onCancel: () -> Unit) {
     when (confirm) {
         is Confirm.Delete -> PixelDialog(
-            title = "Delete this file?",
+            title = if (confirm.files.size == 1) "Delete this file?" else "Delete these ${confirm.files.size} files?",
             onDismiss = onCancel,
             icon = PixelIcons.Trash,
             iconTint = Px.Coral,
@@ -41,13 +44,18 @@ fun ConfirmDialog(confirm: Confirm, historySize: Int, recycle: Boolean, onConfir
                 PixelButton("Delete", onConfirm, icon = PixelIcons.Trash, kind = ButtonKind.DANGER)
             },
         ) {
-            Text(confirm.file.name, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(formatSize(confirm.file.size), style = MaterialTheme.typography.labelSmall, color = Px.Muted)
+            val one = confirm.files.size == 1
+            for (file in confirm.files.take(NAMES_SHOWN)) {
+                Text(file.name, style = MaterialTheme.typography.titleSmall, maxLines = if (one) 2 else 1, overflow = TextOverflow.Ellipsis)
+            }
+            if (confirm.files.size > NAMES_SHOWN) Text("and ${confirm.files.size - NAMES_SHOWN} more", style = MaterialTheme.typography.titleSmall)
+            Text(formatSize(confirm.files.sumOf { it.size }), style = MaterialTheme.typography.labelSmall, color = Px.Muted)
             Text(
-                if (recycle) {
-                    "It goes to the Recycle Bin, so you can still put it back from there."
-                } else {
-                    "It is deleted for good: this computer has no Recycle Bin for it."
+                when {
+                    recycle && one -> "It goes to the Recycle Bin, so you can still put it back from there."
+                    recycle -> "They go to the Recycle Bin, so you can still put them back from there."
+                    one -> "It is deleted for good: this computer has no Recycle Bin for it."
+                    else -> "They are deleted for good: this computer has no Recycle Bin for them."
                 },
                 style = MaterialTheme.typography.bodyMedium,
             )

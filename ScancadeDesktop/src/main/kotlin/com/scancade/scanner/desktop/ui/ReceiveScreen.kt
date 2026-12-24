@@ -7,12 +7,14 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +30,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -55,6 +58,9 @@ import com.scancade.scanner.desktop.formatWhen
 import com.scancade.scanner.desktop.isSameDay
 import com.scancade.scanner.desktop.plural
 import com.scancade.scanner.desktop.receive.ReceivedFile
+import com.scancade.scanner.desktop.HistoryEntry
+import com.scancade.scanner.desktop.entriesOf
+import com.scancade.scanner.desktop.id
 import com.scancade.scanner.ui.pixel.ButtonKind
 import com.scancade.scanner.ui.pixel.PixelArt
 import com.scancade.scanner.ui.pixel.PixelButton
@@ -84,10 +90,12 @@ class ReceiveActions(
     val dismiss: () -> Unit = {},
     val openFile: (ReceivedFile) -> Unit = {},
     val showFile: (ReceivedFile) -> Unit = {},
-    /** Asks first, then moves the file to the Recycle Bin. */
-    val deleteFile: (ReceivedFile) -> Unit = {},
-    /** For a file that can't be found: takes it off the list. */
-    val forgetFile: (ReceivedFile) -> Unit = {},
+    /** Name, type, size, where it came from and where it is. */
+    val showProperties: (ReceivedFile) -> Unit = {},
+    /** Asks first, then moves the files to the Recycle Bin. */
+    val delete: (List<ReceivedFile>) -> Unit = {},
+    /** For files that can't be found: takes them off the list. */
+    val forget: (List<ReceivedFile>) -> Unit = {},
     /** Asks first, then empties the list; the files stay. */
     val clearHistory: () -> Unit = {},
     val openFolder: () -> Unit = {},
@@ -116,6 +124,8 @@ fun ReceiveScreen(
     actions: ReceiveActions,
     now: LocalDateTime = LocalDateTime.now(),
     exists: (Path) -> Boolean = { Files.exists(it) },
+    /** The entries of several files, by their ids, that show each file. */
+    unfolded: MutableState<Set<String>> = remember { mutableStateOf(emptySet()) },
     /** Something to say above everything else, such as that there is a newer version. */
     notice: (@Composable () -> Unit)? = null,
     /** With the code showing already. */
@@ -153,15 +163,30 @@ fun ReceiveScreen(
                     NothingYet()
                 } else {
                     val list = rememberLazyListState()
-                    Box(Modifier.weight(1f).fillMaxWidth()) {
+                    val entries = remember(received) { entriesOf(received) }
+                    BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
+                        // In a small window the name of a file needs the room more than the word on a button.
+                        val roomy = maxWidth >= 620.dp
                         LazyColumn(
                             Modifier.fillMaxSize().padding(end = 14.dp),
                             state = list,
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             contentPadding = PaddingValues(bottom = 16.dp),
                         ) {
-                            items(received, key = { it.path.toString() + it.receivedAt }) { file ->
-                                FileRow(file, exists(file.path), now, actions)
+                            for (entry in entries) {
+                                if (!entry.isGroup) {
+                                    item(entry.id) { entry.files.single().let { FileRow(it, exists(it.path), now, roomy, actions) } }
+                                    continue
+                                }
+                                val open = entry.id in unfolded.value
+                                item(entry.id) {
+                                    GroupRow(entry, open, exists(entry.files.first().path), now, roomy, prefs.folder, actions) {
+                                        unfolded.value = if (open) unfolded.value - entry.id else unfolded.value + entry.id
+                                    }
+                                }
+                                if (open) items(entry.files, key = { it.id }) { file ->
+                                    FileRow(file, exists(file.path), now, roomy, actions, Modifier.padding(start = if (roomy) 28.dp else 10.dp))
+                                }
                             }
                         }
                         VerticalScrollbar(
@@ -461,48 +486,100 @@ private fun ColumnScope.NothingYet() {
     Spacer(Modifier.weight(1f))
 }
 
-private fun iconFor(file: ReceivedFile): Pair<Sprite, Color> = when {
+internal fun iconFor(file: ReceivedFile): Pair<Sprite, Color> = when {
     file.mime == "application/pdf" || file.name.endsWith(".pdf", true) -> PixelIcons.Document to Px.Yellow
     file.mime.startsWith("image/") -> PixelIcons.Picture to Px.Cyan
     file.mime.startsWith("text/") -> PixelIcons.Letters to Px.Teal
     else -> PixelIcons.Document to Px.Muted
 }
 
+/** One line of the History: what it is, and the buttons for it. */
 @Composable
-private fun FileRow(file: ReceivedFile, exists: Boolean, now: LocalDateTime, actions: ReceiveActions) {
+private fun EntryRow(
+    icon: Pair<Sprite, Color>,
+    name: String,
+    size: Long,
+    /** When it came and from whom; null if it can't be found. */
+    about: String?,
+    roomy: Boolean,
+    modifier: Modifier = Modifier,
+    buttons: @Composable RowScope.() -> Unit,
+) {
     Row(
-        Modifier.fillMaxWidth().pixelPanel().padding(10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier.fillMaxWidth().pixelPanel().padding(10.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (roomy) 12.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val (icon, accent) = iconFor(file)
+        val (sprite, accent) = icon
         Box(Modifier.size(52.dp).pixelPanel(fill = Px.Night, border = accent), contentAlignment = Alignment.Center) {
-            PixelIcon(icon, contentDescription = null, tint = accent, size = 24.dp)
+            PixelIcon(sprite, contentDescription = null, tint = accent, size = 24.dp)
         }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(file.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Column(Modifier.weight(1f).padding(horizontal = if (roomy) 0.dp else 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(Modifier.background(Px.PanelHigh), verticalAlignment = Alignment.CenterVertically) {
-                PrizeTag(formatSize(file.size))
+                PrizeTag(formatSize(size))
                 Text(
                     // Files deleted or moved leave the list by themselves; this is a drive that isn't there.
-                    if (exists) "${formatWhen(file.receivedAt, now)} · ${file.device}" else "Not found: is its drive plugged in?",
+                    about ?: "Not found: is its drive plugged in?",
                     Modifier.padding(start = 4.dp, end = 10.dp),
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (exists) Color.White else Px.Coral,
+                    color = if (about != null) Color.White else Px.Coral,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        PixelButton("Open", { actions.openFile(file) }, icon = PixelIcons.OpenOut, enabled = exists)
+        buttons()
+    }
+}
+
+/** Files that were sent together. [open] shows each of them below, with buttons of its own. */
+@Composable
+private fun GroupRow(
+    entry: HistoryEntry,
+    open: Boolean,
+    exists: Boolean,
+    now: LocalDateTime,
+    roomy: Boolean,
+    saveFolder: Path,
+    actions: ReceiveActions,
+    toggle: () -> Unit,
+) {
+    val icon = when (val kind = entry.files.map(::iconFor).distinct().singleOrNull()) {
+        null -> PixelIcons.Document to Px.Yellow
+        else -> if (kind.first == PixelIcons.Picture) PixelIcons.Photos to kind.second else kind
+    }
+    val about = if (exists) "${entry.count} · ${formatWhen(entry.arrived, now)} · ${entry.device}" else null
+    EntryRow(icon, entry.title(saveFolder), entry.size, about, roomy) {
+        val (arrow, says) = if (open) PixelIcons.ArrowUp to "Hide files" else PixelIcons.ArrowDown to "Show files"
+        if (roomy) PixelButton(says, toggle, icon = arrow, kind = ButtonKind.SECONDARY) else PixelIconButton(arrow, says, toggle, tint = Px.Yellow)
+        PixelIconButton(PixelIcons.Folder, "Open their folder", { actions.openFolderOf(entry.files) }, enabled = exists)
+        if (exists) {
+            PixelIconButton(PixelIcons.Trash, "Delete all ${entry.files.size}", { actions.delete(entry.files) }, tint = Px.Coral)
+        } else {
+            PixelIconButton(PixelIcons.Trash, "Remove all ${entry.files.size} from history", { actions.forget(entry.files) }, tint = Px.Coral)
+        }
+    }
+}
+
+@Composable
+private fun FileRow(file: ReceivedFile, exists: Boolean, now: LocalDateTime, roomy: Boolean, actions: ReceiveActions, modifier: Modifier = Modifier) {
+    val about = if (exists) "${formatWhen(file.receivedAt, now)} · ${file.device}" else null
+    EntryRow(iconFor(file), file.name, file.size, about, roomy, modifier) {
+        if (roomy) {
+            PixelButton("Open", { actions.openFile(file) }, icon = PixelIcons.OpenOut, enabled = exists)
+        } else {
+            PixelIconButton(PixelIcons.OpenOut, "Open", { actions.openFile(file) }, enabled = exists, tint = Px.Yellow)
+        }
         if (actions.canEdit(file)) {
             PixelIconButton(PixelIcons.Pencil, "Edit (saved as a new file)", { actions.editFile(file) }, enabled = exists)
         }
         PixelIconButton(PixelIcons.Folder, "Show in folder", { actions.showFile(file) }, enabled = exists)
+        PixelIconButton(PixelIcons.Info, "Properties", { actions.showProperties(file) })
         if (exists) {
-            PixelIconButton(PixelIcons.Trash, "Delete", { actions.deleteFile(file) }, tint = Px.Coral)
+            PixelIconButton(PixelIcons.Trash, "Delete", { actions.delete(listOf(file)) }, tint = Px.Coral)
         } else {
-            PixelIconButton(PixelIcons.Trash, "Remove from history", { actions.forgetFile(file) }, tint = Px.Coral)
+            PixelIconButton(PixelIcons.Trash, "Remove from history", { actions.forget(listOf(file)) }, tint = Px.Coral)
         }
     }
 }

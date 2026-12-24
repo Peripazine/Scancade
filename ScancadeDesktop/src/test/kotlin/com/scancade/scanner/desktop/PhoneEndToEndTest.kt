@@ -116,6 +116,7 @@ class PhoneEndToEndTest {
         }
         val newestFirst = files.map { it.first.name }.reversed()
         assertEquals(newestFirst, model.received.value.map { it.name })
+        assertEquals("one entry, as they were sent", listOf(files.map { it.first.name }), entriesOf(model.received.value).map { entry -> entry.files.map { it.name } })
         assertTrue("went through receiving: $seen", seen.any { it is Activity.Receiving && it.number == 4 })
         assertEquals("no half-written files left", files.size, Files.list(inbox).use { it.count() }.toInt())
         watcher.cancel()
@@ -153,6 +154,7 @@ class PhoneEndToEndTest {
         client.finish(connection, info, 3)
         waitFor { model.activity.value is Activity.Done }
         val own = inbox.resolve("Café plan")
+        assertEquals("Café plan", entriesOf(model.received.value).single().title(inbox))
         assertEquals(listOf(own), (model.activity.value as Activity.Done).files.map { it.path.parent }.distinct())
         for (file in pictures) assertArrayEquals(file.name, file.readBytes(), Files.readAllBytes(own.resolve(file.name)))
 

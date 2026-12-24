@@ -52,10 +52,10 @@ The rest of this guide explains each step and every screen.
 The links always give the newest finished version. All files, and what changed in each version, are on the
 [Releases page][releases].
 
-**0.40.1 is a pre-release.** These parts of the guide are only about that version (0.30.1 on the computer): the ID front
+**0.40.2 is a pre-release.** These parts of the guide are only about that version (0.30.2 on the computer): the ID front
 and back, the layouts of a PDF, paper sizes of your own, the preview of a file, and on the computer the camera, IDs, ID photos, the text on the
-pages, the hidden QR code and the window for choosing pictures. To try it, get
-the files from [its own page](https://github.com/Peripazine/Scancade/releases/tag/v0.40.1) and install them over the
+pages, the hidden QR code, the window for choosing pictures, and the properties and grouped files in the History. To try it, get
+the files from [its own page](https://github.com/Peripazine/Scancade/releases/tag/v0.40.2) and install them over the
 version you have. Your scans and settings stay.
 
 ---
@@ -416,7 +416,9 @@ phone, ends that.
 ## 6. Use the desktop app
 
 - **History:** every file received, newest first, with **Open**, a folder button that shows it in
-  File Explorer, and a red bin that moves it to the Recycle Bin (after asking). **Clear history**
+  File Explorer, an **i** button for its properties (type, size, pages and paper or pixels, when it arrived, which phone
+  sent it, and its folder), and a red bin that moves it to the Recycle Bin (after asking). Files that were sent together
+  are one entry: **Show files** lists each of them with its own buttons, and the red bin deletes them all. **Clear history**
   empties the list but keeps the files. Files you delete in File Explorer leave the list by themselves.
 - **Save folder:** **Change…** at the bottom, or in Settings.
 - **Leave it open:** minimised, it still receives scans and uses very little memory. Opening Scancade

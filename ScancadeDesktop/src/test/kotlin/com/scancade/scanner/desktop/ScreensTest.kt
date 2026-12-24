@@ -1,6 +1,8 @@
 package com.scancade.scanner.desktop
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import com.scancade.scanner.desktop.receive.ReceivedFile
 import com.scancade.scanner.desktop.ui.AppIcon
 import com.scancade.scanner.desktop.ui.Confirm
@@ -8,6 +10,8 @@ import com.scancade.scanner.desktop.ui.ConfirmDialog
 import com.scancade.scanner.desktop.ui.NewsDialog
 import com.scancade.scanner.desktop.ui.Notice
 import com.scancade.scanner.desktop.ui.NoticeBar
+import com.scancade.scanner.desktop.edit.PdfPages
+import com.scancade.scanner.desktop.ui.PropertiesDialog
 import com.scancade.scanner.desktop.ui.ReceiveActions
 import com.scancade.scanner.desktop.ui.ReceiveScreen
 import com.scancade.scanner.desktop.ui.SettingsActions
@@ -170,8 +174,53 @@ class ScreensTest {
         shoot("9-settings-remembered") { SettingsScreen(prefs.copy(remember = true, name = "Office PC"), VERSION, 4, SettingsActions()) }
     }
 
+    /** In the usual window and in the smallest one, where the name of a file still has to be readable. */
     @Test
-    fun askingBeforeDeleting() = receive("10-delete-confirm", received = files, confirm = Confirm.Delete(files[1])).let { }
+    fun properties() {
+        val pages = List(3) { PdfPages.Sheet(595.0, 842.0) }
+        fun screen(name: String, width: Int, height: Int, content: @Composable () -> Unit) =
+            ScreenRender.save(ScreenRender.render(1.5f, width, height, settled = { false }, settleMs = 1_000) { ScancadeTheme(content) }, name)
+        val list = @Composable { ReceiveScreen(ready, Activity.Waiting, files, prefs, ReceiveActions(canEdit = { it.mime != "text/plain" }), now, exists = { true }) }
+        for ((size, width, height) in listOf(Triple("usual", ScreenRender.WIDTH_DP, ScreenRender.HEIGHT_DP), Triple("smallest", 886, 602))) {
+            screen("40-history-$size", width, height) { list() }
+            screen("40-properties-$size", width, height) {
+                list()
+                PropertiesDialog(files[0], {}, {}, read = { FileDetails(it.size, it.receivedAt, pages = pages) })
+            }
+        }
+        screen("40-properties-gone", ScreenRender.WIDTH_DP, ScreenRender.HEIGHT_DP) { list(); PropertiesDialog(files[1], {}, {}, read = { null }) }
+    }
+
+    /** Files that were sent together are one entry; unfolded, each has its own buttons. */
+    @Test
+    fun filesSentTogether() {
+        val letter = (6 downTo 1).map { n ->
+            val at = now.minusHours(26).minusSeconds(20L - n)
+            ReceivedFile(
+                "Sample letter_$n.jpg", folder.resolve("Sample letter").resolve("Sample letter_$n.jpg"), 1_300_000L + 20_000 * n, "image/jpeg", "Sample Phone",
+                at.atZone(ZoneId.systemDefault()).toInstant(), batch = "letter",
+            )
+        }
+        val mixed = listOf(files[3], files[0]).map { it.copy(receivedAt = files[3].receivedAt, batch = "mixed") }
+        val all = listOf(files[0]) + letter + mixed
+        for ((size, width, height) in listOf(Triple("usual", ScreenRender.WIDTH_DP, ScreenRender.HEIGHT_DP), Triple("smallest", 886, 602))) {
+            for ((state, open) in listOf("folded" to emptySet(), "unfolded" to setOf("letter"))) {
+                val image = ScreenRender.render(1.5f, width, height, settled = { false }, settleMs = 1_000) {
+                    ScancadeTheme {
+                        ReceiveScreen(
+                            ready, Activity.Waiting, all, prefs, ReceiveActions(canEdit = { it.mime != "text/plain" }), now,
+                            exists = { true }, unfolded = remember { mutableStateOf(open) },
+                        )
+                    }
+                }
+                ScreenRender.save(image, "41-together-$state-$size")
+            }
+        }
+        receive("41-together-delete", received = all, confirm = Confirm.Delete(letter.reversed()))
+    }
+
+    @Test
+    fun askingBeforeDeleting() = receive("10-delete-confirm", received = files, confirm = Confirm.Delete(listOf(files[1]))).let { }
 
     @Test
     fun askingBeforeClearing() = receive("11-clear-confirm", received = files, confirm = Confirm.ClearHistory).let { }

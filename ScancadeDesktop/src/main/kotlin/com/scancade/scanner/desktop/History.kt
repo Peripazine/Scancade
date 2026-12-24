@@ -30,6 +30,7 @@ class HistoryStore(private val file: Path) {
                     mime = item.optString("mime", "application/octet-stream"),
                     device = item.optString("device", "Phone"),
                     receivedAt = Instant.ofEpochMilli(item.getLong("at")),
+                    batch = item.optString("batch").ifEmpty { null },
                 )
             }.getOrNull()
             // The list on screen tells its rows apart by these two, so none may stand there twice.
@@ -46,7 +47,8 @@ class HistoryStore(private val file: Path) {
                     .put("size", f.size)
                     .put("mime", f.mime)
                     .put("device", f.device)
-                    .put("at", f.receivedAt.toEpochMilli()),
+                    .put("at", f.receivedAt.toEpochMilli())
+                    .put("batch", f.batch),
             )
         }
         val text = JSONObject().put("v", 1).put("files", items).toString(1)

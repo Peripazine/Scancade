@@ -19,9 +19,9 @@ import javax.imageio.ImageIO
 /** Draws a screen off-screen, exactly as the window would, and reads QR codes back from the pixels. */
 object ScreenRender {
 
-    /** The window's default size, in dp. */
-    const val WIDTH_DP = 1080
-    const val HEIGHT_DP = 780
+    /** The room inside the window when Scancade opens, in dp: [OpeningSize] without the frame. */
+    const val WIDTH_DP = 1177
+    const val HEIGHT_DP = 773
 
     @OptIn(ExperimentalComposeUiApi::class)
     fun render(

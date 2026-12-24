@@ -21,23 +21,48 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.scancade.scanner.desktop.ui.AppIcon
 import com.scancade.scanner.ui.pixel.Px
+import com.scancade.scanner.ui.pixel.SCAN_STEPS
+import com.scancade.scanner.ui.pixel.SCAN_STEP_MS
 import com.scancade.scanner.ui.pixel.ScanScene
 import com.scancade.scanner.ui.theme.ScancadeTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.awt.image.BufferedImage
+import java.io.File
 
-/** Draws the picture at the top of the README, with the logo and the name: build/screens/readme-banner.png. */
+/**
+ * Draws the moving picture at the top of the README: the logo, the name, and the light going down the page and
+ * back up as it does in the apps. build/screens/readme-banner.gif goes to docs/images/banner.gif.
+ */
 class ReadmeBannerTest {
 
     @Test
     fun banner() {
+        // On its way back up, the light is at the same places again.
+        val down = List(SCAN_STEPS / 2) { draw(it) }
+        assertEquals(1440 to 400, down[0].width to down[0].height)
+        val frames = down + down.reversed()
+        val gif = Gif.of(frames, SCAN_STEP_MS)
+        val back = Gif.read(gif)
+        assertEquals(frames.size, back.size)
+        frames.zip(back).forEachIndexed { i, (drawn, read) -> assertTrue("picture $i has every pixel as it was drawn", same(drawn, read)) }
+        assertTrue("${gif.size} bytes", gif.size < 400_000)
+        System.getProperty("scancade.screens")?.let { File(it, "readme-banner.gif").apply { parentFile.mkdirs() }.writeBytes(gif) }
+    }
+
+    private fun same(a: BufferedImage, b: BufferedImage): Boolean {
+        for (y in 0 until a.height) for (x in 0 until a.width) if ((a.getRGB(x, y) xor b.getRGB(x, y)) and 0xFFFFFF != 0) return false
+        return true
+    }
+
+    private fun draw(step: Int): BufferedImage {
         val logo = BufferedImage(AppIcon.GRID, AppIcon.GRID, BufferedImage.TYPE_INT_ARGB)
             .apply { setRGB(0, 0, AppIcon.GRID, AppIcon.GRID, AppIcon.framed(), 0, AppIcon.GRID) }.toComposeImageBitmap()
-        val image = ScreenRender.render(2f, widthDp = 720, heightDp = 200) {
+        return ScreenRender.render(2f, widthDp = 720, heightDp = 200) {
             ScancadeTheme {
                 Box(Modifier.fillMaxSize()) {
-                    ScanScene()
+                    ScanScene(stillAt = step)
                     Row(Modifier.align(Alignment.TopStart).padding(28.dp), Arrangement.spacedBy(20.dp), Alignment.CenterVertically) {
                         Image(logo, null, Modifier.size(96.dp), filterQuality = FilterQuality.None)
                         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -54,7 +79,5 @@ class ReadmeBannerTest {
                 }
             }
         }
-        assertEquals(1440 to 400, image.width to image.height)
-        ScreenRender.save(image, "readme-banner")
     }
 }

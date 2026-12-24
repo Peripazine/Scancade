@@ -44,6 +44,8 @@ data class ReceivedFile(
     val mime: String,
     val device: String,
     val receivedAt: Instant,
+    /** The same for all files that were sent, or saved, in one go. Null if nothing is known about that. */
+    val batch: String? = null,
 )
 
 /** Why a file did not arrive, in a form the screen turns into plain words. */

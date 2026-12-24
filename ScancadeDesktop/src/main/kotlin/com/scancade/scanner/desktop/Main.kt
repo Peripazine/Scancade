@@ -7,7 +7,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.painter.BitmapPainter
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
@@ -22,7 +21,6 @@ import com.scancade.scanner.update.Updates
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import java.awt.Dimension
 import java.awt.Taskbar
 import javax.swing.SwingUtilities
 import kotlin.concurrent.thread
@@ -63,7 +61,7 @@ fun main() {
     com.scancade.scanner.desktop.edit.Opening.cleanUp()
 
     application {
-        val state = rememberWindowState(width = 1080.dp, height = 780.dp, position = WindowPosition(Alignment.Center))
+        val state = rememberWindowState(size = remember { OpeningSize.here() }, position = WindowPosition(Alignment.Center))
         val icon = remember { BitmapPainter(AppIcon.image(), filterQuality = FilterQuality.None) }
         val activity by model.activity.collectAsState()
         val close = {
@@ -77,7 +75,7 @@ fun main() {
             icon = icon,
         ) {
             LaunchedEffect(Unit) {
-                window.minimumSize = Dimension(900, 640)
+                window.minimumSize = OpeningSize.smallest
                 TitleBar.paint(window)
                 only.onRequest {
                     SwingUtilities.invokeLater {

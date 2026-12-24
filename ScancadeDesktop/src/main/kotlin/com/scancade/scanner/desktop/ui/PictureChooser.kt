@@ -481,7 +481,7 @@ internal class SmallPictures {
 }
 
 /** Asks the disk, but for no longer than this; null then. Reading a drive can't be interrupted, so it is left to finish by itself. */
-private suspend fun <T> quickly(millis: Long, ask: () -> T): T? {
+internal suspend fun <T> quickly(millis: Long, ask: () -> T): T? {
     val asked = CoroutineScope(Dispatchers.IO).async { runCatching(ask).getOrNull() }
     return withTimeoutOrNull(millis) { asked.await() }
 }

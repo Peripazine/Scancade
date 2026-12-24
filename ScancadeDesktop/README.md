@@ -75,8 +75,8 @@ it and prints the memory and processor time it takes: waiting, editing, and afte
    **Scan QR code on computer**. On the computer, click the eye beside **Scan to send** to show the code (another click
    hides it), and point the camera at it.
 4. Files land in `Downloads\Scancade` (change it with **Change…** at the bottom or in Settings) and
-   appear in the **History**, each with **Open**, a folder button that shows it in Explorer, and a
-   red bin button that deletes it. A scan sent as several pictures gets a folder of its own there, named
+   appear in the **History**, each with **Open**, a folder button that shows it in Explorer, an
+   **i** button for its properties, and a red bin button that deletes it. A scan sent as several pictures gets a folder of its own there, named
    after the scan; a second one with the same name becomes "Name (1)". The phone app has to be 0.10.0 or newer.
 
 ## History, Delete and Clear
@@ -84,6 +84,12 @@ it and prints the memory and processor time it takes: waiting, editing, and afte
 - The History lists every file received, newest first, with when it came ("Today 14:05",
   "Yesterday 09:12", "18 Dec 14:05"). It stays after Scancade closes (`%USERPROFILE%\.scancade\history.json`,
   names, sizes and times only, the newest 1000).
+- Files that were sent together, or saved in one go, are **one entry** with their number and size together. It is
+  called like their folder, or like the first file "and 3 more". **Show files** lists each of them with its own buttons;
+  the red bin on the entry asks, then deletes them all. Files received before 0.30.2 are together only if they have a
+  folder of their own.
+- **Properties** (the **i** on a file) shows its name, type, size, the pages and paper of a PDF or the pixels of a
+  picture, when it arrived, which phone sent it, and its folder. The words can be selected and copied.
 - **Delete** (the red bin on a file) asks first, then moves the file to the Recycle Bin, so it can
   still be put back from there. A file that is open in another program can't be deleted; the app says so.
 - **Clear history** (above the list, or in Settings) asks first, then empties the list. The files
@@ -149,13 +155,14 @@ fresh code; a phone that saw the old one can no longer send.
 
 | Part | File |
 |---|---|
-| Window, title bar | `desktop/Main.kt`, `desktop/TitleBar.kt` |
+| Window, title bar, the size it opens with | `desktop/Main.kt`, `desktop/TitleBar.kt`, `desktop/OpeningSize.kt` |
 | One running copy: starting it again shows the open window | `desktop/OneCopy.kt` |
 | Giving memory back to Windows | `desktop/Memory.kt`, `smallMemory` in `build.gradle.kts` |
 | Screens | `desktop/ui/ReceiveScreen.kt`, `desktop/ui/SettingsScreen.kt`, `desktop/ui/QrCode.kt` |
 | Pixel style (from the phone app) | `ui/pixel/*`, `ui/theme/Theme.kt`, `resources/font/*.ttf` |
 | States shown on screen, Delete, Clear history | `desktop/ReceiverModel.kt`, `desktop/ui/Dialogs.kt` |
-| History kept across restarts | `desktop/History.kt` |
+| History kept across restarts, files sent together | `desktop/History.kt`, `desktop/HistoryEntries.kt` |
+| Properties of a file | `desktop/FileDetails.kt`, `desktop/ui/Properties.kt` |
 | The protocol: hello, files, done | `desktop/receive/ReceiveServer.kt`, `MiniHttp.kt` |
 | Safe file names, never overwriting | `desktop/receive/FileNames.kt` |
 | Which addresses go in the QR code | `desktop/receive/LocalNetwork.kt` |
@@ -202,8 +209,11 @@ fresh code; a phone that saw the old one can no longer send.
   cut-off files, hang-ups, stalls, size limits, name clashes, folder escapes.
 - **ScreensTest**: draws every screen and state into `build\screens` at 150 % and 100 %, and reads
   the QR code back from the drawn pixels.
-- **HistoryTest**: the history after a restart, Delete, a failed Delete, Clear history, files deleted
+- **HistoryTest**: the history after a restart, files sent together, Delete, a failed Delete, Clear history, files deleted
   or moved in the folder (also while Scancade was closed), unplugged drives, a damaged history file.
+- **FileDetailsTest**: what Properties say about pictures, PDFs, damaged files and files that are gone.
+- **OpeningSizeTest**: the window opens no larger than the screen, and the code and every button fit in it.
+- **ReadmeBannerTest**: draws the moving picture at the top of the README, `build\screens\readme-banner.gif`.
 - **AppFlowTest**: clicks through the real screens: Delete and Clear history ask first, Cancel keeps
   everything, Settings can clear too, a file deleted in Explorer leaves the screen.
 - **ImagingTest**: the phone's page code on the computer: a made-up photo of a page on a table is

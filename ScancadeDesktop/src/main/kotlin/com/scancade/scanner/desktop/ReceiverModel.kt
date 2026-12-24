@@ -19,6 +19,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.UUID
 
 /** Whether the computer can be reached, and the QR code that says how. */
 sealed interface Status {
@@ -78,6 +79,7 @@ class ReceiverModel(
 
     private var batch = mutableListOf<ReceivedFile>()
     private var batchDevice = "Phone"
+    private var batchId = newBatchId()
     private var quietJob: Job? = null
     private var watchJob: Job? = null
     private var historyJob: Job? = null
@@ -93,7 +95,7 @@ class ReceiverModel(
             Pairing.restore(saved.token, saved.key)?.let { pairing = it }
             saved.port?.let { preferredPort = it }
         }
-        synchronized(historyLock) { _received.value = history.load() }
+        synchronized(historyLock) { _received.value = history.load().map { withItsScan(it, saved.prefs.folder) } }
         pruneGone()
         listen()
         persist()
@@ -130,21 +132,34 @@ class ReceiverModel(
 
     // ------------------------------------------------------------------ history
 
-    /** Moves the file to the Recycle Bin and takes it off the list. Runs in the background. */
-    fun delete(file: ReceivedFile, onDeleted: () -> Unit = {}, onError: (String) -> Unit = {}) {
+    /** Up to 0.30.1 nothing was kept about what came together. The pictures in a scan's own folder did. */
+    private fun withItsScan(file: ReceivedFile, saveFolder: Path): ReceivedFile {
+        val folder = file.path.parent
+        return if (file.batch == null && folder?.parent == saveFolder) file.copy(batch = folder.toString()) else file
+    }
+
+    fun delete(file: ReceivedFile, onDeleted: () -> Unit = {}, onError: (String) -> Unit = {}) = delete(listOf(file), onDeleted, onError)
+
+    /** Moves the files to the Recycle Bin and takes them off the list. Runs in the background. */
+    fun delete(files: List<ReceivedFile>, onDeleted: () -> Unit = {}, onError: (String) -> Unit = {}) {
         scope.launch(Dispatchers.IO) {
-            try {
-                recycle(file.path)
-            } catch (e: Exception) {
-                onError(
-                    "Windows couldn't delete \"${file.name}\" (${e.message ?: e.javaClass.simpleName}). " +
-                        "If it's open in another program, close it and try again.",
-                )
-                return@launch
+            val problems = mutableListOf<String>()
+            for (file in files) {
+                try {
+                    // One of several can have been deleted in Explorer while the question was open.
+                    if (files.size == 1 || !isGone(file)) recycle(file.path)
+                } catch (e: Exception) {
+                    problems += "Windows couldn't delete \"${file.name}\" (${e.message ?: e.javaClass.simpleName})"
+                    continue
+                }
+                removeIfEmpty(file.path.parent)
+                changeHistory { list -> list.filterNot { it == file } }
             }
-            removeIfEmpty(file.path.parent)
-            changeHistory { list -> list.filterNot { it == file } }
-            onDeleted()
+            when (problems.size) {
+                0 -> onDeleted()
+                1 -> onError("${problems[0]}. If it's open in another program, close it and try again.")
+                else -> onError("${problems[0]}, nor ${problems.size - 1} more. If they're open in another program, close it and try again.")
+            }
         }
     }
 
@@ -156,15 +171,16 @@ class ReceiverModel(
     /** Files made on this computer (edited or imported pages) join the history like received ones, in their order. */
     fun addSaved(paths: List<Path>, device: String = THIS_COMPUTER) {
         val now = java.time.Instant.now()
+        val together = if (paths.size > 1) newBatchId() else null
         val files = paths.map { path ->
             val mime = FileNames.kindOf(path.fileName.toString()) ?: "application/octet-stream"
-            ReceivedFile(path.fileName.toString(), path, runCatching { Files.size(path) }.getOrDefault(0L), mime, device, now)
+            ReceivedFile(path.fileName.toString(), path, runCatching { Files.size(path) }.getOrDefault(0L), mime, device, now, together)
         }
         changeHistory { files + it }
     }
 
-    /** Takes one file off the list; the file itself stays where it is. */
-    fun forget(file: ReceivedFile) = changeHistory { list -> list.filterNot { it == file } }
+    /** Takes files off the list; the files themselves stay where they are. */
+    fun forget(files: List<ReceivedFile>) = files.toSet().let { those -> changeHistory { list -> list.filterNot { it in those } } }
 
     /** Empties the list; the files themselves stay where they are. */
     fun clearHistory() = changeHistory { emptyList() }
@@ -279,7 +295,7 @@ class ReceiverModel(
     @Synchronized
     override fun onHello(device: String) {
         quietJob?.cancel()
-        batch = mutableListOf()
+        newBatch()
         batchDevice = device
         _activity.value = Activity.Connected(device)
         quietJob = scope.launch {
@@ -293,7 +309,7 @@ class ReceiverModel(
         quietJob?.cancel()
         // A phone that paired earlier may send without saying hello again.
         if (_activity.value is Activity.Done || _activity.value is Activity.Failed || _activity.value == Activity.Waiting) {
-            batch = mutableListOf()
+            newBatch()
         }
         batchDevice = device
         _activity.value = Activity.Receiving(device, batch.size + 1, name, 0, size)
@@ -305,8 +321,9 @@ class ReceiverModel(
 
     @Synchronized
     override fun onFileSaved(file: ReceivedFile) {
-        batch += file
-        changeHistory { listOf(file) + it }
+        val kept = file.copy(batch = batchId)
+        batch += kept
+        changeHistory { listOf(kept) + it }
         _activity.update { if (it is Activity.Receiving) it.copy(received = it.size) else it }
         // If the phone's "done" never comes (it was closed, say), still say the files are here.
         quietJob?.cancel()
@@ -328,6 +345,13 @@ class ReceiverModel(
         quietJob?.cancel()
         finishBatch()
     }
+
+    private fun newBatch() {
+        batch = mutableListOf()
+        batchId = newBatchId()
+    }
+
+    private fun newBatchId() = UUID.randomUUID().toString()
 
     @Synchronized
     private fun finishBatch() {

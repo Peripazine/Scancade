@@ -34,6 +34,7 @@ class HistoryTest {
     private lateinit var model: ReceiverModel
     private val recycled = CopyOnWriteArrayList<Path>()
     @Volatile private var recycleFails = false
+    @Volatile private var cannotRecycle = emptySet<Path>()
 
     @Before
     fun setUp() {
@@ -59,7 +60,7 @@ class HistoryTest {
         loopbackOnly = true,
         quietMs = 200,
         recycle = { path ->
-            if (recycleFails) throw IOException("it may be open in another program")
+            if (recycleFails || path in cannotRecycle) throw IOException("it may be open in another program")
             recycled.add(path)
             Files.deleteIfExists(path)
         },
@@ -73,14 +74,27 @@ class HistoryTest {
         model.start()
     }
 
-    /** A made-up file arriving from the phone, as the server reports it. */
+    /** Made-up files that the phone sends in one go, as the server reports them. Newest last. */
+    private fun together(vararg names: String, mime: String = "application/pdf", folder: Path = inbox): List<ReceivedFile> {
+        model.onHello("Sample Test Phone")
+        return names.map { name ->
+            Files.write(Files.createDirectories(folder).resolve(name), ByteArray(1_000))
+            model.onFileStarted("Sample Test Phone", name, 1_000)
+            model.onFileSaved(ReceivedFile(name, folder.resolve(name), 1_000, mime, "Sample Test Phone", Instant.now()))
+            model.received.value.first()
+        }.also { model.onBatchDone("Sample Test Phone", names.size) }
+    }
+
+    private fun entries() = entriesOf(model.received.value).map { entry -> entry.files.map { it.name } }
+
+    /** A made-up file arriving from the phone on its own, as the server reports it. */
     private fun arrive(name: String, mime: String = "application/pdf"): ReceivedFile {
+        model.onHello("Sample Test Phone")
         val path = inbox.resolve(name)
         val bytes = MadeUpScans.pdf("Made-up $name")
         Files.write(path, bytes)
-        val file = ReceivedFile(name, path, bytes.size.toLong(), mime, "Sample Test Phone", Instant.now())
-        model.onFileSaved(file)
-        return file
+        model.onFileSaved(ReceivedFile(name, path, bytes.size.toLong(), mime, "Sample Test Phone", Instant.now()))
+        return model.received.value.first()
     }
 
     private fun names() = model.received.value.map { it.name }
@@ -112,6 +126,76 @@ class HistoryTest {
         assertEquals(a.mime, back.mime)
         assertEquals("Sample Test Phone", back.device)
         assertEquals(a.receivedAt.toEpochMilli(), back.receivedAt.toEpochMilli())
+    }
+
+    @Test
+    fun filesSentTogetherAreOneEntryAlsoAfterARestart() {
+        arrive("Alone.pdf")
+        together("Page 1.jpg", "Page 2.jpg", "Page 3.jpg", mime = "image/jpeg")
+        // The same names again, straight afterwards, are another send.
+        together("Letter.pdf", "Notes.pdf")
+        arrive("Last.pdf")
+        val expected = listOf(listOf("Last.pdf"), listOf("Letter.pdf", "Notes.pdf"), listOf("Page 1.jpg", "Page 2.jpg", "Page 3.jpg"), listOf("Alone.pdf"))
+        assertEquals("in the order they were sent, the newest entry first", expected, entries())
+        restart()
+        assertEquals(expected, entries())
+        val pictures = entriesOf(model.received.value)[2]
+        assertEquals("3 pictures", pictures.count)
+        assertEquals(3_000L, pictures.size)
+        assertEquals("Page 1.jpg and 2 more", pictures.title(inbox))
+        assertEquals("every entry has an id of its own", 4, entriesOf(model.received.value).map { it.id }.distinct().size)
+    }
+
+    @Test
+    fun aScanInItsOwnFolderIsCalledLikeItAlsoIfItCameBeforeThisWasKept() {
+        together("Plan_1.jpg", "Plan_2.jpg", mime = "image/jpeg", folder = inbox.resolve("Plan"))
+        assertEquals("Plan", entriesOf(model.received.value).single().title(inbox))
+        arrive("Alone.pdf")
+        arrive("Also alone.pdf")
+        // As Scancade 0.30.1 wrote it: no word about what came together.
+        val before = model.received.value.map { it.copy(batch = null) }
+        model.stop()
+        HistoryStore(home.resolve("history.json")).save(before)
+        assertFalse(String(Files.readAllBytes(home.resolve("history.json"))).contains("batch"))
+        model = newModel()
+        model.start()
+        assertEquals(listOf(listOf("Also alone.pdf"), listOf("Alone.pdf"), listOf("Plan_1.jpg", "Plan_2.jpg")), entries())
+    }
+
+    @Test
+    fun filesSavedInOneGoAreOneEntryToo() {
+        fun made(name: String) = inbox.resolve(name).also { Files.write(it, byteArrayOf(1)) }
+        model.addSaved(listOf(made("One.pdf")))
+        model.addSaved(listOf(made("Scan_1.png"), made("Scan_2.png"), made("Scan_10.png")))
+        assertEquals(listOf(listOf("Scan_1.png", "Scan_2.png", "Scan_10.png"), listOf("One.pdf")), entries())
+    }
+
+    @Test
+    fun deletingAnEntryDeletesAllItsFilesAndTheirFolder() {
+        val other = arrive("Other.pdf")
+        val folder = inbox.resolve("Plan")
+        val pictures = together("Plan_1.jpg", "Plan_2.jpg", "Plan_3.jpg", mime = "image/jpeg", folder = folder)
+        // One is gone already when the question is answered.
+        Files.delete(pictures[1].path)
+        val deleted = java.util.concurrent.atomic.AtomicBoolean()
+        model.delete(pictures, onDeleted = { deleted.set(true) }, onError = { throw AssertionError(it) })
+        waitFor { deleted.get() }
+        assertEquals(listOf("Other.pdf"), names())
+        assertEquals(listOf("Other.pdf"), saved())
+        assertFalse(Files.exists(folder))
+        assertTrue(Files.exists(other.path))
+    }
+
+    @Test
+    fun whatCouldNotBeDeletedStaysInTheEntryAndIsTold() {
+        val files = together("A.pdf", "B.pdf", "C.pdf")
+        cannotRecycle = setOf(files[0].path, files[2].path)
+        val said = java.util.concurrent.atomic.AtomicReference<String>()
+        model.delete(files, onDeleted = { throw AssertionError("not all deleted") }, onError = { said.set(it) })
+        waitFor { said.get() != null }
+        assertTrue(said.get(), said.get().contains("\"A.pdf\"") && said.get().contains("nor 1 more"))
+        assertEquals(listOf(listOf("A.pdf", "C.pdf")), entries())
+        assertEquals(listOf(files[1].path), recycled)
     }
 
     @Test
@@ -160,7 +244,7 @@ class HistoryTest {
     fun forgettingOneFileKeepsIt() {
         val a = arrive("A.pdf")
         arrive("B.pdf")
-        model.forget(a)
+        model.forget(listOf(a))
         assertEquals(listOf("B.pdf"), names())
         assertTrue(Files.exists(a.path))
     }

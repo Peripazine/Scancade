@@ -606,13 +606,21 @@ fun PixelDialog(
 
 // ------------------------------------------------------------------ banner
 
+/** In how many steps the light goes down the page and back up, and how long it stays at each. */
+internal val SCAN_STEPS = 2 * (PixelArt.Page.height - 3)
+internal val SCAN_STEP_MS = 3800L / SCAN_STEPS
+
 /** The night scene with the robot; a light sweeps down the page it is scanning. */
 @Composable
-fun BoxScope.ScanScene() {
+fun BoxScope.ScanScene(
+    /** Keeps the light at one of its [SCAN_STEPS] places instead, for a picture of the scene. */
+    stillAt: Int? = null,
+) {
     // Down the page and back up again; still while another window is in front.
-    val rows = PixelArt.Page.height - 3
-    val step by rememberSteps(count = 2 * rows, millis = 1900L / rows, running = LocalWindowInfo.current.isWindowFocused)
-    val row by remember { derivedStateOf { if (step < rows) step else 2 * rows - 1 - step } }
+    val rows = SCAN_STEPS / 2
+    val moving = rememberSteps(count = SCAN_STEPS, millis = SCAN_STEP_MS, running = stillAt == null && LocalWindowInfo.current.isWindowFocused)
+    // Only looked at while drawing, so that a step costs no more than that.
+    val row by remember(stillAt) { derivedStateOf { (stillAt ?: moving.value).let { if (it < rows) it else SCAN_STEPS - 1 - it } } }
     val density = LocalDensity.current
     val cell = with(density) { 3.dp.roundToPx().coerceAtLeast(1) }
     Spacer(
