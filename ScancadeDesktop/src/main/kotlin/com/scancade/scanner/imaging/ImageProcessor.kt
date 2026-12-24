@@ -33,7 +33,7 @@ object ImageProcessor {
 
     /** Loads a picture at full size, or scaled so its longer side is exactly [maxDim] if it is bigger. */
     fun decode(path: Path, maxDim: Int = MAX_DIM): Raster = withMemory {
-        cache.get(path, maxDim.takeIf { it < MAX_DIM }) { PictureFiles.read(path).fitting(MAX_DIM) }
+        cache.get(path, maxDim.takeIf { it < MAX_DIM }) { atLeast -> PictureFiles.read(path, atLeast).fitting(MAX_DIM) }
     }
 
     fun jpeg(picture: Raster, quality: Int = 90): ByteArray = withMemory { PictureFiles.jpeg(picture, quality) }

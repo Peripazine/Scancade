@@ -52,10 +52,10 @@ Everything happens on your own devices, in a navy and yellow pixel-art style.
 | **Windows**, no install | [**Scancade-Windows-Portable.zip**](https://github.com/Peripazine/Scancade/releases/latest/download/Scancade-Windows-Portable.zip) | Extract it and open `Scancade.exe`. |
 
 > [!NOTE]
-> **Version 0.17.1 is a pre-release.** It adds IDs front and back, your own layouts and the preview on the phone, and the
-> camera, ID photos, IDs and text reading on the computer. The camera on the computer hasn't been tried with a real webcam yet. The links
+> **Version 0.40.0 is a pre-release.** It adds IDs front and back, your own layouts and the preview on the phone, and the
+> camera, ID photos, IDs, text reading and a new window for choosing pictures on the computer. The camera on the computer hasn't been tried with a real webcam yet. The links
 > above and **Update** in the apps give you 0.16.1 until it has. To try the new version now, get it from
-> [its own page](https://github.com/Peripazine/Scancade/releases/tag/v0.17.1).
+> [its own page](https://github.com/Peripazine/Scancade/releases/tag/v0.40.0).
 
 **Send your first scan:** put both devices on the same Wi-Fi, open a scan on the phone, tap the computer icon,
 then **Scan QR code on computer**. It arrives in `Downloads\Scancade`.
@@ -132,6 +132,9 @@ versions and changes are on the [Releases page](https://github.com/Peripazine/Sc
 - **Send by QR code**, straight over your Wi-Fi. The phone can remember the computer for next time.
 - **Sorted for you:** a scan sent as several pictures gets a folder of its own, named after the scan.
 - **History** of received files, to open, find in File Explorer or delete.
+- **Choose pictures by looking at them:** large previews, your usual folders at the side, and numbers that show the order
+  of the pages.
+- **See it before you save it:** a preview shows every page as it will be in the file.
 - **Full page editor** with the same filters, corners, flattening and background removal, for received scans
   and for pictures already on the computer.
 - **Scan with a webcam:** the one built into your computer, or any USB camera, with the page's corners shown live.
@@ -234,6 +237,10 @@ By downloading, installing or using Scancade, you agree to the following:
 
 Scancade is an independent project. It isn't made, endorsed or checked by Google, Microsoft or any other company named
 on this page. If you don't agree with this disclaimer, please don't install or use Scancade.
+
+**How it was made:** Scancade was created by [Peripazine](https://github.com/Peripazine) with the help of
+[Claude](https://claude.com), the AI assistant made by Anthropic, which helped write and test the code and this guide.
+Anthropic doesn't endorse Scancade and isn't responsible for it.
 
 ## Build from source
 

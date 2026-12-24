@@ -80,6 +80,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 import kotlinx.coroutines.currentCoroutineContext
@@ -574,19 +575,24 @@ fun PixelDialog(
     iconTint: Color = Px.Yellow,
     modifier: Modifier = Modifier,
     border: Color = Px.Cyan,
+    /** Stays in view at the left while the content scrolls. The window is then as wide as [modifier] lets it be. */
+    beside: (@Composable () -> Unit)? = null,
     buttons: @Composable RowScope.() -> Unit,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Dialog(onDismissRequest = onDismiss) {
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = beside == null)) {
         CompositionLocalProvider(LocalContentColor provides Color.White) {
-            PixelPanel(modifier, border = border, padding = PaddingValues(18.dp), spacing = 14.dp) {
+            PixelPanel(if (beside == null) modifier else Modifier.padding(16.dp).then(modifier), border = border, padding = PaddingValues(18.dp), spacing = 14.dp) {
                 if (icon != null) PixelIcon(icon, contentDescription = null, tint = iconTint, size = 36.dp)
                 Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleLarge)
-                Column(
-                    Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                    content = content,
-                )
+                Row(Modifier.weight(1f, fill = false), horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    beside?.invoke()
+                    Column(
+                        Modifier.weight(1f).verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        content = content,
+                    )
+                }
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),

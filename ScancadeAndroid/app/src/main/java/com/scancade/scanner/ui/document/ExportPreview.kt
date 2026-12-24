@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
@@ -40,12 +39,11 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.scancade.scanner.export.ExportFormat
 import com.scancade.scanner.export.ExportOptions
 import com.scancade.scanner.export.PaperPage
 import com.scancade.scanner.export.PreviewPages
+import com.scancade.scanner.ui.FullScreenDialog
 import com.scancade.scanner.ui.layout.PaperView
 import com.scancade.scanner.ui.pixel.PixelLoading
 import com.scancade.scanner.ui.pixel.PixelTopBar
@@ -114,8 +112,8 @@ fun ExportPreview(source: PreviewSource, options: ExportOptions, sizes: List<Pai
 /** The whole screen for one page at a time; swiping goes to the next. */
 @Composable
 private fun LargePreview(source: PreviewSource, options: ExportOptions, pages: List<PaperPage>?, first: Int, onClose: () -> Unit) {
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Column(Modifier.fillMaxSize().background(Px.Night).systemBarsPadding()) {
+    FullScreenDialog(onClose) {
+        Column(Modifier.fillMaxSize()) {
             if (options.format == ExportFormat.TEXT) {
                 PixelTopBar("Preview", onBack = onClose)
                 val text = rememberText(source, options)

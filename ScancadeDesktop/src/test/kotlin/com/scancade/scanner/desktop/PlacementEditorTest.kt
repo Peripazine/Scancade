@@ -52,7 +52,7 @@ class PlacementEditorTest {
         runDesktopComposeUiTest(width = width, height = height) {
             setContent {
                 CompositionLocalProvider(LocalDensity provides Density(1f, letters)) {
-                    ScancadeTheme { PlacementEditor(state, { stacked() }, card, "How to do it.", { null }, {}) }
+                    ScancadeTheme { PlacementEditor(state, { stacked(it) }, card, "How to do it.", { null }, {}) }
                 }
             }
             waitForIdle()
@@ -232,6 +232,43 @@ class PlacementEditorTest {
     }
 
     /** Everything must be within reach in the smallest window, with the tools beside the page, and on a narrow screen. */
+    @Test
+    fun thePaperIsChosenHere() {
+        val state = Placing(stacked())
+        val before = state.placement
+        fun fromMiddle(scan: Int) = state.placement.find(scan)!!.let { it.centerX - state.sheet.width / 2 to it.centerY - state.sheet.height / 2 }
+        open(state) {
+            val where = listOf(fromMiddle(0), fromMiddle(1))
+            onNodeWithText("Paper: A4").performClick()
+            onNodeWithText("Fit to scan").assertDoesNotExist()
+            for (paper in PaperSize.entries - PaperSize.FIT) onNodeWithText(paper.about).assertExists()
+            onNodeWithText("Legal").performClick()
+            waitForIdle()
+            onNodeWithText("Paper: Legal").assertExists()
+            onNodeWithText(PaperSize.A5.about).assertDoesNotExist()
+            assertEquals(PaperSize.LEGAL, state.placement.paper)
+            assertEquals(612f to 1008f, state.sheet.width to state.sheet.height)
+            for (scan in 0..1) {
+                near(where[scan].first, fromMiddle(scan).first)
+                near(where[scan].second, fromMiddle(scan).second)
+                assertTrue(state.placement.find(scan)!!.hasRealSize(CardSize.CARD))
+            }
+            onNodeWithText("Undo").performClick()
+            waitForIdle()
+            assertEquals(before, state.placement)
+            // Much smaller: both are still on it, in their real size. Starting over stays on this paper.
+            onNodeWithText("Paper: A4").performClick()
+            onNodeWithText("A5").performClick()
+            waitForIdle()
+            assertTrue(state.sheet.scans.all { it.x >= 0 && it.y >= 0 && it.right <= state.sheet.width && it.bottom <= state.sheet.height })
+            assertTrue(state.sheet.scans.all { it.hasRealSize(CardSize.CARD) })
+            onNodeWithText("Turn").performClick()
+            onNodeWithText("Start over").performClick()
+            waitForIdle()
+            assertEquals(stacked(PaperSize.A5), state.placement)
+        }
+    }
+
     @Test
     fun everythingIsWithinReachOnSmallScreens() {
         for ((w, h, letters) in listOf(Triple(900, 640, 1f), Triple(380, 700, 1f), Triple(640, 360, 1f), Triple(900, 640, 1.5f), Triple(320, 533, 1.5f))) {

@@ -31,11 +31,17 @@ object PictureFiles {
     /** The pixels of a picture file the right way up, at full size, on white where it is see-through. */
     fun read(path: Path): Raster = read(readBytes(path), path.fileName.toString())
 
-    fun read(bytes: ByteArray, name: String): Raster {
+    /**
+     * The same for the screen, where not every pixel is needed: a JPG is read at a part of its size, with its longer
+     * side still at least [atLeast]. A photo from a phone then takes a quarter of the memory, or even less.
+     */
+    fun read(path: Path, atLeast: Int): Raster = read(readBytes(path), path.fileName.toString(), atLeast)
+
+    fun read(bytes: ByteArray, name: String, atLeast: Int = Int.MAX_VALUE): Raster {
         val codec = open(bytes, name)
         try {
             if (codec.width.toLong() * codec.height > MOST_PIXELS) throw IOException("\"$name\" is too large to open.")
-            val decoded = decode(codec, name)
+            val decoded = eighthsOf(codec, atLeast) ?: decode(codec, name)
             try {
                 return decoded.toRaster(codec.encodedOrigin.ordinal)
             } finally {
@@ -44,6 +50,36 @@ object PictureFiles {
         } finally {
             codec.close()
         }
+    }
+
+    /**
+     * A picture for a list of many, the right way up, with its longer side at most [maxDim]; null if it would take too
+     * much memory. A JPG is read at an eighth of its size or a few of them, which is many times faster than all of it.
+     */
+    fun small(bytes: ByteArray, name: String, maxDim: Int): Raster? {
+        val codec = open(bytes, name)
+        try {
+            val decoded = eighthsOf(codec, maxDim) ?: if (codec.width.toLong() * codec.height > MOST_FOR_SMALL) return null else decode(codec, name)
+            try {
+                return decoded.toRaster(codec.encodedOrigin.ordinal).fitting(maxDim)
+            } finally {
+                decoded.close()
+            }
+        } finally {
+            codec.close()
+        }
+    }
+
+    /** A JPG at as few eighths of its size as still make it [atLeast] long; null if that takes all of it. */
+    private fun eighthsOf(codec: Codec, atLeast: Int): Bitmap? {
+        if (codec.encodedImageFormat != EncodedImageFormat.JPEG) return null
+        val eighths = (1..7).firstOrNull { max(codec.width, codec.height).toLong() * it / 8 >= atLeast } ?: return null
+        fun part(length: Int) = ((length.toLong() * eighths + 7) / 8).toInt()
+        val bitmap = Bitmap()
+        val wanted = ImageInfo(part(codec.width), part(codec.height), ColorType.BGRA_8888, ColorAlphaType.UNPREMUL, ColorSpace.sRGB)
+        if (bitmap.allocPixels(wanted) && runCatching { codec.readPixels(bitmap) }.isSuccess) return bitmap
+        bitmap.close()
+        return null
     }
 
     /** The picture as stored, in sRGB, which is what the filters and screens expect. */
@@ -210,6 +246,7 @@ object PictureFiles {
     /** As many as fit in one block of memory, 4 bytes each. */
     private const val MOST_PIXELS = Int.MAX_VALUE / 4L
     private const val HEADER_BYTES = 256 * 1024
+    private const val MOST_FOR_SMALL = 24_000_000L
     private val PNG_START = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A)
 }
 
@@ -309,8 +346,11 @@ internal class PictureCache(private val sizes: List<Int>, private val budget: Lo
     /** Goes up when everything is forgotten: what was still being read then must not come back. */
     private var cleared = 0
 
-    /** The picture with its longer side at most [maxDim], or at its full size when that is null. */
-    fun get(path: Path, maxDim: Int?, read: () -> Raster): Raster {
+    /**
+     * The picture with its longer side at most [maxDim], or at its full size when that is null. [read] is told how long
+     * the longer side has to be at least; more isn't looked at.
+     */
+    fun get(path: Path, maxDim: Int?, read: (atLeast: Int) -> Raster): Raster {
         val absolute = path.toAbsolutePath().normalize()
         val modified = runCatching { Files.getLastModifiedTime(absolute).toMillis() }.getOrDefault(0L)
         val length = runCatching { Files.size(absolute) }.getOrDefault(0L)
@@ -325,7 +365,7 @@ internal class PictureCache(private val sizes: List<Int>, private val budget: Lo
             // Another page of the same photo may have read it meanwhile.
             kept()?.let { return it }
             val before = synchronized(this) { cleared }
-            val full = read()
+            val full = read(if (maxDim == null) Int.MAX_VALUE else max(maxDim, sizes.max()))
             if (maxDim == null) return full
             val made = (sizes + maxDim).distinct().associateWith(full::fitting)
             synchronized(this) {

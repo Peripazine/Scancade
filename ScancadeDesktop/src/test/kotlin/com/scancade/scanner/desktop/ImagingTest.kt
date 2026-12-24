@@ -262,13 +262,15 @@ class ImagingTest {
         val path = write("large.bin", byteArrayOf(1))
         val cache = PictureCache(sizes = listOf(10, 40))
         var reads = 0
-        val read = { reads++; Raster.filled(80, 60, 0xFF112233.toInt()) }
+        val asked = mutableListOf<Int>()
+        val read = { atLeast: Int -> reads++; asked += atLeast; Raster.filled(80, 60, 0xFF112233.toInt()) }
         assertEquals(40, cache.get(path, 40, read).width)
         assertEquals(10, cache.get(path, 10, read).width)
         assertSame(cache.get(path, 40, read), cache.get(path, 40, read))
         assertEquals(1, reads)
         assertEquals(80, cache.get(path, null, read).width, "the full size is read again: it is never kept")
         assertEquals(2, reads)
+        assertEquals(listOf(40, Int.MAX_VALUE), asked, "for the screen, enough for its largest size will do")
         // A picture that is small already is kept whole.
         val small = write("small.bin", byteArrayOf(2))
         cache.get(small, 40) { Raster.filled(30, 20, 1) }
@@ -276,6 +278,34 @@ class ImagingTest {
         Files.write(path, byteArrayOf(1, 2))
         cache.get(path, 40, read)
         assertEquals(3, reads, "a file that changed is read again")
+    }
+
+    /** For the screen, a large photo is read at a part of its size. The pictures and the page found on them stay the same. */
+    @Test
+    fun largePhotosAreReadSmallerForTheScreen() {
+        fun grey(c: Int) = ((c shr 16 and 255) + (c shr 8 and 255) + (c and 255)) / 3
+        for ((w, h) in listOf(4000 to 3000, 4032 to 3024, 2600 to 3601, 2100 to 1500)) {
+            val photo = MadeUpPhotos.pageOnTable(seed = w, width = w, height = h, degrees = 6.0)
+            val file = write("photo$w.jpg", withExif(photo.jpeg(), orientation = 6, film35 = 26))
+            val whole = PictureFiles.read(file)
+            assertEquals(h to w, whole.width to whole.height)
+            val part = PictureFiles.read(file, 2000)
+            assertTrue(maxOf(part.width, part.height) in 2000..maxOf(w, h), "$w x $h: ${part.width} x ${part.height}")
+            if (w >= 4000) assertTrue(part.pixels.size * 3 < whole.pixels.size, "a quarter of the pixels: ${part.width} x ${part.height}")
+            for (dim in listOf(300, 960, 2000)) {
+                val (a, b) = whole.fitting(dim) to part.fitting(dim)
+                assertEquals(a.width to a.height, b.width to b.height)
+                val off = a.pixels.indices.sumOf { abs(grey(a.pixels[it]) - grey(b.pixels[it])).toLong() } / a.pixels.size.toDouble()
+                assertTrue(off < 2.5, "$w x $h at $dim: $off")
+            }
+            fun page(from: Raster) = from.fitting(960).let { com.scancade.scanner.imaging.PageFinder.find(it.pixels, it.width, it.height) }
+            val (a, b) = assertNotNull(page(whole)) to assertNotNull(page(part))
+            for ((p, q) in a.list.zip(b.list)) assertTrue(hypot(p.x - q.x, p.y - q.y) < 0.004f, "$w x $h: $a, $b")
+        }
+        // Nothing is gained with small photos or other kinds of files: those are read whole.
+        val png = write("page.png", PictureFiles.png(Raster.filled(2400, 1200, 0xFFEEEEEE.toInt())))
+        assertEquals(2400, PictureFiles.read(png, 2000).width)
+        assertEquals(620, PictureFiles.read(write("small.jpg", MadeUpScans.pageJpeg(1, 620, 877)), 2000).width)
     }
 
     @Test

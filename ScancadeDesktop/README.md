@@ -99,6 +99,9 @@ always makes a new file in the save folder, and it joins the History as coming f
 
 - **Import pictures** (below the QR code) opens JPG, PNG, WEBP, BMP and GIF pictures, and PDFs
   from the phone. Or drop them on the window. Several at once become one document, in that order.
+- The window for choosing them shows a preview of each file and starts in the folder used last. JPGs are read at a part of
+  their size for that, only the few that are on the screen, and never those that are only in OneDrive's cloud. Slow or
+  missing network drives hold nothing up. **Windows' window** opens the usual one instead.
 - The pencil on a received file opens it for editing. A PDF from the phone opens page by page; a PDF
   made another way (typed, or from a printer) can't be edited and the app says so.
 - Imported pictures stay whole: many are cropped already, and what looks like a page in those may only be a part of it.
@@ -111,7 +114,7 @@ always makes a new file in the save folder, and it joins the History as coming f
   resized on the sheet. **This is an ID** offers the ones for IDs instead; it switches itself on when the text says so.
 - **Save** makes one PDF (for A4, Letter, long bond, Legal or A5 paper, or in the shape of the scan, like
   the phone) or one JPG or PNG per page, several in
-  a folder of their own. A page you didn't change is saved exactly as it was, without being compressed again.
+  a folder of their own. The preview is laid out by the same code as the file. A page you didn't change is saved exactly as it was, without being compressed again.
 - Where Windows has text recognition, PDFs are searchable, **Text** saves only the text, **Hide personal info** covers
   numbers, emails and phone numbers, and new scans are named after what is on them.
 - Not on the computer: turning a page upright by its text (Rotate does it by hand), and the phone's word lists that
@@ -160,6 +163,8 @@ fresh code; a phone that saw the old one can no longer send.
 | Page editing: finding the page, flattening, filters, background (the phone's own files, unchanged) | `imaging/*` except the three below, `export/JpegPdfWriter.kt`, `export/PaperSize.kt`, `data/PageFilter.kt` |
 | The desktop's own picture handling (instead of Android's) | `imaging/ImageProcessor.kt`, `imaging/Raster.kt`, `imaging/PictureFiles.kt` |
 | Editor and import | `desktop/edit/Editor.kt`, `Opening.kt`, `PdfPages.kt`, `desktop/ui/EditorScreen.kt` |
+| Choosing pictures: folders, previews | `desktop/edit/PictureFolders.kt`, `desktop/KnownFolders.kt`, `desktop/ui/PictureChooser.kt` |
+| The preview when saving | `desktop/ui/SavePreview.kt` |
 | Saving all files or none | `desktop/edit/NewFiles.kt` |
 | Cameras: which one, its pictures, taking photos | `desktop/camera/CameraSession.kt`, `desktop/ui/CameraScreen.kt` |
 | Windows' cameras, text recognition and face search | `desktop/windows/WindowsCameras.kt`, `Recognition.kt`, `Com.kt` |
@@ -173,7 +178,8 @@ fresh code; a phone that saw the old one can no longer send.
   Wrong tokens are slowed down; files over 4 GB, or bigger than the free disk space, are refused.
 - Settings live in `%USERPROFILE%\.scancade\settings.properties`. The token and key are stored there
   only while Remember this phone is on. The history is beside it in `history.json`.
-- Photos are kept in memory only at the sizes shown, and read again in full for saving. A few seconds
+- Photos are kept in memory only at the sizes shown, and read again in full for saving. For the screen, a large JPG is
+  read at a half or a quarter of its size, which takes a fraction of the memory. A few seconds
   after starting, after the editor closes and when the window is minimised, Scancade cleans up and tells
   Windows it may use the memory that isn't needed for waiting. The small animations move in steps and
   stop while another window is in front, so waiting takes hardly any processor time.
@@ -186,7 +192,7 @@ fresh code; a phone that saw the old one can no longer send.
 
 ## Tests
 
-`.\gradlew.bat test` runs almost 200 tests (one to three minutes):
+`.\gradlew.bat test` runs more than 200 tests (one to three minutes):
 
 - **PhoneEndToEndTest**: the phone's own `TransferClient.kt` and `PairingInfo.kt` (copied unchanged
   from the Android app; `SharedCodeTest` checks they still match) read the desktop's QR code and send
@@ -207,6 +213,9 @@ fresh code; a phone that saw the old one can no longer send.
   pages kept byte for byte), every paper size, editing a received PDF, moving and removing pages, broken files reported.
 - **EditorFlowTest**: clicks through Import → filter → Save into the History, and editing a received
   PDF then leaving without saving. **EditorScreensTest** draws the editor into `build\screens`.
+- **PictureChooserTest**: what a folder shows and in which order, previews that are quick and the right way up, choosing
+  with clicks, Shift and the keyboard, a drive that doesn't answer, and importing what was chosen.
+- **SavePreviewTest**: the preview has the pages of the file, and hides what the file will hide.
 - **SharedCodeTest**: every file copied from the phone app is still the same as the phone's.
 - **DamagedFilesTest**: broken, looping and deeply nested PDFs are refused without a crash, a typed
   letter with one picture isn't taken for a scan, grey JPGs and camera-turned pages save correctly.

@@ -581,15 +581,19 @@ private fun SaveDialog(
     val options = SaveOptions(paper, layout, card, if (custom && scans.isNotEmpty()) placement() else null, isId)
     var hide by remember { mutableStateOf(false) }
     var kinds by remember { mutableStateOf(SensitiveType.entries.toSet()) }
-    val save = { onSave(name.trim(), format, options.copy(redact = if (hide) kinds else emptySet())) }
+    val hidden = if (hide) kinds else emptySet()
+    val save = { onSave(name.trim(), format, options.copy(redact = hidden)) }
     // Until the shapes of the pages are known, it isn't certain how an ID is laid out.
     val ready = saving == null && name.isNotBlank() && (format != SaveFormat.PDF || layout == PageLayout.FULL || shapes != null)
     PixelDialog(
         title = "Save ${plural(pages, "page")}",
         onDismiss = onCancel,
         icon = PixelIcons.Document,
-        // Wide, so that the paper sizes need few rows.
-        modifier = Modifier.widthIn(max = 620.dp),
+        modifier = Modifier.widthIn(max = 940.dp),
+        // How the file will look, beside every choice that changes it.
+        beside = if (saving != null) null else ({
+            SavePreview(editor, shapes?.let { sheetsOf(it, format, options) }, format == SaveFormat.TEXT, hidden, Modifier.width(300.dp))
+        }),
         buttons = {
             PixelButton("Cancel", onCancel, kind = ButtonKind.SECONDARY, enabled = saving == null)
             PixelButton("Save", save, icon = PixelIcons.Check, enabled = ready)
@@ -633,8 +637,6 @@ private fun SaveDialog(
                 saidId = isId
             }
             if (custom) PixelButton("Move and resize", { placing = true }, icon = PixelIcons.Pencil, kind = ButtonKind.SECONDARY, enabled = scans.isNotEmpty())
-            // How full pages look is plain to see behind this window.
-            if (layout != PageLayout.FULL && scans.isNotEmpty()) SheetsPreview(editor, PageLayouts.of(scans, layout, paper, card, options.custom))
             if (layout.isForId || (custom && isId)) Choice("Size of the ID", CardSize.entries, card, { it.label }, card.about) {
                 if (custom) placed = placement().inRealSize(it)
                 card = it
@@ -669,13 +671,14 @@ private fun SaveDialog(
         val state = rememberPlacing(placement())
         val done = {
             placed = state.placement
+            if (state.placement.paper != Placement.forHand(paper)) paper = state.placement.paper
             placing = false
         }
         Dialog(onDismissRequest = done, properties = DialogProperties(usePlatformDefaultWidth = false)) {
             CompositionLocalProvider(LocalContentColor provides Color.White) {
                 PlacementEditor(
                     state,
-                    standard = { Placement.forScans(null, scans, PageLayout.FULL, isId, paper, card) },
+                    standard = { Placement.forScans(null, scans, PageLayout.FULL, isId, it, card) },
                     card = card.takeIf { isId },
                     hint = "Drag a scan to move it. Drag a corner, or turn the mouse wheel, to resize it. The arrow keys move it by 1 mm.",
                     picture = { rememberPicture(editor, it, Editor.PREVIEW_DIM) },
@@ -687,28 +690,9 @@ private fun SaveDialog(
     }
 }
 
-/** The pages of the PDF, small. */
+/** A page of the editor as it is placed by hand; null while it is made. */
 @Composable
-private fun SheetsPreview(editor: Editor, sheets: List<PaperPage>) {
-    LazyRow(Modifier.fillMaxWidth().height(150.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        items(sheets.size) { i ->
-            val sheet = sheets[i]
-            val pictures = sheet.scans.associate { it.scan to key(it.scan) { rememberPicture(editor, it.scan, Editor.THUMB_DIM) } }
-            PaperView(sheet, pictures::get, Modifier.fillMaxHeight().aspectRatio(sheet.width / sheet.height).semantics { contentDescription = "Preview of page ${i + 1} of ${sheets.size}" })
-        }
-    }
-}
-
-/** A page of the editor as it will be saved; null while it is made. */
-@Composable
-private fun rememberPicture(editor: Editor, index: Int, maxDim: Int): ImageBitmap? {
-    val page = editor.pages.getOrNull(index) ?: return null
-    var picture by remember(page, maxDim) { mutableStateOf(editor.cachedRender(page, maxDim)?.toImageBitmap()) }
-    LaunchedEffect(page, maxDim) {
-        if (picture == null) picture = attempt(if (maxDim <= Editor.THUMB_DIM) thumbnailWork else pageWork) { editor.render(page, maxDim).toImageBitmap() }
-    }
-    return picture
-}
+private fun rememberPicture(editor: Editor, index: Int, maxDim: Int): ImageBitmap? = rememberPreview(editor, index, maxDim, emptySet()).picture
 
 @Composable
 private fun FileNameField(name: String, onChange: (String) -> Unit, onDone: () -> Unit) {
@@ -744,12 +728,12 @@ private fun FileNameField(name: String, onChange: (String) -> Unit, onDone: () -
  * while it is made, and uses every processor core already. The thumbnails have a queue of their own, so the
  * page in the middle never waits for them.
  */
-private val pageWork = Dispatchers.Default.limitedParallelism(2)
-private val thumbnailWork = Dispatchers.Default.limitedParallelism(1)
-private val readingWork = Dispatchers.Default.limitedParallelism(1)
+internal val pageWork = Dispatchers.Default.limitedParallelism(2)
+internal val thumbnailWork = Dispatchers.Default.limitedParallelism(1)
+internal val readingWork = Dispatchers.Default.limitedParallelism(1)
 
 /** Does [work] in the background; null if it fails (the screen then keeps what it shows). */
-private suspend fun <T> attempt(on: CoroutineDispatcher = pageWork, work: () -> T): T? = try {
+internal suspend fun <T> attempt(on: CoroutineDispatcher = pageWork, work: () -> T): T? = try {
     withContext(on) { work() }
 } catch (e: CancellationException) {
     throw e

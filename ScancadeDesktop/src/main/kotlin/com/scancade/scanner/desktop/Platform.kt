@@ -117,21 +117,17 @@ object Platform {
         return if (chooser.showOpenDialog(parent) == JFileChooser.APPROVE_OPTION) chooser.selectedFile?.toPath() else null
     }
 
-    private var pictureFolder: String? = null
-
-    /** Windows' own file picker, for one or more pictures or PDFs to edit. Empty when cancelled. */
-    fun choosePictures(parent: Component?): List<Path> {
+    /** Windows' own window, for one or more pictures or PDFs to edit, opened at [folder]. Empty when cancelled. */
+    fun choosePictures(parent: Component?, folder: Path): List<Path> {
         val frame = parent as? Frame ?: parent?.let { SwingUtilities.getWindowAncestor(it) as? Frame }
         val dialog = FileDialog(frame, "Choose pictures to edit", FileDialog.LOAD).apply {
             isMultipleMode = true
-            directory = pictureFolder ?: Paths.get(System.getProperty("user.home"), "Pictures").takeIf { Files.isDirectory(it) }?.toString()
+            directory = folder.toString()
             // On Windows this is the picker's file type filter.
             file = "*.jpg;*.jpeg;*.png;*.webp;*.bmp;*.gif;*.pdf"
         }
         dialog.isVisible = true
-        val chosen = dialog.files.map { it.toPath() }
-        chosen.firstOrNull()?.parent?.let { pictureFolder = it.toString() }
-        return chosen
+        return dialog.files.map { it.toPath() }
     }
 
     private fun background(onError: (String) -> Unit, block: () -> Unit) {

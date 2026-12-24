@@ -1,3 +1,9 @@
+0.30.0
+- A new window for choosing pictures: large previews, your usual folders, and numbers that show the order of the pages.
+- Save shows a preview: see every page as it will be in the file. Click it to see it large.
+- Custom layout: choose the paper right there, such as A4, Letter or long bond.
+- Large photos take less memory to open.
+
 0.12.1
 - Imported pictures stay whole: nothing is cropped or flattened by itself. Find page, under Crop, still looks for the page.
 - The QR code is hidden until you click the eye beside it.

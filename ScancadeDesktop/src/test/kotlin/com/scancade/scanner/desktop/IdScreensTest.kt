@@ -100,9 +100,9 @@ class IdScreensTest {
     fun placingByHand() {
         val sides = listOf(41, 42).map { seed -> MadeUpScans.pageJpeg(seed, 1011, 638).let { ImageIO.read(it.inputStream()).toComposeImageBitmap() } }
         val sizes = sides.map { it.width to it.height }
-        fun start() = Placement.of(sizes, PageLayout.ID_STACKED, PaperSize.LETTER, CardSize.CARD)
-        shoot("39-custom") { PlacementEditor(Placing(start()), ::start, CardSize.CARD, "Drag a scan to move it. Drag a corner, or turn the mouse wheel, to resize it. The arrow keys move it by 1 mm.", { sides[it] }, {}, Modifier.background(Px.Night)) }
+        fun start(paper: PaperSize = PaperSize.LETTER) = Placement.of(sizes, PageLayout.ID_STACKED, paper, CardSize.CARD)
+        shoot("39-custom") { PlacementEditor(Placing(start()), { start(it) }, CardSize.CARD, "Drag a scan to move it. Drag a corner, or turn the mouse wheel, to resize it. The arrow keys move it by 1 mm.", { sides[it] }, {}, Modifier.background(Px.Night)) }
         val two = start().moved(1, 1).turned(1)
-        shoot("39b-custom-two-pages") { PlacementEditor(Placing(two, page = 1), ::start, CardSize.CARD, "Drag a scan to move it.", { sides[it] }, {}, Modifier.background(Px.Night)) }
+        shoot("39b-custom-two-pages") { PlacementEditor(Placing(two, page = 1), { start(it) }, CardSize.CARD, "Drag a scan to move it.", { sides[it] }, {}, Modifier.background(Px.Night)) }
     }
 }

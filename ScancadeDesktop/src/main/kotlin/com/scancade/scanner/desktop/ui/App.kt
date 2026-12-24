@@ -79,7 +79,7 @@ import javax.swing.SwingUtilities
 
 enum class Screen { RECEIVE, SETTINGS, EDIT, CAMERA, ID_PHOTO }
 
-const val VERSION = "0.12.1"
+const val VERSION = "0.30.0"
 
 /** How often an open window sees whether a day has passed since the last look for a newer version. */
 private const val LOOK_AGAIN_MS = 60 * 60 * 1000L
@@ -107,8 +107,10 @@ fun ScancadeApp(
     /** Closes Scancade, so that the installer can put the new version in its place. */
     close: () -> Unit = {},
     startInstaller: (File) -> Unit = UpdateInstaller::start,
-    /** Asks which pictures to edit: Windows' own picker, except in tests. */
-    choosePictures: () -> List<Path> = { Platform.choosePictures(window) },
+    /** Takes the place of the window in which pictures are chosen, in tests that are about something else. */
+    choosePictures: (() -> List<Path>)? = null,
+    /** Windows' own window for the same, opened at a folder. */
+    windowsChooser: (Path) -> List<Path> = { Platform.choosePictures(window, it) },
     /** Where an editor keeps the pages it takes out of PDFs. */
     newWorkFolder: () -> Path = { Opening.newWorkFolder() },
     openWeb: (String, (String) -> Unit) -> Unit = Platform::openWeb,
@@ -133,6 +135,7 @@ fun ScancadeApp(
     var camera by remember { mutableStateOf<CameraTask?>(null) }
     var idPhoto by remember { mutableStateOf<IdPhotoTask?>(null) }
     var choosingId by remember { mutableStateOf(false) }
+    var choosing by remember { mutableStateOf<Choosing?>(null) }
     val scope = rememberCoroutineScope()
     // The window can stay open for days: "Today" and the greeting follow the clock.
     val now by produceState(LocalDateTime.now()) {
@@ -171,6 +174,7 @@ fun ScancadeApp(
     fun busy(): String? = when {
         editor != null || opening -> "Save or leave the pages you are editing first, then update."
         camera != null || idPhoto != null -> "Finish your photo first, then update."
+        choosing != null -> "Choose your pictures first, then update."
         model.activity.value.let { it is Activity.Receiving || it is Activity.Connected } -> "Your phone is sending something. Update when it is finished."
         else -> null
     }
@@ -233,6 +237,21 @@ fun ScancadeApp(
         }
     }
     val chooseFolder = { afterClick { Platform.chooseFolder(prefs.folder, window)?.let(model::setFolder) } }
+
+    /** Asks for pictures and PDFs on this computer, or for a [single] photo; [then] gets them, unless it is cancelled. */
+    fun choose(single: Boolean = false, then: (List<Path>) -> Unit) {
+        if (choosePictures != null) afterClick { choosePictures().let { if (it.isNotEmpty()) then(it) } }
+        else if (!opening && !updating) choosing = Choosing(single, then)
+    }
+
+    fun chosen(files: List<Path>) {
+        val asked = choosing
+        if (asked == null || files.isEmpty()) return
+        choosing = null
+        model.remember { it.copy(pictures = files.last().parent) }
+        asked.then(files)
+    }
+
     val showPlace: (Path) -> Unit = { folder -> Platform.openFolder(folder) { complain("Windows couldn't open the folder: $it") } }
     val openFolder = { showPlace(prefs.folder) }
     val askToClear = { if (model.received.value.isNotEmpty()) confirm = Confirm.ClearHistory }
@@ -345,12 +364,10 @@ fun ScancadeApp(
     }
 
     /** Pictures on this computer, for what the camera would be used for. */
-    fun usePictures(use: CameraUse) = afterClick {
-        val paths = choosePictures()
+    fun usePictures(use: CameraUse) = choose(single = use == CameraUse.PORTRAIT) { paths ->
         val task = camera
-        when {
-            paths.isEmpty() -> Unit
-            use == CameraUse.PORTRAIT -> {
+        when (use) {
+            CameraUse.PORTRAIT -> {
                 val photo = paths.firstOrNull(PictureFiles::isPicture)
                 if (photo == null) complain("Choose a photo (JPG, PNG, WEBP, BMP or GIF).") else {
                     if (task != null) leaveCamera(task)
@@ -447,6 +464,7 @@ fun ScancadeApp(
                     return false
                 }
                 if (opening) complain("Still opening the last files. Drop these again in a moment.")
+                choosing = null
                 if (saving == null) edit(files, finished = false)
                 return true
             }
@@ -468,7 +486,7 @@ fun ScancadeApp(
                     shown, prefs.folder, saving, saveProblem,
                     EditorActions(
                         leave = ::leaveEditor,
-                        addPictures = { afterClick { edit(choosePictures(), finished = false) } },
+                        addPictures = { choose { edit(it, finished = false) } },
                         useCamera = { openCamera(CameraUse.PAGES) },
                         save = { name, format, options -> save(shown, name, format, options) },
                     ),
@@ -523,7 +541,7 @@ fun ScancadeApp(
                         openFolder = openFolder,
                         openFolderOf = { files -> showPlace(files.map { it.path.parent }.distinct().singleOrNull() ?: prefs.folder) },
                         changeFolder = { chooseFolder() },
-                        importPictures = { afterClick { edit(choosePictures(), finished = false) } },
+                        importPictures = { choose { edit(it, finished = false) } },
                         openCamera = { openCamera(CameraUse.PAGES) },
                         openIds = { choosingId = true },
                         editFile = { file -> edit(listOf(file.path), finished = true) },
@@ -538,6 +556,17 @@ fun ScancadeApp(
         }
         if (news.isNotEmpty()) NewsDialog(news) { news = emptyList() }
         else if (unreadNews.isNotEmpty() && !updating) NewsDialog(unreadNews) { updates?.newsSeen() }
+        choosing?.let { asked ->
+            PictureChooser(
+                ChooserStart(prefs.pictures, prefs.folder, prefs.picturesByName, asked.single),
+                ChooserActions(
+                    chosen = ::chosen,
+                    cancel = { choosing = null },
+                    useWindows = { folder -> afterClick { chosen(windowsChooser(folder)) } },
+                    sortByName = { byName -> model.remember { it.copy(picturesByName = byName) } },
+                ),
+            )
+        }
         if (choosingId) IdDialog(
             onCamera = { choosingId = false; openCamera(it) },
             onPictures = { choosingId = false; usePictures(it) },
@@ -576,6 +605,9 @@ fun ScancadeApp(
         }
     }
 }
+
+/** Pictures are being chosen, for [then]. */
+private class Choosing(val single: Boolean, val then: (List<Path>) -> Unit)
 
 private fun savedAs(files: List<Path>): String =
     if (files.size == 1) "Saved \"${files.single().fileName}\"." else "Saved ${files.size} pictures in the folder \"${files.first().parent.fileName}\"."

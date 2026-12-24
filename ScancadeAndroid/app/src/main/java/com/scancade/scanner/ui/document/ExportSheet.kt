@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.systemBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -25,8 +24,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import com.scancade.scanner.export.ExportFormat
 import com.scancade.scanner.export.ExportOptions
 import com.scancade.scanner.export.ExportQuality
@@ -37,6 +34,7 @@ import com.scancade.scanner.export.Placement
 import com.scancade.scanner.smart.SensitiveType
 import com.scancade.scanner.transfer.PairingInfo
 import com.scancade.scanner.ui.ComputerChoice
+import com.scancade.scanner.ui.FullScreenDialog
 import com.scancade.scanner.ui.layout.PlacementEditor
 import com.scancade.scanner.ui.layout.rememberPlacing
 import com.scancade.scanner.ui.pixel.ButtonKind
@@ -128,17 +126,17 @@ fun ExportSheet(
         val done = {
             placed = state.placement
             if (isId) onIdPlacement(state.placement)
+            if (state.placement.paper != Placement.forHand(paper)) onPaper(state.placement.paper)
             placing = false
         }
-        Dialog(onDismissRequest = done, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        FullScreenDialog(done) {
             PlacementEditor(
                 state,
-                standard = { Placement.forScans(null, scans, PageLayout.FULL, isId, paper, card) },
+                standard = { Placement.forScans(null, scans, PageLayout.FULL, isId, it, card) },
                 card = card.takeIf { isId },
                 hint = "Drag a scan to move it. Drag a corner, or use two fingers, to resize it.",
                 picture = { rememberPicture(preview, it, options()) },
                 onDone = done,
-                modifier = Modifier.background(Px.Night).systemBarsPadding(),
             )
         }
     }

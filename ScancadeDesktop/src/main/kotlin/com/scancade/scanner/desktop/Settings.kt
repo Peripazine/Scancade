@@ -31,6 +31,9 @@ data class Prefs(
     /** Show the corners of the page, or the outline for a head, while the camera is on. */
     val showCorners: Boolean = true,
     val showGuide: Boolean = true,
+    /** The folder pictures were last chosen from, and how they were sorted there. */
+    val pictures: Path? = null,
+    val picturesByName: Boolean = false,
 )
 
 /**
@@ -56,6 +59,8 @@ class SettingsStore(private val file: Path) {
             camera = props.getProperty("camera"),
             showCorners = props.getProperty("showCorners") != "false",
             showGuide = props.getProperty("showGuide") != "false",
+            pictures = props.getProperty("pictures")?.let { runCatching { Paths.get(it) }.getOrNull() },
+            picturesByName = props.getProperty("picturesByName") == "true",
         )
         return Saved(
             prefs,
@@ -79,6 +84,8 @@ class SettingsStore(private val file: Path) {
         prefs.camera?.let { props["camera"] = it }
         props["showCorners"] = prefs.showCorners.toString()
         props["showGuide"] = prefs.showGuide.toString()
+        prefs.pictures?.let { props["pictures"] = it.toString() }
+        props["picturesByName"] = prefs.picturesByName.toString()
         if (prefs.remember && pairing != null) {
             props["token"] = pairing.token
             props["key"] = pairing.keyText

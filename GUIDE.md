@@ -52,10 +52,10 @@ The rest of this guide explains each step and every screen.
 The links always give the newest finished version. All files, and what changed in each version, are on the
 [Releases page][releases].
 
-**0.17.1 is a pre-release.** These parts of the guide are only about that version (0.12.1 on the computer): the ID front
+**0.40.0 is a pre-release.** These parts of the guide are only about that version (0.30.0 on the computer): the ID front
 and back, the layouts of a PDF, the preview of a file, and on the computer the camera, IDs, ID photos, the text on the
-pages and the hidden QR code. To try it, get
-the files from [its own page](https://github.com/Peripazine/Scancade/releases/tag/v0.17.1) and install them over the
+pages, the hidden QR code and the window for choosing pictures. To try it, get
+the files from [its own page](https://github.com/Peripazine/Scancade/releases/tag/v0.40.0) and install them over the
 version you have. Your scans and settings stay.
 
 ---
@@ -292,6 +292,7 @@ Choose **Custom** under **Layout** when you share or save a PDF. You see the she
 - **Center** puts everything in the middle, **Real size** makes an ID as large as the card, and **Same size** makes all
   scans as large as the chosen one.
 - **To a new page** and **To page 1** move a scan to another sheet.
+- **Paper** changes the size of the sheet: A4, Letter, long bond, Legal or A5. Your scans keep their size.
 - **Undo** takes back one step at a time, **Start over** all of them.
 
 On the computer, the arrow keys move the chosen scan by 1 mm (with **Shift** by 5 mm), **+** and **−** resize it, and
@@ -410,8 +411,15 @@ phone, ends that.
   PDFs from the phone), or drop files on the window. Several pictures become one document. Each page
   has its corners (**Crop**), **Rotate**, **Remove**, the same ten filters, **Remove background** and
   **Flatten page**; **Use on every page** gives all pages one filter; the arrows move pages. **Save**
-  makes a new PDF, JPGs or PNGs and never changes the file you opened. For a PDF you choose the same
+  makes a new PDF, JPGs or PNGs and never changes the file you opened. A **preview** beside the choices shows every page as
+  it will be in the file; click it to see it large. For a PDF you choose the same
   **layouts** and **paper sizes** as on the phone; switch on **This is an ID** for the layouts for IDs. Several pictures are saved together in a folder of their own.
+- **Choosing pictures:** your usual folders and drives are on the left, and every picture has a preview. Click the ones you
+  want; the numbers show the order of the pages. They stay chosen while you look into other folders. A double click opens
+  a picture at once, **Shift** and a click chooses everything in between, and **Ctrl+A** all of them. Scancade starts in
+  the folder you used last. Pictures that are only in OneDrive's cloud say **Online** and have no preview; Windows
+  downloads them when you open them. For pictures on a phone connected by cable, or if you like Windows' own window
+  better, click **Windows' window**.
 - **Imported pictures stay whole:** nothing is cut off or straightened by itself. For a photo of a page on a table, open
   **Crop** and click **Find page**, or drag the corners. Switch on **Flatten page** if the paper is curved.
 - **Text on the pages:** Scancade reads it on your computer with the text recognition that is part of Windows. PDFs can

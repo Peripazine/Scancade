@@ -85,9 +85,13 @@ class IdFlowTest {
         }
     }
 
-    private fun ComposeUiTest.until(seconds: Long, done: () -> Boolean) = waitUntil(timeoutMillis = seconds * 1000) {
-        mainClock.advanceTimeByFrame()
-        done()
+    private fun ComposeUiTest.until(seconds: Long, done: () -> Boolean) {
+        // Real seconds: waitUntil counts frames, and those can take many times longer to draw.
+        val end = System.nanoTime() + seconds * 1_000_000_000
+        do {
+            check(System.nanoTime() < end) { "Still not so after $seconds seconds" }
+            mainClock.advanceTimeByFrame()
+        } while (!done())
     }
 
     private fun ComposeUiTest.waitFor(text: String) = until(20) { onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
@@ -182,15 +186,26 @@ class IdFlowTest {
         waitFor("Start over")
         click("To a new page")
         waitFor("Page 2 of 2")
+        click("Paper: A4")
+        waitFor(com.scancade.scanner.export.PaperSize.LONG_BOND.about)
+        onNodeWithText(com.scancade.scanner.export.PaperSize.LONG_BOND.about).performClick()
+        waitFor("Paper: Long bond")
+        // While the list is still fading out, a click only closes it.
+        until(20) { onAllNodesWithText(com.scancade.scanner.export.PaperSize.LONG_BOND.about).fetchSemanticsNodes().isEmpty() }
         click("Done")
         until(20) { onAllNodesWithText("Start over").fetchSemanticsNodes().isEmpty() }
         waitFor("Placed by you: move and resize everything as you like.")
+        // The preview follows: two sheets now, and it still shows the front, which went to the second one.
         until(20) { onAllNodesWithContentDescription("Preview of page 2 of 2").fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithContentDescription("Previous page").performClick()
+        until(20) { onAllNodesWithContentDescription("Preview of page 1 of 2").fetchSemanticsNodes().isNotEmpty() }
         val name = save()
         val pdf = Files.readString(inbox.resolve(name), Charsets.ISO_8859_1)
         assertEquals(2, Regex("/MediaBox").findAll(pdf).count())
+        assertEquals("the paper chosen in Custom", 2, Regex("""/MediaBox \[0 0 612(\.0+)? 936(\.0+)?]""").findAll(pdf).count())
         val kept = SettingsStore(home.resolve("settings.properties")).load().prefs
         assertEquals(PageLayout.CUSTOM, kept.idLayout)
+        assertEquals(com.scancade.scanner.export.PaperSize.LONG_BOND, kept.paper)
         assertEquals(2, kept.idPlacement!!.pages.size)
     }
 

@@ -342,10 +342,9 @@ class Editor(
                         SaveFormat.TEXT -> {
                             val texts = pages.mapIndexed { i, page ->
                                 progress(i, pages.size)
-                                val text = TextLayout.readingOrder(textOf(looked(page)).lines)
-                                val found = SensitiveDataDetector.find(text, options.redact)
-                                hidden += found.size
-                                SensitiveDataDetector.masked(text, found.map { it.range })
+                                val (text, found) = writtenOn(page, options.redact)
+                                hidden += found
+                                text
                             }
                             if (texts.all { it.isBlank() }) throw IOException("No text was found on ${if (pages.size == 1) "this page" else "these pages"}.")
                             val whole = if (texts.size == 1) texts.single() else texts.mapIndexed { i, text -> "--- Page ${i + 1} ---\n$text" }.joinToString("\n\n")
@@ -370,12 +369,7 @@ class Editor(
     private fun ready(page: EditPage, maxDim: Int, format: SaveFormat, options: SaveOptions, withWords: Boolean): Ready {
         val ready = looked(page)
         val text = when {
-            options.redact.isNotEmpty() -> try {
-                textOf(ready)
-            } catch (e: IOException) {
-                // Better no copy than one that shows what was to be hidden.
-                throw IOException("The text on a page couldn't be read, so nothing in it can be hidden. ${e.message.orEmpty()}".trim(), e)
-            }
+            options.redact.isNotEmpty() -> textToHideIn(ready)
             // The words are only an extra: a page is saved without them, too.
             withWords && reader != null -> runCatching { textOf(ready) }.getOrNull()
             else -> null
@@ -391,11 +385,37 @@ class Editor(
             val size = own?.let { PictureFiles.sizeOf(ready.source) }
             if (own != null && size != null && max(size.first, size.second) <= maxDim) return Ready(own, size.first, size.second, words(size.first, size.second), 0)
         }
-        // A copy, because the picture itself may be kept for the screen.
-        val picture = render(ready, maxDim).let { if (secret.hidden.isEmpty()) it else it.copy() }
-        for (word in secret.hidden) picture.blackOut(word.scaled(picture.width / text!!.width.toFloat(), picture.height / text.height.toFloat()).box)
+        val picture = render(ready, maxDim).without(secret.hidden, text)
         val bytes = if (png) ImageProcessor.png(picture) else ImageProcessor.jpeg(picture, JPEG_QUALITY)
         return Ready(bytes, picture.width, picture.height, words(picture.width, picture.height), secret.count)
+    }
+
+    /** A page as it will be in the file, with the personal info of these kinds blacked out. */
+    fun preview(page: EditPage, maxDim: Int, hide: Set<SensitiveType> = emptySet()): Raster {
+        val ready = looked(page)
+        if (hide.isEmpty()) return render(ready, maxDim)
+        val text = textToHideIn(ready)
+        return render(ready, maxDim).without(SensitiveWords.find(text.lines, hide).hidden, text)
+    }
+
+    /** The text of a page as it will be in the file, and how many pieces of personal info of these kinds were taken out of it. */
+    fun writtenOn(page: EditPage, hide: Set<SensitiveType>): Pair<String, Int> {
+        val text = TextLayout.readingOrder(textOf(looked(page)).lines)
+        val found = SensitiveDataDetector.find(text, hide)
+        return SensitiveDataDetector.masked(text, found.map { it.range }) to found.size
+    }
+
+    private fun textToHideIn(page: EditPage): ReadPage = try {
+        textOf(page)
+    } catch (e: IOException) {
+        // Better no copy than one that shows what was to be hidden.
+        throw IOException("The text on a page couldn't be read, so nothing in it can be hidden. ${e.message.orEmpty()}".trim(), e)
+    }
+
+    /** A copy with these words blacked out, because the picture itself may be kept for the screen. */
+    private fun Raster.without(words: Set<OcrWord>, text: ReadPage?): Raster {
+        if (words.isEmpty() || text == null) return this
+        return copy().also { copy -> for (word in words) copy.blackOut(word.scaled(width / text.width.toFloat(), height / text.height.toFloat()).box) }
     }
 
     private fun Raster.blackOut(box: Box) {

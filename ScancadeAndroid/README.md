@@ -116,18 +116,18 @@ same release into a folder, here `dist`, because its size and SHA-256 are signed
 ./gradlew assembleRelease
 cd ..
 zipalign -p -f 4 ScancadeAndroid/app/build/outputs/apk/release/app-release-unsigned.apk Scancade-aligned.apk
-java -cp <build-tools>/lib/apksigner.jar ScancadeAndroid/tools/SignRelease.java ks=<path to scancade-release.jks> aligned=Scancade-aligned.apk dist=<dist> release=v0.17.1 android=0.17.1 desktop=0.12.1
+java -cp <build-tools>/lib/apksigner.jar ScancadeAndroid/tools/SignRelease.java ks=<path to scancade-release.jks> aligned=Scancade-aligned.apk dist=<dist> release=v0.40.0 android=0.40.0 desktop=0.30.0
 apksigner verify --print-certs <dist>/Scancade-Android.apk
 ```
 
 `tools/SignRelease.java` asks for the password once and writes two files into `dist`: `Scancade-Android.apk` and
-`latest.json`. Upload both to the GitHub release `v0.17.1` under these names, with the installer and the zip of the desktop
+`latest.json`. Upload both to the GitHub release `v0.40.0` under these names, with the installer and the zip of the desktop
 app, so the download links in the guide keep working. Don't change any of the files afterwards.
 
 `latest.json` is what both apps read to find updates:
 
 ```json
-{"android": "0.17.1", "desktop": "0.12.1", "signed": "{\"release\": \"v0.17.1\", …, \"files\": {…}}", "signature": "…"}
+{"android": "0.40.0", "desktop": "0.30.0", "signed": "{\"release\": \"v0.40.0\", …, \"files\": {…}}", "signature": "…"}
 ```
 
 `signed` holds the versions, the tag of the release, the size and SHA-256 of both files, and what is new; `signature` is made from

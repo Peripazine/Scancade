@@ -1,10 +1,12 @@
 package com.scancade.scanner.ui.layout
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -18,6 +20,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -61,6 +65,7 @@ import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
@@ -69,6 +74,7 @@ import com.scancade.scanner.export.CardSize
 import com.scancade.scanner.export.MM
 import com.scancade.scanner.export.PageLayouts
 import com.scancade.scanner.export.PaperPage
+import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.export.PlacedScan
 import com.scancade.scanner.export.Placement
 import com.scancade.scanner.export.Snapped
@@ -175,8 +181,8 @@ internal fun rememberPlacing(start: Placement): Placing = rememberSaveable(saver
 @Composable
 internal fun PlacementEditor(
     state: Placing,
-    /** Where everything was placed by the app itself, for starting over. */
-    standard: () -> Placement,
+    /** Where the app itself places everything on this paper, for starting over. */
+    standard: (PaperSize) -> Placement,
     /** How large the ID is, or null for other scans. */
     card: CardSize?,
     /** How to move and resize here, with a finger or with a mouse. */
@@ -189,7 +195,7 @@ internal fun PlacementEditor(
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     BoxWithConstraints(modifier.fillMaxSize().onPreviewKeyEvent { onKey(state, it) }.focusRequester(focus).focusable()) {
         val beside = maxWidth > maxHeight
-        val most = maxHeight * 0.45f
+        val most = maxHeight * 0.5f
         Column(Modifier.fillMaxSize()) {
             PixelTopBar("Custom", onBack = onDone) { PixelButton("Done", onDone, icon = PixelIcons.Check) }
             if (beside) Row(Modifier.weight(1f).fillMaxWidth()) {
@@ -414,13 +420,15 @@ private const val STEP = 1.04f
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Tools(state: Placing, standard: () -> Placement, card: CardSize?, hint: String, modifier: Modifier) {
+private fun Tools(state: Placing, standard: (PaperSize) -> Placement, card: CardSize?, hint: String, modifier: Modifier) {
     val pages by remember(state) { derivedStateOf { state.placement.pages.size } }
     val here by remember(state) { derivedStateOf { state.sheet.scans.size } }
     val all by remember(state) { derivedStateOf { state.placement.pages.sumOf { it.scans.size } } }
     val covered by remember(state) { derivedStateOf { state.sheet.hasOverlap() } }
     val chosen = state.selected
     Column(modifier.verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        // First, as whatever comes last may have to be scrolled to.
+        Text(if (chosen == null) "Tap a scan to choose it." else hint, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = Px.Muted)
         if (pages > 1) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             PixelIconButton(PixelIcons.Back, "Previous page", { state.turnTo(state.page - 1) }, enabled = state.page > 0)
             Text("Page ${state.page + 1} of $pages", style = MaterialTheme.typography.labelLarge)
@@ -444,9 +452,35 @@ private fun Tools(state: Placing, standard: () -> Placement, card: CardSize?, hi
             if (state.page > 0) tool("To page ${state.page}", chosen != null) { chosen?.let { scan -> state.change { it.moved(scan, state.page - 1) } } }
             if (state.page < pages - 1) tool("To page ${state.page + 2}", chosen != null) { chosen?.let { scan -> state.change { it.moved(scan, state.page + 1) } } }
             else if (here > 1) tool("To a new page", chosen != null) { chosen?.let { scan -> state.change { it.moved(scan, pages) } } }
-            tool("Start over") { state.change { standard() } }
+            PaperButton(state)
+            tool("Start over") { state.change { standard(it.paper) } }
         }
-        Text(if (chosen == null) "Tap a scan to choose it." else hint, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = Px.Muted)
+    }
+}
+
+/** What all pages are printed on. Everything stays as far from the middle as it was. */
+@Composable
+private fun PaperButton(state: Placing) {
+    var open by remember { mutableStateOf(false) }
+    val paper by remember(state) { derivedStateOf { state.placement.paper } }
+    Box {
+        PixelButton("Paper: ${paper.label}", { open = true }, kind = ButtonKind.SECONDARY)
+        DropdownMenu(open, onDismissRequest = { open = false }, border = BorderStroke(2.dp, Px.Line)) {
+            // By hand, there has to be a sheet to place something on.
+            for (size in PaperSize.entries - PaperSize.FIT) DropdownMenuItem(
+                text = {
+                    Column(Modifier.padding(vertical = 6.dp)) {
+                        Text(size.label, style = MaterialTheme.typography.bodyLarge, color = if (size == paper) Px.Yellow else Color.White)
+                        Text(size.about, style = MaterialTheme.typography.bodySmall, color = Px.Muted)
+                    }
+                },
+                onClick = {
+                    open = false
+                    state.change { it.on(size) }
+                },
+                modifier = Modifier.semantics { selected = size == paper },
+            )
+        }
     }
 }
 

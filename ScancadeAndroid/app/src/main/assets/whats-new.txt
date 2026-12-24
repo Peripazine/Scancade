@@ -1,3 +1,7 @@
+0.40.0
+- Custom layout: choose the paper right there, such as A4, Letter or long bond.
+- Custom layout and the large preview: on newer phones, the last lines and buttons are no longer cut off at the bottom.
+
 0.17.1
 - IDs are now placed in the middle of the page: side by side, or one above the other.
 - Custom layout: drag, resize and turn your scans on the page until it looks right.

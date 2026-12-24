@@ -607,10 +607,18 @@ class AppScreensTest : ScreenTest() {
         }
         ui.waitForIdle()
         shot("g-custom-moved")
+        tap("Paper: A4")
+        waitFor(PaperSize.LONG_BOND.about)
+        shot("g-custom-paper")
+        tap("Long bond")
+        waitFor("Paper: Long bond")
+        tap("Undo")
+        waitFor("Paper: A4")
         tap("Done")
         waitUntilGone("Start over")
         waitFor("Placed by you: move and resize everything as you like.")
         val placed = com.scancade.scanner.data.Settings(app).idPlacement.value!!
+        assertEquals(PaperSize.A4, com.scancade.scanner.data.Settings(app).paperSize.value)
         assertTrue("${placed.find(0)}", placed.find(0)!!.y > before.find(0)!!.y + 60 && placed.find(0)!!.x < before.find(0)!!.x - 5)
         assertEquals("the back stays", before.find(1)!!.y, placed.find(1)!!.y, 0.5f)
         assertTrue("still its real size", placed.pages.single().scans.all { it.hasRealSize(CardSize.CARD) })
@@ -624,6 +632,20 @@ class AppScreensTest : ScreenTest() {
         tap("Share")
         waitFor("Placed by you: move and resize everything as you like.")
         shot("g-share-custom")
+        // The paper chosen while placing is the paper of the file, and the usual one from now on.
+        ui.onNodeWithText("Move and resize").performScrollTo().performClick()
+        waitFor("Paper: A4")
+        tap("Paper: A4")
+        waitFor(PaperSize.LONG_BOND.about)
+        tap("Long bond")
+        waitFor("Paper: Long bond")
+        tap("Done")
+        waitUntilGone("Start over")
+        waitFor(PaperSize.LONG_BOND.about.take(20))
+        val kept = com.scancade.scanner.data.Settings(app)
+        assertEquals(PaperSize.LONG_BOND, kept.paperSize.value)
+        assertEquals(PaperSize.LONG_BOND, kept.idPlacement.value!!.paper)
+        assertEquals("as far from the middle", placed.find(0)!!.centerY - 842f / 2, kept.idPlacement.value!!.find(0)!!.centerY - 936f / 2, 0.5f)
     }
 
     /** Small phones, large letters, a phone on its side, and one that is turned while a scan is being placed. */
@@ -644,6 +666,8 @@ class AppScreensTest : ScreenTest() {
             waitFor("Preview of page 1 of 1")
             ui.onNodeWithText("Custom").performScrollTo().performClick()
             waitFor("Start over")
+            // Whatever has to be scrolled to, how it is done is seen first.
+            ui.onNodeWithText("Drag a scan to move it.", substring = true).assertIsDisplayed()
             // It opens as the last ID was placed.
             ui.onNodeWithText("Start over").performScrollTo().performClick()
             waitUntilGone("Page 1 of 2")
@@ -651,7 +675,7 @@ class AppScreensTest : ScreenTest() {
             val size = ui.onNode(paper).fetchSemanticsNode().size
             val dp = app.resources.displayMetrics.density
             assertTrue("$screen: the page has $size", size.width / dp > 150 && size.height / dp > 150)
-            for (text in listOf("Undo", "Turn", "Real size", "Same size", "Turn paper", "To a new page", "Start over")) ui.onNodeWithText(text).performScrollTo().assertIsDisplayed()
+            for (text in listOf("Undo", "Turn", "Real size", "Same size", "Turn paper", "To a new page", "Paper: A4", "Start over")) ui.onNodeWithText(text).performScrollTo().assertIsDisplayed()
             ui.onNodeWithText("Turn paper").performScrollTo().performClick()
             ui.onNodeWithText("To a new page").performScrollTo().performClick()
             waitFor("Page 2 of 2")
