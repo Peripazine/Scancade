@@ -337,7 +337,7 @@ fun PixelChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Mo
             .padding(vertical = 4.dp)
             .pixelPanel(fill = if (selected) Px.Night else Px.Panel, border = if (selected) Px.Yellow else Px.Line)
             .padding(horizontal = 12.dp, vertical = 9.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) PixelIcon(icon, contentDescription = null, tint = color, size = 16.dp)

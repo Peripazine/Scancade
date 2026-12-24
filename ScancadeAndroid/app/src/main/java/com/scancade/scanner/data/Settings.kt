@@ -55,6 +55,10 @@ class Settings(context: Context) {
     private val _paperSize = MutableStateFlow(PaperSize.of(prefs.getString(KEY_PAPER, null)))
     val paperSize: StateFlow<PaperSize> = _paperSize.asStateFlow()
 
+    /** The paper size of their own that people typed last, to choose it again. */
+    private val _ownPaper = MutableStateFlow(PaperSize.parse(prefs.getString(KEY_OWN_PAPER, null))?.takeIf { it.isOwn })
+    val ownPaper: StateFlow<PaperSize?> = _ownPaper.asStateFlow()
+
     /** How the last ID was laid out, and how large it was. */
     private val _idLayout = MutableStateFlow(PageLayout.ofId(prefs.getString(KEY_ID_LAYOUT, null)))
     val idLayout: StateFlow<PageLayout> = _idLayout.asStateFlow()
@@ -148,8 +152,9 @@ class Settings(context: Context) {
     }
 
     fun setPaperSize(value: PaperSize) {
-        prefs.edit().putString(KEY_PAPER, value.name).apply()
+        prefs.edit().putString(KEY_PAPER, value.name).apply { if (value.isOwn) putString(KEY_OWN_PAPER, value.name) }.apply()
         _paperSize.value = value
+        if (value.isOwn) _ownPaper.value = value
     }
 
     fun setIdLayout(value: PageLayout) {
@@ -189,6 +194,7 @@ class Settings(context: Context) {
         const val KEY_ID_PHOTO_GUIDE = "id_photo_guide"
         const val KEY_FILTER = "default_filter"
         const val KEY_PAPER = "paper_size"
+        const val KEY_OWN_PAPER = "own_paper_size"
         const val KEY_ID_LAYOUT = "id_layout"
         const val KEY_CARD = "id_card_size"
         const val KEY_ID_PLACEMENT = "id_placement"

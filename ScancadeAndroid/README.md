@@ -29,7 +29,7 @@ No account, no server, no ads, no watermark.
 | Hold a scan in the list to open, rename, see its properties or delete it | `LibraryScreen` |
 | OCR text: copy, share | ML Kit Text Recognition, bundled model, works offline |
 | Export PDF, JPG, PNG, TXT in full quality or as a smaller file, and share to any app | `Exporter` + system share sheet |
-| PDF pages for A4, Letter, long bond, Legal or A5 paper, or in the shape of the scan | `PaperSize` |
+| PDF pages for A4, Letter, long bond, Legal or A5 paper, a size typed in cm or inches, or in the shape of the scan | `PaperSize`, `ui/layout/PaperSizeDialog` |
 | Library with type filters and search; scans whose type isn't known are kept under *Unrecognized* | Home screen; `DocCategory.UNKNOWN` is never saved, it is a scan without a chosen or recognized type |
 | ID photos: one photo becomes a print sheet of 1×1, 1.5×1.5, 2×2 inch, passport and wallet photos in their real size, as PDF or JPG | `idphoto/SheetPlan` lays the photos out, `PhotoFrame` holds the framing, `FaceFinder` uses the face search built into Android, `PortraitCamera` shows the outline on the front or back camera, `SheetMaker` writes the files (a PDF stores each size once) |
 
@@ -116,18 +116,18 @@ same release into a folder, here `dist`, because its size and SHA-256 are signed
 ./gradlew assembleRelease
 cd ..
 zipalign -p -f 4 ScancadeAndroid/app/build/outputs/apk/release/app-release-unsigned.apk Scancade-aligned.apk
-java -cp <build-tools>/lib/apksigner.jar ScancadeAndroid/tools/SignRelease.java ks=<path to scancade-release.jks> aligned=Scancade-aligned.apk dist=<dist> release=v0.40.0 android=0.40.0 desktop=0.30.0
+java -cp <build-tools>/lib/apksigner.jar ScancadeAndroid/tools/SignRelease.java ks=<path to scancade-release.jks> aligned=Scancade-aligned.apk dist=<dist> release=v0.40.1 android=0.40.1 desktop=0.30.1
 apksigner verify --print-certs <dist>/Scancade-Android.apk
 ```
 
 `tools/SignRelease.java` asks for the password once and writes two files into `dist`: `Scancade-Android.apk` and
-`latest.json`. Upload both to the GitHub release `v0.40.0` under these names, with the installer and the zip of the desktop
+`latest.json`. Upload both to the GitHub release `v0.40.1` under these names, with the installer and the zip of the desktop
 app, so the download links in the guide keep working. Don't change any of the files afterwards.
 
 `latest.json` is what both apps read to find updates:
 
 ```json
-{"android": "0.40.0", "desktop": "0.30.0", "signed": "{\"release\": \"v0.40.0\", …, \"files\": {…}}", "signature": "…"}
+{"android": "0.40.1", "desktop": "0.30.1", "signed": "{\"release\": \"v0.40.1\", …, \"files\": {…}}", "signature": "…"}
 ```
 
 `signed` holds the versions, the tag of the release, the size and SHA-256 of both files, and what is new; `signature` is made from

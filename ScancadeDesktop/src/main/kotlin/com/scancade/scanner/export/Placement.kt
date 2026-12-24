@@ -25,11 +25,11 @@ data class Placement(val paper: PaperSize, val pages: List<PaperPage>) {
 
     private fun near(a: Float, b: Float) = a / b in 0.97f..1.03f
 
-    /** The same on another paper, as far from the middle as before. */
-    fun on(other: PaperSize): Placement {
+    /** The same on another paper, as far from the middle as before. The pages lie as they did, unless it is said whether they are [wide]. */
+    fun on(other: PaperSize, wide: Boolean? = null): Placement {
         val new = forHand(other)
-        if (new == paper) return this
-        return Placement(new, pages.map { page -> if (page.width > page.height) page.resized(new.long, new.short) else page.resized(new.short, new.long) })
+        if (new == paper && wide == null) return this
+        return Placement(new, pages.map { page -> if (wide ?: (page.width > page.height)) page.resized(new.long, new.short) else page.resized(new.short, new.long) })
     }
 
     private fun changePage(page: Int, by: (PaperPage) -> PaperPage) = copy(pages = pages.mapIndexed { i, it -> if (i == page) by(it) else it })
@@ -95,7 +95,7 @@ data class Placement(val paper: PaperSize, val pages: List<PaperPage>) {
         /** Null if it isn't one, or was damaged. */
         fun parse(text: String?): Placement? = runCatching {
             val parts = text!!.split('|')
-            val paper = PaperSize.entries.first { it.name == parts[0] }
+            val paper = PaperSize.parse(parts[0])!!
             require(paper == forHand(paper) && parts.size > 1)
             val pages = parts.drop(1).map { part ->
                 val fields = part.split(';')

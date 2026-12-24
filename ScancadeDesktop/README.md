@@ -112,8 +112,8 @@ always makes a new file in the save folder, and it joins the History as coming f
   move it earlier or later. **Add pictures** adds more pages.
 - PDFs have the phone's layouts: full pages, with margins, two per page, or **Custom**, where every scan is dragged and
   resized on the sheet. **This is an ID** offers the ones for IDs instead; it switches itself on when the text says so.
-- **Save** makes one PDF (for A4, Letter, long bond, Legal or A5 paper, or in the shape of the scan, like
-  the phone) or one JPG or PNG per page, several in
+- **Save** makes one PDF (for A4, Letter, long bond, Legal or A5 paper, a size typed in cm or inches, or in the shape
+  of the scan, like the phone) or one JPG or PNG per page, several in
   a folder of their own. The preview is laid out by the same code as the file. A page you didn't change is saved exactly as it was, without being compressed again.
 - Where Windows has text recognition, PDFs are searchable, **Text** saves only the text, **Hide personal info** covers
   numbers, emails and phone numbers, and new scans are named after what is on them.

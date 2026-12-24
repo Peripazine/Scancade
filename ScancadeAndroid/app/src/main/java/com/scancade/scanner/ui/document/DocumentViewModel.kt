@@ -89,6 +89,7 @@ class DocumentViewModel(
 
     val pairedComputer: StateFlow<PairingInfo?> = settings.pairedComputer
     val paperSize: StateFlow<PaperSize> = settings.paperSize
+    val ownPaper: StateFlow<PaperSize?> = settings.ownPaper
     val idLayout: StateFlow<PageLayout> = settings.idLayout
     val idPlacement: StateFlow<Placement?> = settings.idPlacement
     val cardSize: StateFlow<CardSize> = settings.cardSize

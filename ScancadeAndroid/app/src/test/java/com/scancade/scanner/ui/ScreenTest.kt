@@ -29,6 +29,9 @@ import java.time.Duration
 abstract class ScreenTest {
 
     @get:Rule val ui = createAndroidComposeRule<MainActivity>()
+
+    @Before
+    fun layOutWindows() = ui.runOnUiThread { layOutWindowsWhenIdle() }
     protected val app: TestApp = ApplicationProvider.getApplicationContext()
     protected val repository get() = app.container.repository
 

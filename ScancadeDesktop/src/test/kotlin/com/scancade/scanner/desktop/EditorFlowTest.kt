@@ -5,13 +5,16 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.runComposeUiTest
 import com.scancade.scanner.desktop.edit.PdfPages
 import com.scancade.scanner.desktop.receive.ReceivedFile
 import com.scancade.scanner.desktop.ui.ScancadeApp
 import com.scancade.scanner.export.PaperSize
+import com.scancade.scanner.export.PaperUnit
 import com.scancade.scanner.imaging.ImageProcessor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -94,6 +97,20 @@ class EditorFlowTest {
         onNodeWithText("PDF").performClick()
         onNodeWithText("Long bond").performClick()
         onNodeWithText("8.5 × 13 inches, also called folio.").assertExists()
+        // The blinking cursor would be waited for without end: the clock moves only when told.
+        mainClock.autoAdvance = false
+        fun click(text: String) {
+            onNodeWithText(text).performClick()
+            repeat(20) { mainClock.advanceTimeByFrame() }
+        }
+        click("Custom size…")
+        click("inches")
+        onNodeWithContentDescription("Width in inches").performTextInput("4")
+        onNodeWithContentDescription("Height in inches").performTextInput("6")
+        repeat(20) { mainClock.advanceTimeByFrame() }
+        click("Use it")
+        mainClock.autoAdvance = true
+        waitFor("Your own size, the same as 10.16 × 15.24 cm.")
         // Reading the screen first plays out the "Saved" message's 4-second timer frame by frame, so
         // the message would be gone before it is looked for: from here on the clock moves only when told.
         mainClock.autoAdvance = false
@@ -105,9 +122,10 @@ class EditorFlowTest {
         assertEquals("Made-up photo.pdf", saved.name)
         assertEquals(ReceiverModel.THIS_COMPUTER, saved.device)
         assertEquals(1, PdfPages.read(Files.readAllBytes(saved.path)).size)
-        assertTrue("the whole picture, which lies on its side", "/MediaBox [0 0 936.00 612.00]" in Files.readAllBytes(saved.path).toString(Charsets.ISO_8859_1))
+        assertTrue("the whole picture, which lies on its side", "/MediaBox [0 0 432.00 288.00]" in Files.readAllBytes(saved.path).toString(Charsets.ISO_8859_1))
         val prefs = SettingsStore(home.resolve("settings.properties")).load().prefs
-        assertEquals("offered again next time", PaperSize.LONG_BOND to "Test PC", prefs.paper to prefs.name)
+        assertEquals("offered again next time", PaperSize.own(400, 600, PaperUnit.INCH) to "Test PC", prefs.paper to prefs.name)
+        assertEquals(prefs.paper, prefs.ownPaper)
         assertArrayEquals("the photo itself is not changed", before, Files.readAllBytes(photo))
         onNodeWithText("History").assertExists()
         onNodeWithText("Saved \"Made-up photo.pdf\".").assertExists()

@@ -2,6 +2,7 @@ package com.scancade.scanner.ui.layout
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -9,12 +10,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -44,6 +44,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.PathEffect
@@ -85,6 +86,7 @@ import com.scancade.scanner.export.pulled
 import com.scancade.scanner.export.snapped
 import com.scancade.scanner.ui.pixel.ButtonKind
 import com.scancade.scanner.ui.pixel.PixelButton
+import com.scancade.scanner.ui.pixel.PixelIcon
 import com.scancade.scanner.ui.pixel.PixelIconButton
 import com.scancade.scanner.ui.pixel.PixelIcons
 import com.scancade.scanner.ui.pixel.PixelTopBar
@@ -190,20 +192,25 @@ internal fun PlacementEditor(
     picture: @Composable (scan: Int) -> ImageBitmap?,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
+    /** The paper size of their own that people typed last. */
+    ownPaper: PaperSize? = null,
 ) {
     val focus = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { focus.requestFocus() } }
     BoxWithConstraints(modifier.fillMaxSize().onPreviewKeyEvent { onKey(state, it) }.focusRequester(focus).focusable()) {
-        val beside = maxWidth > maxHeight
+        // On half of a small screen, there is no room for both beside each other.
+        val beside = maxWidth > maxHeight && maxWidth >= 480.dp
         val most = maxHeight * 0.5f
+        // Two buttons in a row, without taking the room for the page on a small phone.
+        val sideways = minOf(360.dp, maxWidth * 0.55f)
         Column(Modifier.fillMaxSize()) {
             PixelTopBar("Custom", onBack = onDone) { PixelButton("Done", onDone, icon = PixelIcons.Check) }
             if (beside) Row(Modifier.weight(1f).fillMaxWidth()) {
                 Paper(state, card, picture, Modifier.weight(1f).fillMaxHeight())
-                Tools(state, standard, card, hint, Modifier.width(320.dp).fillMaxHeight())
+                Tools(state, standard, card, ownPaper, hint, Modifier.width(sideways).fillMaxHeight())
             } else {
                 Paper(state, card, picture, Modifier.weight(1f).fillMaxWidth())
-                Tools(state, standard, card, hint, Modifier.fillMaxWidth().heightIn(max = most))
+                Tools(state, standard, card, ownPaper, hint, Modifier.fillMaxWidth().heightIn(max = most))
             }
         }
     }
@@ -418,15 +425,31 @@ private const val STEP = 1.04f
 
 // ------------------------------------------------------------------ the buttons
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Tools(state: Placing, standard: (PaperSize) -> Placement, card: CardSize?, hint: String, modifier: Modifier) {
+private fun Tools(state: Placing, standard: (PaperSize) -> Placement, card: CardSize?, ownPaper: PaperSize?, hint: String, modifier: Modifier) {
+    val scroll = rememberScrollState()
+    Box(modifier) {
+        ToolsOf(state, standard, card, ownPaper, hint, Modifier.verticalScroll(scroll))
+        if (scroll.canScrollForward) MoreBelow(Modifier.align(Alignment.BottomCenter))
+    }
+}
+
+/** Shows that there is more to scroll to. What is under it can still be pressed. */
+@Composable
+private fun MoreBelow(modifier: Modifier) {
+    Box(modifier.fillMaxWidth().height(28.dp).background(Brush.verticalGradient(listOf(Px.Night.copy(alpha = 0f), Px.Night))), contentAlignment = Alignment.BottomCenter) {
+        PixelIcon(PixelIcons.Back, contentDescription = null, Modifier.graphicsLayer { rotationZ = -90f }, tint = Px.Yellow, size = 20.dp)
+    }
+}
+
+@Composable
+private fun ToolsOf(state: Placing, standard: (PaperSize) -> Placement, card: CardSize?, ownPaper: PaperSize?, hint: String, modifier: Modifier) {
     val pages by remember(state) { derivedStateOf { state.placement.pages.size } }
     val here by remember(state) { derivedStateOf { state.sheet.scans.size } }
     val all by remember(state) { derivedStateOf { state.placement.pages.sumOf { it.scans.size } } }
     val covered by remember(state) { derivedStateOf { state.sheet.hasOverlap() } }
     val chosen = state.selected
-    Column(modifier.verticalScroll(rememberScrollState()).padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+    Column(modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp), horizontalAlignment = Alignment.CenterHorizontally) {
         // First, as whatever comes last may have to be scrolled to.
         Text(if (chosen == null) "Tap a scan to choose it." else hint, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodySmall, color = Px.Muted)
         if (pages > 1) Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -440,7 +463,8 @@ private fun Tools(state: Placing, standard: (PaperSize) -> Placement, card: Card
             PixelIconButton(PixelIcons.Plus, "Larger", { state.resize("buttons $chosen", STEP) }, enabled = chosen != null)
         }
         if (covered) Text("Two scans cover each other.", style = MaterialTheme.typography.bodyMedium, color = Px.Coral)
-        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // The scans first, then the paper.
+        EvenRows(Modifier.fillMaxWidth()) {
             @Composable
             fun tool(text: String, enabled: Boolean = true, onClick: () -> Unit) = PixelButton(text, onClick, kind = ButtonKind.SECONDARY, enabled = enabled)
             tool("Undo", state.canUndo) { state.undo() }
@@ -448,39 +472,51 @@ private fun Tools(state: Placing, standard: (PaperSize) -> Placement, card: Card
             tool("Center") { state.change { it.centered(state.page) } }
             if (card != null) tool("Real size") { state.change { it.inRealSize(card) } }
             if (all > 1) tool("Same size", chosen != null) { chosen?.let { scan -> state.change { it.allAsLargeAs(scan) } } }
-            tool("Turn paper") { state.change { it.turnedPaper(state.page) } }
             if (state.page > 0) tool("To page ${state.page}", chosen != null) { chosen?.let { scan -> state.change { it.moved(scan, state.page - 1) } } }
             if (state.page < pages - 1) tool("To page ${state.page + 2}", chosen != null) { chosen?.let { scan -> state.change { it.moved(scan, state.page + 1) } } }
             else if (here > 1) tool("To a new page", chosen != null) { chosen?.let { scan -> state.change { it.moved(scan, pages) } } }
-            PaperButton(state)
             tool("Start over") { state.change { standard(it.paper) } }
+        }
+        EvenRows(Modifier.fillMaxWidth()) {
+            PaperButton(state, ownPaper)
+            PixelButton("Turn paper", { state.change { it.turnedPaper(state.page) } }, kind = ButtonKind.SECONDARY)
         }
     }
 }
 
 /** What all pages are printed on. Everything stays as far from the middle as it was. */
 @Composable
-private fun PaperButton(state: Placing) {
+private fun PaperButton(state: Placing, ownPaper: PaperSize?) {
     var open by remember { mutableStateOf(false) }
+    var typing by rememberSaveable { mutableStateOf(false) }
     val paper by remember(state) { derivedStateOf { state.placement.paper } }
-    Box {
+    // Still offered after another one was chosen.
+    var own by remember { mutableStateOf(paper.takeIf { it.isOwn } ?: ownPaper) }
+    Box(propagateMinConstraints = true) {
         PixelButton("Paper: ${paper.label}", { open = true }, kind = ButtonKind.SECONDARY)
         DropdownMenu(open, onDismissRequest = { open = false }, border = BorderStroke(2.dp, Px.Line)) {
-            // By hand, there has to be a sheet to place something on.
-            for (size in PaperSize.entries - PaperSize.FIT) DropdownMenuItem(
+            @Composable
+            fun choice(label: String, about: String, chosen: Boolean, onClick: () -> Unit) = DropdownMenuItem(
                 text = {
                     Column(Modifier.padding(vertical = 6.dp)) {
-                        Text(size.label, style = MaterialTheme.typography.bodyLarge, color = if (size == paper) Px.Yellow else Color.White)
-                        Text(size.about, style = MaterialTheme.typography.bodySmall, color = Px.Muted)
+                        Text(label, style = MaterialTheme.typography.bodyLarge, color = if (chosen) Px.Yellow else Color.White)
+                        Text(about, style = MaterialTheme.typography.bodySmall, color = Px.Muted)
                     }
                 },
                 onClick = {
                     open = false
-                    state.change { it.on(size) }
+                    onClick()
                 },
-                modifier = Modifier.semantics { selected = size == paper },
+                modifier = Modifier.semantics { selected = chosen },
             )
+            for (size in PaperSize.choices(own, byHand = true)) choice(size.label, size.about, size == paper) { state.change { it.on(size) } }
+            choice("Custom size…", "Type any width and height, in cm or inches.", false) { typing = true }
         }
+    }
+    if (typing) PaperSizeDialog(own, "The pages get this width and this height. Turn paper swaps them.", onDismiss = { typing = false }) { size, wide ->
+        typing = false
+        own = size
+        state.change { it.on(size, wide) }
     }
 }
 

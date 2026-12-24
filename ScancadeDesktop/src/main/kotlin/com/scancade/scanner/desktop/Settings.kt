@@ -19,6 +19,8 @@ data class Prefs(
     val remember: Boolean,
     /** The paper chosen for the last PDF saved in the editor. */
     val paper: PaperSize = PaperSize.A4,
+    /** The size of their own that people typed last, to choose it again. */
+    val ownPaper: PaperSize? = null,
     /** How the last ID was laid out, and how large it was. */
     val idLayout: PageLayout = PageLayout.ID_STACKED,
     val card: CardSize = CardSize.CARD,
@@ -52,6 +54,7 @@ class SettingsStore(private val file: Path) {
             folder = props.getProperty("folder")?.let { runCatching { Paths.get(it) }.getOrNull() } ?: defaultFolder(),
             remember = props.getProperty("remember") == "true",
             paper = PaperSize.of(props.getProperty("paper")),
+            ownPaper = PaperSize.parse(props.getProperty("ownPaper"))?.takeIf { it.isOwn },
             idLayout = PageLayout.ofId(props.getProperty("idLayout")),
             card = CardSize.of(props.getProperty("card")),
             idPlacement = Placement.parse(props.getProperty("idPlacement")),
@@ -77,6 +80,7 @@ class SettingsStore(private val file: Path) {
         props["folder"] = prefs.folder.toString()
         props["remember"] = prefs.remember.toString()
         props["paper"] = prefs.paper.name
+        prefs.ownPaper?.let { props["ownPaper"] = it.name }
         props["idLayout"] = prefs.idLayout.name
         props["card"] = prefs.card.name
         prefs.idPlacement?.let { props["idPlacement"] = it.asText() }

@@ -4,8 +4,10 @@ import android.content.Intent
 import android.net.Uri
 import androidx.activity.ComponentDialog
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
@@ -19,6 +21,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pinch
@@ -554,6 +557,68 @@ class AppScreensTest : ScreenTest() {
         tap("Share")
         waitFor("8.5 × 13 inches, also called folio.")
         assertEquals(PaperSize.LONG_BOND, com.scancade.scanner.data.Settings(app).paperSize.value)
+    }
+
+    @Test
+    fun aPaperSizeOfOnesOwnIsTypedUsedAndRemembered() {
+        save(1)
+        openBill()
+        tap("Share")
+        waitFor(PaperSize.A4.about)
+        tap("Custom size…")
+        waitFor("Type both sides, from 2.5 to 120 cm.")
+        ui.onNodeWithText("Use it").assertIsNotEnabled()
+        ui.onNodeWithContentDescription("Width in cm").performTextInput("1x0")
+        ui.onNodeWithContentDescription("Height in cm").performTextInput("200")
+        waitFor("Each side can be from 2.5 to 120 cm.")
+        ui.onNodeWithText("Use it").assertIsNotEnabled()
+        ui.onNodeWithContentDescription("Height in cm").performTextReplacement("15,24")
+        waitFor("Your own size, the same as 3.94 × 6 inches.")
+        shot("g-paper-own")
+        // Into the other unit and back, without losing anything.
+        tap("inches")
+        waitFor("Your own size, the same as 10.01 × 15.24 cm.")
+        ui.onNodeWithContentDescription("Width in inches").assert(hasText("3.94"))
+        tap("cm")
+        ui.onNodeWithContentDescription("Width in cm").assert(hasText("10"))
+        ui.onNodeWithContentDescription("Height in cm").assert(hasText("15,24"))
+        tap("Use it")
+        waitUntilGone("Custom paper size")
+        waitFor("Your own size, the same as 3.94 × 6 inches.")
+        ui.onNodeWithText("10 × 15.24 cm").performScrollTo().assertIsSelected()
+        shot("g-share-paper-own")
+        tap("Share…")
+        ui.waitUntil(20_000) { shadowOf(ui.activity).peekNextStartedActivity() != null }
+        val sent = shadowOf(ui.activity).nextStartedActivity.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
+        val pdf = File(sent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)!!.path!!).readText(Charsets.ISO_8859_1)
+        assertTrue("/MediaBox [0 0 283.46 432.00]" in pdf)
+        // Another one is chosen: it can still be chosen again.
+        tap("Share")
+        waitFor("Your own size, the same as 3.94 × 6 inches.")
+        tap("A5")
+        waitFor(PaperSize.A5.about)
+        val kept = com.scancade.scanner.data.Settings(app)
+        assertEquals("A5" to "10 × 15.24 cm", kept.paperSize.value.label to kept.ownPaper.value!!.label)
+        // By hand, the page lies the way it was typed.
+        tap("Custom")
+        waitFor("Paper: A5")
+        tap("Paper: A5")
+        waitFor("10 × 15.24 cm")
+        tap("Custom size…")
+        waitFor("Custom paper size")
+        ui.onNodeWithContentDescription("Width in cm").performTextReplacement("20")
+        ui.onNodeWithContentDescription("Height in cm").performTextReplacement("12")
+        tap("Use it")
+        waitFor("Paper: 12 × 20 cm")
+        shot("g-custom-paper-own")
+        tap("Done")
+        waitUntilGone("Start over")
+        waitFor("Your own size, the same as 4.72 × 7.87 inches.")
+        tap("Share…")
+        ui.waitUntil(20_000) { shadowOf(ui.activity).peekNextStartedActivity() != null }
+        val again = shadowOf(ui.activity).nextStartedActivity.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
+        val wide = File(again.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)!!.path!!).readText(Charsets.ISO_8859_1)
+        assertTrue("on its side", "/MediaBox [0 0 566.93 340.16]" in wide)
     }
 
     @Test

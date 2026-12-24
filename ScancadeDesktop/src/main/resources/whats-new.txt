@@ -1,3 +1,7 @@
+0.30.1
+- Custom paper size: type any width and height, in cm or inches, when you save a PDF or place your scans by hand.
+- The filters in the editor and the buttons of the Custom layout fill the whole width.
+
 0.30.0
 - A new window for choosing pictures: large previews, your usual folders, and numbers that show the order of the pages.
 - Save shows a preview: see every page as it will be in the file. Click it to see it large.

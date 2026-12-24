@@ -8,6 +8,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.ScrollWheel
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasContentDescription
@@ -15,9 +16,11 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runDesktopComposeUiTest
@@ -266,6 +269,43 @@ class PlacementEditorTest {
             onNodeWithText("Start over").performClick()
             waitForIdle()
             assertEquals(stacked(PaperSize.A5), state.placement)
+        }
+    }
+
+    @Test
+    fun aPaperOfOnesOwnIsTypedWithTheKeyboard() {
+        val state = Placing(stacked())
+        open(state) {
+            onNodeWithText("Paper: A4").performClick()
+            waitForIdle()
+            // The blinking cursor would be waited for without end: the clock moves only when told.
+            mainClock.autoAdvance = false
+            fun frames() = repeat(20) { mainClock.advanceTimeByFrame() }
+            onNodeWithText("Custom size…").performClick()
+            frames()
+            onNodeWithText("Use it").assertIsNotEnabled()
+            onNodeWithContentDescription("Width in cm").assertIsFocused().performTextInput("20")
+            frames()
+            onNodeWithContentDescription("Width in cm").performImeAction()
+            frames()
+            onNodeWithContentDescription("Height in cm").assertIsFocused().performTextInput("10.5")
+            frames()
+            onNodeWithContentDescription("Height in cm").performImeAction()
+            frames()
+            mainClock.autoAdvance = true
+            waitForIdle()
+            onNodeWithText("Custom paper size").assertDoesNotExist()
+            onNodeWithText("Paper: 10.5 × 20 cm").assertExists()
+            assertTrue(state.sheet.width > state.sheet.height, "as it was typed")
+            assertTrue(state.sheet.scans.all { it.x >= 0 && it.y >= 0 && it.right <= state.sheet.width && it.bottom <= state.sheet.height })
+            onNodeWithText("Undo").performClick()
+            waitForIdle()
+            assertEquals(stacked(), state.placement)
+            // It is still offered.
+            onNodeWithText("Paper: A4").performClick()
+            onNodeWithText("10.5 × 20 cm").performClick()
+            waitForIdle()
+            assertTrue(state.sheet.width < state.sheet.height, "chosen from the list, a page stays as it lies")
         }
     }
 

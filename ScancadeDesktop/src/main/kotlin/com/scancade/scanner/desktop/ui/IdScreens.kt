@@ -301,11 +301,22 @@ private fun SheetStep(view: PhotoView, frame: PhotoFrame, plan: SheetPlan, folde
 /** A heading, a few options in a row, and a line about the chosen one. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun <T> Choice(title: String, options: List<T>, chosen: T, label: (T) -> String, about: String, enabled: Boolean = true, onChoose: (T) -> Unit) {
+internal fun <T> Choice(
+    title: String,
+    options: List<T>,
+    chosen: T,
+    label: (T) -> String,
+    about: String,
+    enabled: Boolean = true,
+    /** After the options. */
+    more: @Composable () -> Unit = {},
+    onChoose: (T) -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(title, style = MaterialTheme.typography.labelLarge, color = Px.Muted)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (option in options) PixelChip(label(option), selected = option == chosen, onClick = { onChoose(option) }, enabled = enabled)
+            more()
         }
         Text(about, style = MaterialTheme.typography.bodyMedium)
     }

@@ -52,10 +52,10 @@ The rest of this guide explains each step and every screen.
 The links always give the newest finished version. All files, and what changed in each version, are on the
 [Releases page][releases].
 
-**0.40.0 is a pre-release.** These parts of the guide are only about that version (0.30.0 on the computer): the ID front
-and back, the layouts of a PDF, the preview of a file, and on the computer the camera, IDs, ID photos, the text on the
+**0.40.1 is a pre-release.** These parts of the guide are only about that version (0.30.1 on the computer): the ID front
+and back, the layouts of a PDF, paper sizes of your own, the preview of a file, and on the computer the camera, IDs, ID photos, the text on the
 pages, the hidden QR code and the window for choosing pictures. To try it, get
-the files from [its own page](https://github.com/Peripazine/Scancade/releases/tag/v0.40.0) and install them over the
+the files from [its own page](https://github.com/Peripazine/Scancade/releases/tag/v0.40.1) and install them over the
 version you have. Your scans and settings stay.
 
 ---
@@ -194,7 +194,7 @@ Tap a scan to open it.
   **Custom** to [place every page yourself](#place-the-pages-yourself). ([IDs](#an-id-front-and-back) have layouts of
   their own.) Then choose the **Paper size**: **A4**, **Letter** (short bond), **Long bond**
   (8.5 × 13 inches), **Legal**, **A5**, or **Fit to scan** (no white around the page, for reading on a
-  screen). A wide page gets the same paper on its side, and Scancade remembers your choice. When you print
+  screen). For any other paper, use [**Custom size**](#a-paper-size-of-your-own). A wide page gets the same paper on its side, and Scancade remembers your choice. When you print
   it, load the same paper and choose "Actual size" or 100%.
   **Searchable PDF** (the text can be searched and copied in any PDF reader);
   **Hide personal info** (blacks out the kinds you tick, in the copy only: your saved scan isn't
@@ -292,12 +292,26 @@ Choose **Custom** under **Layout** when you share or save a PDF. You see the she
 - **Center** puts everything in the middle, **Real size** makes an ID as large as the card, and **Same size** makes all
   scans as large as the chosen one.
 - **To a new page** and **To page 1** move a scan to another sheet.
-- **Paper** changes the size of the sheet: A4, Letter, long bond, Legal or A5. Your scans keep their size.
+- **Paper** changes the size of the sheet: A4, Letter, long bond, Legal, A5, or a
+  [size of your own](#a-paper-size-of-your-own). Your scans keep their size.
 - **Undo** takes back one step at a time, **Start over** all of them.
 
 On the computer, the arrow keys move the chosen scan by 1 mm (with **Shift** by 5 mm), **+** and **−** resize it, and
 **Ctrl+Z** is Undo. Tap **Done** when it looks right, and **Move and resize** to change it again. Most printers can't
-print outside the dashed line.
+print outside the dashed line. On a small screen, a yellow arrow shows that there are more buttons: swipe up to see them.
+
+### A paper size of your own
+
+When you share, send or save a PDF, choose **Custom size** after the paper sizes. In the **Custom** layout it is the last
+choice under **Paper**.
+
+1. Choose **cm** or **inches**. If you change it later, the numbers are converted.
+2. Type the **width** and the **height**, from 2.5 to 120 cm (1 to 47 inches).
+3. Tap **Use it**.
+
+Scancade remembers the last size you typed and offers it beside the others. If an ID is larger than the paper, it is
+made smaller to fit, and Scancade tells you. To print, load paper of this size, choose the same size in the
+print window, and print at "Actual size" or 100%. [ID photos](#id-photos) have their own papers.
 
 ### Reminders
 
@@ -413,7 +427,7 @@ phone, ends that.
   **Flatten page**; **Use on every page** gives all pages one filter; the arrows move pages. **Save**
   makes a new PDF, JPGs or PNGs and never changes the file you opened. A **preview** beside the choices shows every page as
   it will be in the file; click it to see it large. For a PDF you choose the same
-  **layouts** and **paper sizes** as on the phone; switch on **This is an ID** for the layouts for IDs. Several pictures are saved together in a folder of their own.
+  **layouts** and **paper sizes** as on the phone, also a [size of your own](#a-paper-size-of-your-own); switch on **This is an ID** for the layouts for IDs. Several pictures are saved together in a folder of their own.
 - **Choosing pictures:** your usual folders and drives are on the left, and every picture has a preview. Click the ones you
   want; the numbers show the order of the pages. They stay chosen while you look into other folders. A double click opens
   a picture at once, **Shift** and a click chooses everything in between, and **Ctrl+A** all of them. Scancade starts in

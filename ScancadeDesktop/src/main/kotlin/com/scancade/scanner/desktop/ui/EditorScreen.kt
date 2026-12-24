@@ -12,8 +12,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -83,12 +81,15 @@ import com.scancade.scanner.export.PageLayouts
 import com.scancade.scanner.export.PaperPage
 import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.export.Placement
+import com.scancade.scanner.export.holds
 import com.scancade.scanner.imaging.Corners
 import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.imaging.PictureFiles
 import com.scancade.scanner.imaging.Raster
 import com.scancade.scanner.imaging.Spot
 import com.scancade.scanner.smart.SensitiveType
+import com.scancade.scanner.ui.layout.EvenRows
+import com.scancade.scanner.ui.layout.PaperSizeDialog
 import com.scancade.scanner.ui.layout.PaperView
 import com.scancade.scanner.ui.layout.PlacementEditor
 import com.scancade.scanner.ui.layout.rememberPlacing
@@ -135,7 +136,6 @@ enum class EditorDialog { SAVE, LEAVE, REMOVE_PAGE }
  * and on the right what the phone offers for it: rotate, crop with the four corners, flatten curved paper,
  * remove the background, and the ten filters. Nothing is written until Save, and then as a new file.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun EditorScreen(
     editor: Editor,
@@ -147,6 +147,8 @@ fun EditorScreen(
     startDialog: EditorDialog? = null,
     /** The paper that is chosen already when the Save window opens, and how the last ID was laid out. */
     usual: SaveOptions = SaveOptions(layout = PageLayout.ID_STACKED),
+    /** The paper size of their own that people typed last. */
+    ownPaper: PaperSize? = null,
 ) {
     var cropping by remember(editor) { mutableStateOf(startCropping) }
     var dialog by remember(editor) { mutableStateOf(startDialog) }
@@ -219,7 +221,7 @@ fun EditorScreen(
 
     when (dialog) {
         EditorDialog.SAVE -> SaveDialog(
-            editor, read?.name?.takeIf { editor.isUnnamed } ?: editor.suggestedName, editor.isId || read?.isId == true, folder, usual, saving, saveProblem,
+            editor, read?.name?.takeIf { editor.isUnnamed } ?: editor.suggestedName, editor.isId || read?.isId == true, folder, usual, ownPaper, saving, saveProblem,
             onSave = actions.save,
             onCancel = { if (!busy) dialog = null },
         )
@@ -433,7 +435,6 @@ private fun CornerEditor(photo: ImageBitmap, corners: Corners, onChange: (Corner
 
 // ------------------------------------------------------------------ what can be done to it
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ToolPanel(
     editor: Editor,
@@ -504,7 +505,8 @@ private fun ToolPanel(
                 }
                 PixelPanel {
                     Text("Filter", style = MaterialTheme.typography.titleSmall)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    // The buttons already have room above and below them.
+                    EvenRows(Modifier.fillMaxWidth(), between = 0.dp) {
                         PageFilter.entries.forEach { option ->
                             PixelChip(option.label, selected = option == page.filter, onClick = { editor.change(page.id) { it.copy(filter = option) } }, enabled = enabled)
                         }
@@ -539,7 +541,6 @@ private fun ToolPanel(
 
 // ------------------------------------------------------------------ saving
 
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun SaveDialog(
     editor: Editor,
@@ -548,6 +549,7 @@ private fun SaveDialog(
     seemsId: Boolean,
     folder: Path,
     usual: SaveOptions,
+    ownPaper: PaperSize?,
     saving: Saving?,
     problem: String?,
     onSave: (String, SaveFormat, SaveOptions) -> Unit,
@@ -561,6 +563,8 @@ private fun SaveDialog(
     val name = typed ?: suggested
     var format by remember { mutableStateOf(SaveFormat.PDF) }
     var paper by remember { mutableStateOf(usual.paper) }
+    var own by remember { mutableStateOf(usual.paper.takeIf { it.isOwn } ?: ownPaper) }
+    var typingPaper by remember { mutableStateOf(false) }
     var card by remember { mutableStateOf(usual.card) }
     /** Null until the user says so: the text may still tell. */
     var saidId by remember { mutableStateOf<Boolean?>(null) }
@@ -643,14 +647,20 @@ private fun SaveDialog(
             }
             val sheet = if (custom) Placement.forHand(paper) else paper
             Choice(
-                // By hand, there has to be a sheet to place something on.
-                "Paper size", if (custom) PaperSize.entries - PaperSize.FIT else PaperSize.entries, sheet, { it.label },
+                "Paper size", PaperSize.choices(own, byHand = custom), sheet, { it.label },
                 when {
                     !layout.isForId && !(custom && isId) -> sheet.about
                     sheet == PaperSize.FIT -> "The page is only as large as the ID: for card printers, or to show it on a screen."
+                    !sheet.holds(card) -> sheet.about + " The ID is larger than this paper, so it is made smaller."
                     else -> sheet.about + " Print it at \"Actual size\" or 100%, or the ID comes out too small."
                 },
+                more = { PixelChip("Custom size…", selected = false, onClick = { typingPaper = true }) },
             ) { paper = it }
+            if (typingPaper) PaperSizeDialog(own, "A scan that is wider than tall gets the paper on its side.", onDismiss = { typingPaper = false }) { size, _ ->
+                typingPaper = false
+                own = size
+                paper = size
+            }
         }
         if (canRead) {
             PixelSwitchRow("Hide personal info", "Blacks out card, ID and account numbers, emails and phone numbers", hide, { hide = it })
@@ -672,6 +682,7 @@ private fun SaveDialog(
         val done = {
             placed = state.placement
             if (state.placement.paper != Placement.forHand(paper)) paper = state.placement.paper
+            if (paper.isOwn) own = paper
             placing = false
         }
         Dialog(onDismissRequest = done, properties = DialogProperties(usePlatformDefaultWidth = false)) {
@@ -680,6 +691,7 @@ private fun SaveDialog(
                     state,
                     standard = { Placement.forScans(null, scans, PageLayout.FULL, isId, it, card) },
                     card = card.takeIf { isId },
+                    ownPaper = own,
                     hint = "Drag a scan to move it. Drag a corner, or turn the mouse wheel, to resize it. The arrow keys move it by 1 mm.",
                     picture = { rememberPicture(editor, it, Editor.PREVIEW_DIM) },
                     onDone = done,

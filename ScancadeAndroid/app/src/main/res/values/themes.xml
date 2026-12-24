@@ -6,4 +6,9 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowBackground">@color/scancade_night</item>
     </style>
+
+    <!-- A window over the main one that fills the screen the same way, so it must not be a floating one. -->
+    <style name="Theme.Scancade.FullScreen">
+        <item name="android:windowAnimationStyle">@android:style/Animation.Dialog</item>
+    </style>
 </resources>

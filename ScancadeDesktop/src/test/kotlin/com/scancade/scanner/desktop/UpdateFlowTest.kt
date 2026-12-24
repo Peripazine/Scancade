@@ -101,14 +101,15 @@ class UpdateFlowTest {
             TestRelease("99.1.0", "Scancade-Windows-Setup.exe", ByteArray(10), news = "99.1.0\n- Something wonderful").answer()
         })
         assertEquals(emptyList(), before.sinceLastTime.value, "Scancade is new here")
-        UpdateFile(file).seen = "0.9.0"
+        val (_, skipped, had) = News.read(UpdateFile.ownNews()).map { it.version }
+        UpdateFile(file).seen = had
         val updates = Updates("desktop", VERSION, UpdateFile(file), key = { TestRelease.keys.public }, ownNews = UpdateFile::ownNews, read = {
             TestRelease("99.1.0", "Scancade-Windows-Setup.exe", ByteArray(10), news = "99.1.0\n- Something wonderful").answer()
         })
         setContent { ScancadeApp(model, null, updates, openWeb = { address, _ -> opened += address }) }
         waitFor("Version $VERSION")
-        assertTrue(shown("Version 0.10.0"))
-        assertFalse(shown("Version 0.9.0"), "that one was here before")
+        assertTrue(shown("Version $skipped"))
+        assertFalse(shown("Version $had"), "that one was here before")
         onNodeWithText("OK").performClick()
         waitUntil("the news are gone", 10_000) { !shown("Version $VERSION") }
         assertEquals(VERSION, UpdateFile(file).seen)

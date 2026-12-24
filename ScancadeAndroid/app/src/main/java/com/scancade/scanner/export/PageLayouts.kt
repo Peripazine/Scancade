@@ -143,17 +143,21 @@ object PageLayouts {
 
     private fun withMargins(scan: Int, w: Int, h: Int, paper: PaperSize): PaperPage {
         val (wide, high) = if (w > h) paper.long to paper.short else paper.short to paper.long
-        val scale = min((wide - 2 * MARGIN) / w, (high - 2 * MARGIN) / h)
+        // Narrower on a small paper, or nothing would be left between them.
+        val margin = min(MARGIN, paper.short / 8)
+        val scale = min((wide - 2 * margin) / w, (high - 2 * margin) / h)
         val (width, height) = w * scale to h * scale
-        val (pageW, pageH) = if (paper == PaperSize.FIT) width + 2 * MARGIN to height + 2 * MARGIN else wide to high
+        val (pageW, pageH) = if (paper == PaperSize.FIT) width + 2 * margin to height + 2 * margin else wide to high
         return PaperPage(pageW, pageH, listOf(PlacedScan(scan, (pageW - width) / 2, (pageH - height) / 2, width, height)))
     }
 
     /** Whichever way the paper and the scans have to go for the scans to be largest, the same on every page. */
     private fun twoPerPage(scans: List<Pair<Int, Int>>, paper: PaperSize): List<PaperPage> {
+        val edge = min(EDGE, paper.short / 12)
+        val between = min(BETWEEN, paper.short / 10)
         class Way(val width: Float, val height: Float, val beside: Boolean) {
-            val cellW = if (beside) (width - 2 * EDGE - BETWEEN) / 2 else width - 2 * EDGE
-            val cellH = if (beside) height - 2 * EDGE else (height - 2 * EDGE - BETWEEN) / 2
+            val cellW = if (beside) (width - 2 * edge - between) / 2 else width - 2 * edge
+            val cellH = if (beside) height - 2 * edge else (height - 2 * edge - between) / 2
             fun scale(scan: Pair<Int, Int>) = min(cellW / scan.first, cellH / scan.second)
         }
         val ways = listOf(true, false).flatMap { listOf(Way(paper.long, paper.short, it), Way(paper.short, paper.long, it)) }
@@ -161,8 +165,8 @@ object PageLayouts {
         return scans.indices.chunked(2).map { pair ->
             val page = PaperPage(way.width, way.height, pair.mapIndexed { cell, i ->
                 val (w, h) = scans[i].let { it.first * way.scale(it) to it.second * way.scale(it) }
-                val left = EDGE + if (way.beside) cell * (way.cellW + BETWEEN) else 0f
-                val top = EDGE + if (way.beside) 0f else cell * (way.cellH + BETWEEN)
+                val left = edge + if (way.beside) cell * (way.cellW + between) else 0f
+                val top = edge + if (way.beside) 0f else cell * (way.cellH + between)
                 PlacedScan(i, left + (way.cellW - w) / 2, top + (way.cellH - h) / 2, w, h)
             })
             if (paper == PaperSize.FIT) cropped(page) else page
@@ -188,8 +192,15 @@ object PageLayouts {
     private fun alone(scan: PlacedScan, front: PlacedScan, paper: PaperSize): PaperPage {
         val turned = (scan.height > scan.width) != (front.height > front.width)
         val shown = if (turned) scan.copy(width = scan.height, height = scan.width, turns = 1) else scan
-        val (w, h) = if (paper == PaperSize.FIT) shown.width to shown.height else paper.short to paper.long
-        return PaperPage(w, h, listOf(shown.copy(x = (w - shown.width) / 2, y = (h - shown.height) / 2)))
+        val (w, h) = when {
+            paper == PaperSize.FIT -> shown.width to shown.height
+            // On a small paper of one's own, there may only be room if it lies on its side, too.
+            shown.width > shown.height && shown.width > paper.short -> paper.long to paper.short
+            else -> paper.short to paper.long
+        }
+        val page = PaperPage(w, h, listOf(shown.copy(x = (w - shown.width) / 2, y = (h - shown.height) / 2)))
+        // And if there is none at all, the card is made smaller.
+        return page.copy(scans = page.scans.map(page::keep))
     }
 
     /** Null if they don't fit on one page like this. */

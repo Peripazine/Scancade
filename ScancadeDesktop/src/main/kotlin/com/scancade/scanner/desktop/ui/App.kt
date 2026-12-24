@@ -79,7 +79,7 @@ import javax.swing.SwingUtilities
 
 enum class Screen { RECEIVE, SETTINGS, EDIT, CAMERA, ID_PHOTO }
 
-const val VERSION = "0.30.0"
+const val VERSION = "0.30.1"
 
 /** How often an open window sees whether a day has passed since the last look for a newer version. */
 private const val LOOK_AGAIN_MS = 60 * 60 * 1000L
@@ -407,6 +407,7 @@ fun ScancadeApp(
         if (format == SaveFormat.PDF) model.remember {
             it.copy(
                 paper = options.paper,
+                ownPaper = options.paper.takeIf { paper -> paper.isOwn } ?: it.ownPaper,
                 idLayout = if (options.isId) options.layout else it.idLayout,
                 idPlacement = options.custom?.takeIf { options.isId } ?: it.idPlacement,
                 card = if (options.isId) options.card else it.card,
@@ -491,6 +492,7 @@ fun ScancadeApp(
                         save = { name, format, options -> save(shown, name, format, options) },
                     ),
                     usual = SaveOptions(prefs.paper, prefs.idLayout, prefs.card, prefs.idPlacement),
+                    ownPaper = prefs.ownPaper,
                 )
                 screen == Screen.CAMERA && task != null -> CameraScreen(
                     task.use, cameras, prefs, task::newPhoto,

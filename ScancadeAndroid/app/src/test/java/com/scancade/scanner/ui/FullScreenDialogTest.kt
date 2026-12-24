@@ -1,21 +1,44 @@
 package com.scancade.scanner.ui
 
 import android.app.Application
-import android.app.Dialog
 import android.content.ComponentName
-import android.view.View
-import android.view.ViewGroup
+import android.graphics.Rect
+import android.view.Window
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsNode
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.round
 import androidx.test.core.app.ApplicationProvider
+import com.scancade.scanner.export.CardSize
+import com.scancade.scanner.export.PageLayout
+import com.scancade.scanner.export.PaperSize
+import com.scancade.scanner.export.Placement
+import com.scancade.scanner.ui.layout.PlacementEditor
+import com.scancade.scanner.ui.layout.rememberPlacing
 import com.scancade.scanner.ui.theme.ScancadeTheme
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -28,8 +51,9 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowDialog
 
-/** A full-screen window must not reach under the edge of the screen, on Android versions that count the bars and on those that don't. */
+/** Everything in a window that fills the screen can be seen and reached, on any phone. */
 @RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w360dp-h780dp-xxhdpi")
 class FullScreenDialogTest {
 
     /** An empty screen that the app itself doesn't have. */
@@ -42,46 +66,131 @@ class FullScreenDialogTest {
 
     @get:Rule(order = 1) val ui = createAndroidComposeRule<ComponentActivity>()
 
-    private fun firstAndLastLine(): Dialog {
+    private var fontScale by mutableFloatStateOf(1f)
+
+    private fun show(content: @Composable () -> Unit): Window {
         ui.setContent {
             ScancadeTheme {
                 FullScreenDialog({}) {
-                    Column(Modifier.fillMaxSize()) {
-                        Text("first line")
-                        Spacer(Modifier.weight(1f))
-                        Text("last line")
-                    }
+                    val density = LocalDensity.current
+                    CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) { content() }
                 }
             }
         }
         ui.waitForIdle()
-        return ShadowDialog.getShownDialogs().last { it.isShowing }
+        return ShadowDialog.getShownDialogs().last { it.isShowing }.window!!
     }
 
-    private fun check(expectBarsInside: Boolean) {
-        val dialog = firstAndLastLine()
-        ui.onNodeWithText("first line").assertIsDisplayed()
-        ui.onNodeWithText("last line").assertIsDisplayed()
-        val decor = dialog.window!!.decorView
-        val screen = ui.activity.resources.displayMetrics
-        val content = compose(decor)!!
-        val at = IntArray(2).also(content::getLocationInWindow)
-        println("window ${decor.width}×${decor.height}, content at ${at.toList()} ${content.width}×${content.height}, screen ${screen.widthPixels}×${screen.heightPixels}, dp ${ui.activity.resources.configuration.screenHeightDp}")
-        assertTrue("the content ends inside its window", at[1] + content.height <= decor.height)
-        assertEquals("Android moves it below the bars by itself", !expectBarsInside, dialog.window!!.let { decorFits(it) })
+    /** In dp, like the makers of phones give them. */
+    private class Phone(val name: String, width: Int, height: Int, status: Int, navigation: Int, cutout: Boolean = true, navigationAtRight: Boolean = false) {
+        val screen = PhoneScreen(width * 3, height * 3, status * 3, navigation * 3, cutout, navigationAtRight)
     }
 
-    private fun decorFits(window: android.view.Window): Boolean {
-        // Set on the window by WindowCompat; there is no public way to read it.
-        val field = window.javaClass.getDeclaredField("mDecorFitsSystemWindows").apply { isAccessible = true }
-        return field.getBoolean(window)
+    private val phones = listOf(
+        Phone("very small, buttons", 320, 480, 24, 48, cutout = false),
+        Phone("small, buttons", 320, 568, 24, 48, cutout = false),
+        Phone("usual, buttons", 360, 640, 24, 48, cutout = false),
+        Phone("tall, buttons", 360, 800, 32, 48),
+        Phone("tall, swiping", 360, 780, 36, 16),
+        Phone("large, swiping", 393, 852, 36, 19),
+        Phone("very large, swiping", 412, 915, 52, 24),
+        Phone("very tall and narrow", 344, 882, 40, 24),
+        Phone("foldable, open", 673, 841, 32, 24),
+        Phone("foldable, nearly square", 768, 822, 48, 24),
+        Phone("tablet", 800, 1280, 24, 24, cutout = false),
+        Phone("sideways, swiping", 852, 393, 24, 19, cutout = false),
+        Phone("sideways, buttons at the right", 780, 360, 24, 48, cutout = false, navigationAtRight = true),
+        Phone("half of a screen", 360, 380, 32, 16),
+    )
+
+    /** What can be seen of it, on the screen. */
+    private fun SemanticsNode.on(frame: Rect) = boundsInWindow.let {
+        Rect(frame.left + it.left.roundToInt(), frame.top + it.top.roundToInt(), frame.left + it.right.roundToInt(), frame.top + it.bottom.roundToInt())
     }
 
-    private fun compose(view: View): View? =
-        if (view.javaClass.name.endsWith("DialogLayout")) view
-        else (view as? ViewGroup)?.let { group -> (0 until group.childCount).firstNotNullOfOrNull { compose(group.getChildAt(it)) } }
+    private fun check(phones: List<Phone>, window: Window, what: String, scroll: Boolean, find: () -> List<SemanticsNodeInteraction>) {
+        for (phone in phones) for (letters in listOf(1f, 1.3f, 2f)) {
+            fontScale = letters
+            val frame = phone.screen.show(window) { ui.waitForIdle() }
+            val free = phone.screen.free
+            for (node in find()) {
+                if (scroll) node.performScrollTo()
+                val it = node.fetchSemanticsNode()
+                val at = it.on(frame)
+                val name = "$what on ${phone.name}, text × $letters"
+                assertTrue("$name, ${it.config}: $at isn't inside $free", at.height() > 0 && free.contains(at))
+                assertTrue("$name: only $at of ${it.size} can be seen", abs(at.width() - it.size.width) <= 1 && abs(at.height() - it.size.height) <= 1)
+            }
+            assertEquals("the test tool must not have changed the size", frame.width() to frame.height(), window.decorView.width to window.decorView.height)
+        }
+    }
 
-    @Test @Config(sdk = [35]) fun onAndroid15TheContentKeepsClearOfTheBars() = check(expectBarsInside = true)
+    private fun firstAndLastLine() {
+        val window = show {
+            Column(Modifier.fillMaxSize()) {
+                Text("first line")
+                Spacer(Modifier.weight(1f))
+                Text("last line")
+            }
+        }
+        check(phones, window, "a line", scroll = false) { listOf(ui.onNodeWithText("first line"), ui.onNodeWithText("last line")) }
+    }
 
-    @Test @Config(sdk = [34]) fun beforeThatAndroidDoes() = check(expectBarsInside = false)
+    @Test @Config(sdk = [35]) fun allOfItIsOnTheScreenOnAndroid15() = firstAndLastLine()
+
+    @Test @Config(sdk = [34]) fun allOfItIsOnTheScreenOnAndroid14() = firstAndLastLine()
+
+    /** An ID on two pages, for which there are the most buttons. */
+    private fun everyButton() {
+        val buttons = listOf("Undo", "Turn", "Center", "Real size", "Same size", "Start over", "Turn paper", "Paper: Long bond", "Done")
+        val window = show {
+            val start = Placement.of(List(4) { 1586 to 1000 }, PageLayout.ID_STACKED, PaperSize.LONG_BOND, CardSize.CARD)
+            PlacementEditor(rememberPlacing(start), standard = { start.on(it) }, card = CardSize.CARD, hint = "Drag a scan to move it. Drag a corner, or use two fingers, to resize it.", picture = { null }, onDone = {})
+        }
+        check(phones, window, "a button", scroll = false) { listOf(ui.onNodeWithText("Done"), ui.onNodeWithContentDescription("Back")) }
+        check(phones, window, "a button", scroll = true) {
+            (buttons - "Done" + "To page 2").map { ui.onNodeWithText(it) } + listOf("Smaller", "Larger", "Next page").map { ui.onNodeWithContentDescription(it) }
+        }
+        // They fill the rows: each one starts at the left edge or beside another, and ends at the right edge or beside another.
+        for (phone in phones.filter { it.screen.width < it.screen.height }) {
+            fontScale = 1f
+            val frame = phone.screen.show(window) { ui.waitForIdle() }
+            // Where they are, also of those that have to be scrolled to.
+            val placed = (buttons - "Done" + "To page 2").map { ui.onNodeWithText(it).fetchSemanticsNode() }.map { val at = it.positionInWindow.round(); Rect(at.x, at.y, at.x + it.size.width, at.y + it.size.height) }
+            for ((top, row) in placed.groupBy { it.top }) {
+                assertEquals("${phone.name}, the row at $top, left", placed.minOf { it.left }, row.minOf { it.left })
+                assertEquals("${phone.name}, the row at $top, right", frame.width() - 14 * 3, row.maxOf { it.right })
+                assertEquals("${phone.name}, the row at $top, one height", 1, row.map { it.height() }.distinct().size)
+            }
+        }
+    }
+
+    @Test @Config(sdk = [35]) fun everyButtonOfCustomCanBeReachedOnAndroid15() = everyButton()
+
+    @Test @Config(sdk = [34]) fun everyButtonOfCustomCanBeReachedOnAndroid14() = everyButton()
+
+    @Test @Config(sdk = [35])
+    fun goingBackClosesItAndWhatWasInItIsKeptWhenThePhoneIsTurned() {
+        var open by mutableStateOf(true)
+        val content = @Composable {
+            ScancadeTheme {
+                if (open) FullScreenDialog({ open = false }) {
+                    var count by rememberSaveable { mutableStateOf(0) }
+                    Text("pressed $count", Modifier.fillMaxSize().clickable { count++ })
+                }
+            }
+        }
+        // Both times in the same way, or nothing would be found again.
+        fun show() = ui.activityRule.scenario.onActivity { it.setContent { content() } }
+        show()
+        ui.onNodeWithText("pressed 0").performClick()
+        ui.onNodeWithText("pressed 1").assertExists()
+        ui.activityRule.scenario.recreate()
+        show()
+        ui.onNodeWithText("pressed 1").assertExists()
+        ui.runOnUiThread { ShadowDialog.getShownDialogs().last { it.isShowing }.onBackPressed() }
+        ui.waitForIdle()
+        ui.onNodeWithText("pressed 1").assertDoesNotExist()
+        assertTrue("no window is left over", ShadowDialog.getShownDialogs().none { it.isShowing })
+    }
 }

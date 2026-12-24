@@ -314,6 +314,7 @@ fun DocumentScreen(documentId: Long, onBack: () -> Unit, onOpenPage: (Long) -> U
             detectedTypes = insights?.sensitive?.map { it.type }?.toSet().orEmpty(),
             pairedComputer = paired,
             paper = paper,
+            ownPaper = vm.ownPaper.collectAsStateWithLifecycle().value,
             onPaper = vm::setPaperSize,
             isId = doc?.categoryEnum == DocCategory.ID_CARD,
             idLayout = vm.idLayout.collectAsStateWithLifecycle().value,

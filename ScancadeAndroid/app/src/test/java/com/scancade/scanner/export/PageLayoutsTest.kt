@@ -158,6 +158,53 @@ class PageLayoutsTest {
         assertTrue(abs(high - h) < 0.01f)
     }
 
+    /** From a stamp to a banner. */
+    private val own = PaperUnit.entries.flatMap { unit ->
+        val sides = listOf(unit.smallest, unit.smallest * 2, unit.smallest * 4, unit.largest / 3, unit.largest)
+        sides.flatMap { a -> sides.filter { it >= a }.map { b -> PaperSize.own(a, b, unit)!! } }
+    }
+
+    @Test
+    fun everythingStaysOnAPaperOfOnesOwn() {
+        val shapes = listOf(listOf(1000 to 1414), listOf(1414 to 1000, 1000 to 1414), listOf(500 to 3000, 3000 to 500, 1000 to 1000))
+        for (paper in own) {
+            for (layout in listOf(PageLayout.FULL, PageLayout.MARGINS, PageLayout.TWO_PER_PAGE)) for (scans in shapes) {
+                val name = "$layout, $paper, $scans"
+                val pages = PageLayouts.of(scans, layout, paper)
+                check(name, pages, scans)
+                for (page in pages) {
+                    assertEquals(name, setOf(paper.short, paper.long), setOf(page.width, page.height))
+                    for (at in page.scans) {
+                        val (w, h) = scans[at.scan]
+                        assertEquals(name, w / h.toFloat(), at.width / at.height, 0.01f * w / h)
+                        // As large as this shape can be on it, but for the white around it.
+                        val most = minOf(max(page.width, page.height) / max(w, h), minOf(page.width, page.height) / minOf(w, h))
+                        assertTrue("$name isn't tiny", at.width > w * most * if (layout == PageLayout.TWO_PER_PAGE) 0.1f else 0.3f)
+                    }
+                }
+            }
+            for (layout in idLayouts) for (card in CardSize.entries) for (scans in pairs) {
+                val name = "$card, $layout, $paper, $scans"
+                val pages = PageLayouts.of(scans, layout, paper, card)
+                check(name, pages, scans)
+                val all = pages.flatMap { it.scans }
+                assertEquals("$name in its real size if there is room", paper.holds(card), all.all { it.hasRealSize(card) })
+                if (pages.size == 2) assertEquals("$name: both sides meet", pages[0].width to pages[0].height, pages[1].width to pages[1].height)
+            }
+        }
+    }
+
+    @Test
+    fun theOwnPaperLiesAsItWasTyped() {
+        val paper = PaperSize.own(1000, 1500, PaperUnit.CM)!!
+        val upright = start().on(paper, wide = false)
+        assertTrue(upright.paper == paper && upright.pages.all { it.width == paper.short && it.height == paper.long })
+        val wide = upright.on(paper, wide = true)
+        assertTrue(wide.pages.all { it.width == paper.long && it.height == paper.short })
+        assertEquals("otherwise it stays as it lies", wide.pages.map { it.width > it.height }, wide.on(PaperSize.A5).pages.map { it.width > it.height })
+        for (placed in listOf(upright, wide)) assertEquals(placed, Placement.parse(placed.asText()))
+    }
+
     // ------------------------------------------------------------------ by hand
 
     private val scans = listOf(1000 to 1414, 1000 to 1414, 1414 to 1000)
@@ -189,7 +236,8 @@ class PageLayoutsTest {
         for (round in 0 until 60) {
             val isId = round % 2 == 0
             val shapes = List(1 + random.nextInt(5)) { if (random.nextBoolean()) lying else upright }
-            var now = Placement.forScans(null, shapes, PageLayout.choices(isId, shapes.size).random(kotlin.random.Random(round)), isId, PaperSize.entries[random.nextInt(PaperSize.entries.size)], CardSize.CARD)
+            fun anyPaper() = (PaperSize.entries + own).let { it[random.nextInt(it.size)] }
+            var now = Placement.forScans(null, shapes, PageLayout.choices(isId, shapes.size).random(kotlin.random.Random(round)), isId, anyPaper(), CardSize.CARD)
             val before = now.pages.flatMap { it.scans }.associate { it.scan to it.ownWidth / it.ownHeight }
             repeat(150) { step ->
                 val scan = random.nextInt(shapes.size)
@@ -207,7 +255,7 @@ class PageLayoutsTest {
                     6 -> now.allAsLargeAs(scan)
                     7 -> now.with(page.pulled(at, random.nextBoolean(), random.nextBoolean(), any(), any(), listOf(200f), 10f))
                     8 -> now.with(page.snapped(page.keep(at.copy(x = any(), y = any())), 12f).scan)
-                    else -> now.on(PaperSize.entries[random.nextInt(PaperSize.entries.size)])
+                    else -> now.on(anyPaper(), listOf(null, true, false)[random.nextInt(3)])
                 }
                 val name = "round $round, step $step, $what"
                 assertEquals(name, shapes.indices.toList(), now.pages.flatMap { it.scans }.map { it.scan }.sorted())

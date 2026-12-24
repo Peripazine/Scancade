@@ -31,10 +31,12 @@ import com.scancade.scanner.export.CardSize
 import com.scancade.scanner.export.PageLayout
 import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.export.Placement
+import com.scancade.scanner.export.holds
 import com.scancade.scanner.smart.SensitiveType
 import com.scancade.scanner.transfer.PairingInfo
 import com.scancade.scanner.ui.ComputerChoice
 import com.scancade.scanner.ui.FullScreenDialog
+import com.scancade.scanner.ui.layout.PaperSizeDialog
 import com.scancade.scanner.ui.layout.PlacementEditor
 import com.scancade.scanner.ui.layout.rememberPlacing
 import com.scancade.scanner.ui.pixel.ButtonKind
@@ -56,6 +58,8 @@ fun ExportSheet(
     detectedTypes: Set<SensitiveType>,
     pairedComputer: PairingInfo?,
     paper: PaperSize,
+    /** The size of their own that people typed last. */
+    ownPaper: PaperSize?,
     onPaper: (PaperSize) -> Unit,
     /** The scan is an ID: only then are there layouts for IDs, and [idLayout] and [idPlacement] are those of the last one. */
     isId: Boolean,
@@ -84,6 +88,7 @@ fun ExportSheet(
     /** Placed by hand, or as the app would place it until then. */
     fun placement(): Placement = Placement.forScans(placed, scans, layout, isId, paper, card)
     var placing by rememberSaveable { mutableStateOf(false) }
+    var typingPaper by rememberSaveable { mutableStateOf(false) }
     var searchable by rememberSaveable { mutableStateOf(true) }
     var redact by rememberSaveable { mutableStateOf(false) }
     // Everything to start with: pages still being read may hold more than was found so far.
@@ -117,26 +122,6 @@ fun ExportSheet(
                 onSend = { onSendToPaired(options(), it) },
                 onScanQr = { onScanComputerQr(options()) },
                 onForget = onForgetComputer,
-            )
-        }
-    }
-
-    if (placing && scans.isNotEmpty()) {
-        val state = rememberPlacing(placement())
-        val done = {
-            placed = state.placement
-            if (isId) onIdPlacement(state.placement)
-            if (state.placement.paper != Placement.forHand(paper)) onPaper(state.placement.paper)
-            placing = false
-        }
-        FullScreenDialog(done) {
-            PlacementEditor(
-                state,
-                standard = { Placement.forScans(null, scans, PageLayout.FULL, isId, it, card) },
-                card = card.takeIf { isId },
-                hint = "Drag a scan to move it. Drag a corner, or use two fingers, to resize it.",
-                picture = { rememberPicture(preview, it, options()) },
-                onDone = done,
             )
         }
     }
@@ -207,15 +192,20 @@ fun ExportSheet(
                 }
                 val sheet = if (custom) Placement.forHand(paper) else paper
                 Choice(
-                    // By hand, there has to be a sheet to place something on.
-                    "Paper size", if (custom) PaperSize.entries - PaperSize.FIT else PaperSize.entries, sheet, { it.label },
+                    "Paper size", PaperSize.choices(sheet.takeIf { it.isOwn } ?: ownPaper, byHand = custom), sheet, { it.label },
                     when {
                         !layout.isForId && !(custom && isId) -> sheet.about
                         sheet == PaperSize.FIT -> "The page is only as large as the ID: for card printers, or to show it on a screen."
+                        !sheet.holds(card) -> sheet.about + " The ID is larger than this paper, so it is made smaller."
                         else -> sheet.about + " Print it at \"Actual size\" or 100%, or the ID comes out too small."
                     },
-                    onPaper,
+                    more = { PixelChip("Custom size…", selected = false, onClick = { typingPaper = true }) },
+                    onChoose = onPaper,
                 )
+                if (typingPaper) PaperSizeDialog(ownPaper, "A scan that is wider than tall gets the paper on its side.", onDismiss = { typingPaper = false }) { size, _ ->
+                    typingPaper = false
+                    onPaper(size)
+                }
                 PixelSwitchRow(
                     title = "Searchable PDF",
                     subtitle = "Adds the recognised text so you can search and copy it in any PDF reader.",
@@ -256,6 +246,28 @@ fun ExportSheet(
             ) { send() }
         }
     }
+
+    // After the sheet, so that it is also in front of it once the phone was turned.
+    if (placing && scans.isNotEmpty()) {
+        val state = rememberPlacing(placement())
+        val done = {
+            placed = state.placement
+            if (isId) onIdPlacement(state.placement)
+            if (state.placement.paper != Placement.forHand(paper)) onPaper(state.placement.paper)
+            placing = false
+        }
+        FullScreenDialog(done) {
+            PlacementEditor(
+                state,
+                standard = { Placement.forScans(null, scans, PageLayout.FULL, isId, it, card) },
+                card = card.takeIf { isId },
+                ownPaper = ownPaper,
+                hint = "Drag a scan to move it. Drag a corner, or use two fingers, to resize it.",
+                picture = { rememberPicture(preview, it, options()) },
+                onDone = done,
+            )
+        }
+    }
 }
 
 /** Kept while the phone is turned on its side. */
@@ -264,11 +276,21 @@ private val PlacementSaver = Saver<Placement?, String>(save = { it?.asText().orE
 /** One of several, with a line about the one that is chosen. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun <T> Choice(title: String, options: List<T>, chosen: T, label: (T) -> String, about: String, onChoose: (T) -> Unit) {
+private fun <T> Choice(
+    title: String,
+    options: List<T>,
+    chosen: T,
+    label: (T) -> String,
+    about: String,
+    /** After the options. */
+    more: @Composable () -> Unit = {},
+    onChoose: (T) -> Unit,
+) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(title, style = MaterialTheme.typography.labelLarge, color = Px.Muted)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             for (option in options) PixelChip(label(option), selected = option == chosen, onClick = { onChoose(option) })
+            more()
         }
         Text(about, style = MaterialTheme.typography.bodySmall, color = Px.Muted)
     }

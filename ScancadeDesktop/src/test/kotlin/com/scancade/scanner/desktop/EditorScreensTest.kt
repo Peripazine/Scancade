@@ -1,10 +1,17 @@
 package com.scancade.scanner.desktop
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.toSize
 import com.scancade.scanner.data.PageFilter
 import com.scancade.scanner.desktop.edit.Editor
 import com.scancade.scanner.desktop.edit.Opening
@@ -19,6 +26,7 @@ import com.scancade.scanner.desktop.ui.Saving
 import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.ui.theme.ScancadeTheme
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.awt.image.BufferedImage
@@ -93,6 +101,9 @@ class EditorScreensTest {
     fun importedPhotos() {
         val editor = imported()
         shoot("13-editor-photos") { EditorScreen(editor, shown, null, null, EditorActions()) }
+        ScreenRender.save(ScreenRender.render(1f, 1588, 1100, settled = { false }, settleMs = 1_500) {
+            ScancadeTheme { EditorScreen(editor, shown, null, null, EditorActions()) }
+        }, "13d-editor-large-window")
         val whole = imported(fromCamera = false)
         shoot("13b-editor-whole-pictures") { EditorScreen(whole, shown, null, null, EditorActions()) }
         shoot("13c-editor-whole-crop") { EditorScreen(whole, shown, null, null, EditorActions(), startCropping = true) }
@@ -109,6 +120,34 @@ class EditorScreensTest {
         val editor = imported()
         shoot("15-editor-save") { EditorScreen(editor, shown, null, null, EditorActions(), startDialog = EditorDialog.SAVE) }
         shoot("15b-editor-saving") { EditorScreen(editor, shown, Saving(1, 3), null, EditorActions(), startDialog = EditorDialog.SAVE) }
+    }
+
+    /** No empty space beside the filters: each row reaches from one edge to the other, in any window. */
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun theFiltersFillTheirPanel() {
+        val editor = imported()
+        for ((width, height, letters) in listOf(Triple(900, 640, 1f), Triple(1080, 780, 1f), Triple(1920, 1080, 1f), Triple(1080, 780, 1.5f))) {
+            runDesktopComposeUiTest(width, height) {
+                setContent {
+                    CompositionLocalProvider(LocalDensity provides Density(1f, letters)) { ScancadeTheme { EditorScreen(editor, shown, null, null, EditorActions()) } }
+                }
+                mainClock.advanceTimeBy(1_000)
+                // Also where it has to be scrolled to.
+                fun place(label: String) = onNode(hasText(label) and hasClickAction()).fetchSemanticsNode().let { Rect(it.positionInRoot, it.size.toSize()) }
+                val at = PageFilter.entries.map { filter -> filter to place(filter.label) }
+                val rows = at.groupBy { (_, bounds) -> bounds.top }.values
+                val name = "$width × $height, text × $letters"
+                assertTrue("$name: ${rows.size} rows", rows.size in 2..5)
+                val panel = place("Use on every page")
+                for (row in rows) {
+                    val bounds = row.map { it.second }
+                    assertEquals("$name: ${row.map { it.first }}, left", panel.left, bounds.first().left, 1f)
+                    assertEquals("$name: ${row.map { it.first }}, right", panel.right, bounds.last().right, 1f)
+                    bounds.zipWithNext { one, next -> assertEquals("$name: between two", 8f, next.left - one.right, 1f) }
+                }
+            }
+        }
     }
 
     /** In the smallest window the save window scrolls: how far it is, or what went wrong, must not be below the edge. */
