@@ -9,7 +9,7 @@ enum class DocCategory(val label: String) {
     LETTER("Letter"),
     NOTES("Notes"),
     OTHER("Document"),
-    /** Nobody has said what it is yet: Scancade couldn't tell, and the user hasn't chosen. Never saved by this name. */
+    /** Nobody has said what it is yet: Scancade couldn't tell, and the user hasn't chosen. The phone never saves this name. */
     UNKNOWN("Unrecognized");
 
     companion object {

@@ -149,7 +149,7 @@ class DocAnalyzerTest {
     @Test
     fun blanksToFillInAreNotTheShop() {
         val lines = listOf("Name:", "Adress", "TINS", "BUYER'S INFORMATION", "HARBOR BREAD AND PASTRIES CO.", "SALES INVOICE")
-        assertEquals("Harbor Bread And Pastries Co.", DocAnalyzer.findMerchant(lines))
+        assertEquals("Harbor Bread and Pastries Co.", DocAnalyzer.findMerchant(lines))
     }
 
     @Test

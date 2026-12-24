@@ -1,8 +1,14 @@
 package com.scancade.scanner.desktop
 
+import java.time.LocalDate
+import java.io.ByteArrayOutputStream
+import com.scancade.scanner.expenses.ReportFormat
+import com.scancade.scanner.expenses.MadeUpExpenses
+import com.scancade.scanner.expenses.ExpenseReport
 import com.scancade.scanner.desktop.ui.ReceiveActions
 import com.scancade.scanner.desktop.ui.ReceiveScreen
 import com.scancade.scanner.imaging.PictureFiles
+import com.scancade.scanner.data.DocCategory
 import com.scancade.scanner.transfer.PairingInfo
 import com.scancade.scanner.transfer.TransferClient
 import com.scancade.scanner.transfer.TransferCrypto
@@ -136,12 +142,32 @@ class PhoneEndToEndTest {
         val connection = client.connect(info)
         val png = PictureFiles.png(PictureFiles.read(MadeUpScans.pageJpeg(4), "page"))
         val files = (1..2).map { MadeUpScans.write(phone, "Plan_$it.png", png) }
-        for (file in files) client.sendFile(connection, info, file, "image/png", "Plan") { _, _ -> }
+        for (file in files) client.sendFile(connection, info, file, "image/png", "Plan", DocCategory.CONTRACT) { _, _ -> }
+        waitFor { model.received.value.size == files.size }
+        assertTrue("${model.received.value}", model.received.value.all { it.type == DocCategory.CONTRACT })
         client.finish(connection, info, 2)
         waitFor { model.activity.value is Activity.Done }
         assertArrayEquals(png, Files.readAllBytes(inbox.resolve("Plan").resolve("Plan_2.png")))
         assertEquals(listOf("image/png", "image/png"), model.received.value.map { it.mime })
         assertTrue("can be edited", model.received.value.all { com.scancade.scanner.desktop.edit.Opening.isEditable(it.path) })
+    }
+
+    @Test
+    fun anExcelReportArrivesAsItWasMade() = runBlocking<Unit> {
+        val info = scanQr()
+        val client = TransferClient()
+        val connection = client.connect(info)
+        val format = ReportFormat.EXCEL
+        val report = ExpenseReport("Expense report", MadeUpExpenses.quarter)
+        val made = ByteArrayOutputStream().also { format.write(report, MadeUpExpenses.type, it) }.toByteArray()
+        val file = MadeUpScans.write(phone, "${format.nameOf(report, LocalDate.of(2026, 12, 24))}.${format.ending}", made)
+        client.sendFile(connection, info, file, format.mime) { _, _ -> }
+        client.finish(connection, info, 1)
+        waitFor { model.activity.value is Activity.Done }
+        assertArrayEquals(made, Files.readAllBytes(inbox.resolve("Expense report 2026-12-24.xlsx")))
+        val arrived = model.received.value.single()
+        assertEquals(format.mime, arrived.mime)
+        assertFalse("nothing for the editor", com.scancade.scanner.desktop.edit.Opening.isEditable(arrived.path))
     }
 
     @Test

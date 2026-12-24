@@ -33,8 +33,12 @@ import androidx.compose.ui.draganddrop.DragAndDropTarget
 import androidx.compose.ui.draganddrop.DragData
 import androidx.compose.ui.draganddrop.dragData
 import androidx.compose.ui.unit.dp
+import com.scancade.scanner.data.DocCategory
 import com.scancade.scanner.desktop.Activity
+import com.scancade.scanner.desktop.id
+import com.scancade.scanner.desktop.kind
 import com.scancade.scanner.desktop.Memory
+import com.scancade.scanner.desktop.HistoryOrder
 import com.scancade.scanner.desktop.Platform
 import com.scancade.scanner.desktop.ReceiverModel
 import com.scancade.scanner.desktop.receive.ReceivedFile
@@ -69,6 +73,8 @@ import java.net.URI
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
+import com.scancade.scanner.desktop.expenses.Receipts
+import com.scancade.scanner.ui.theme.ReportLetters
 import com.scancade.scanner.update.DownloadState
 import com.scancade.scanner.update.News
 import com.scancade.scanner.update.UpdateDownload
@@ -79,9 +85,9 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import javax.swing.SwingUtilities
 
-enum class Screen { RECEIVE, SETTINGS, LICENSES, EDIT, CAMERA, ID_PHOTO }
+enum class Screen { RECEIVE, SETTINGS, LICENSES, EDIT, CAMERA, ID_PHOTO, EXPENSES, SHEET }
 
-const val VERSION = "0.31.3"
+const val VERSION = "0.40.0"
 
 /** How often an open window sees whether a day has passed since the last look for a newer version. */
 private const val LOOK_AGAIN_MS = 60 * 60 * 1000L
@@ -114,6 +120,8 @@ fun ScancadeApp(
     startInstaller: (File) -> Unit = UpdateInstaller::start,
     /** Takes the place of the window in which pictures are chosen, in tests that are about something else. */
     choosePictures: (() -> List<Path>)? = null,
+    /** In thousand-millionths of a second, to tell a double click from two clicks. */
+    clock: () -> Long = System::nanoTime,
     /** Windows' own window for the same, opened at a folder. */
     windowsChooser: (Path) -> List<Path> = { Platform.choosePictures(window, it) },
     /** Where an editor keeps the pages it takes out of PDFs. */
@@ -128,6 +136,7 @@ fun ScancadeApp(
     val activity by model.activity.collectAsState()
     val received by model.received.collectAsState()
     val prefs by model.prefs.collectAsState()
+    val ownOrder by model.ownOrder.collectAsState()
     var screen by remember { mutableStateOf(Screen.RECEIVE) }
     // Settings open at the top, but coming back from the licenses they are where they were left.
     var settingsScroll by remember { mutableStateOf(ScrollState(0)) }
@@ -136,6 +145,16 @@ fun ScancadeApp(
     var properties by remember { mutableStateOf<ReceivedFile?>(null) }
     // Which files that came together are shown one by one: still so when coming back from the editor.
     val unfolded = remember { mutableStateOf(emptySet<String>()) }
+    // Which type of document the History shows; null for all.
+    val typeShown = remember { mutableStateOf<DocCategory?>(null) }
+    val toRead by model.toRead.collectAsState()
+    var newest by remember { mutableStateOf(received.firstOrNull()?.receivedAt) }
+    LaunchedEffect(received) {
+        val first = received.firstOrNull() ?: return@LaunchedEffect
+        // What has just come is never hidden.
+        if (newest.let { it == null || first.receivedAt > it } && first.kind != typeShown.value) typeShown.value = null
+        newest = first.receivedAt
+    }
     var editor by remember { mutableStateOf<Editor?>(null) }
     var saving by remember { mutableStateOf<Saving?>(null) }
     var saveProblem by remember { mutableStateOf<String?>(null) }
@@ -144,6 +163,11 @@ fun ScancadeApp(
     var updating by remember { mutableStateOf(false) }
     var camera by remember { mutableStateOf<CameraTask?>(null) }
     var idPhoto by remember { mutableStateOf<IdPhotoTask?>(null) }
+    // The receipts for a report stay on their list when going back to the main screen.
+    var receipts by remember { mutableStateOf<Receipts?>(null) }
+    // Photos of a large sheet stay on their list while the joined picture is being edited.
+    var sheet by remember { mutableStateOf<SheetTask?>(null) }
+    var joining by remember { mutableStateOf(false) }
     var choosingId by remember { mutableStateOf(false) }
     var choosing by remember { mutableStateOf<Choosing?>(null) }
     val scope = rememberCoroutineScope()
@@ -155,8 +179,11 @@ fun ScancadeApp(
         }
     }
 
+    val isWorking = screen == Screen.EDIT || screen == Screen.CAMERA || screen == Screen.ID_PHOTO || screen == Screen.EXPENSES || screen == Screen.SHEET
+    LaunchedEffect(isWorking) { model.setBusy(isWorking) }
+
     // Closing the window while editing still removes the copies of PDF pages, and photos just taken.
-    val open by rememberUpdatedState(listOfNotNull(camera?.work, idPhoto?.work) to editor)
+    val open by rememberUpdatedState(listOfNotNull(camera?.work, idPhoto?.work, receipts?.work) to editor)
     DisposableEffect(Unit) {
         onDispose {
             open.second?.close()
@@ -185,6 +212,8 @@ fun ScancadeApp(
         editor != null || opening -> "Save or leave the pages you are editing first, then update."
         camera != null || idPhoto != null -> "Finish your photo first, then update."
         choosing != null -> "Choose your pictures first, then update."
+        sheet?.photos?.isNotEmpty() == true -> "Finish or leave your large sheet first, then update."
+        receipts?.unsaved == true -> "Save your expense report first, then update."
         model.activity.value.let { it is Activity.Receiving || it is Activity.Connected } -> "Your phone is sending something. Update when it is finished."
         else -> null
     }
@@ -268,14 +297,23 @@ fun ScancadeApp(
     // The entries below move up at once, so the second click of a double click would clear the next one as well.
     var clearedAt by remember { mutableStateOf<Long?>(null) }
     fun clearFromHistory(files: List<ReceivedFile>) {
-        val time = System.nanoTime()
+        val time = clock()
         if (clearedAt?.let { time - it < DOUBLE_CLICK_NS } == true) return
         clearedAt = time
         model.forget(files)
         val what = files.singleOrNull()?.let { "\"${it.name}\" is" } ?: "${files.size} files are"
         notice = Notice("$what off the list. ${if (files.size == 1) "The file stays" else "The files stay"} in the folder.", problem = false)
     }
-    val askToClear = { if (model.received.value.isNotEmpty()) confirm = Confirm.ClearHistory }
+    /** Their own order begins as the one that is there. */
+    fun sortHistory(order: HistoryOrder, ids: List<String>) {
+        if (order == HistoryOrder.OWN && ownOrder.isEmpty()) model.arrange(ids)
+        model.remember { it.copy(historyOrder = order) }
+    }
+    fun movedInHistory(ids: List<String>) {
+        model.arrange(ids)
+        model.remember { it.copy(historyOrder = HistoryOrder.OWN) }
+    }
+    val askToClear = { if (model.received.value.isNotEmpty()) confirm = Confirm.ClearHistory(typeShown.value) }
 
     /** Photos that aren't needed any more. */
     fun throwAway(work: Path?) {
@@ -326,6 +364,8 @@ fun ScancadeApp(
                             isId = isId,
                             isUnnamed = isId || taken != null || (!finished && Opening.saysNothing(paths.first())),
                             reader = canRead,
+                            // After an edit, Scancade may be able to tell.
+                            type = if (finished) received.firstOrNull { it.path == paths.single() }?.type?.takeIf { it != DocCategory.UNKNOWN } else null,
                         )
                         saveProblem = null
                         screen = Screen.EDIT
@@ -349,7 +389,108 @@ fun ScancadeApp(
         editor?.close()
         editor = null
         saveProblem = null
+        // Without a saved picture, back to the photos it was joined from.
+        screen = if (sheet != null) Screen.SHEET else Screen.RECEIVE
+    }
+
+    // ------------------------------------------------------------------ large sheets
+
+    fun openSheet() {
+        if (opening || updating) return
+        sheet = SheetTask()
+        saveProblem = null
+        screen = Screen.SHEET
+    }
+
+    fun leaveSheet() {
+        sheet = null
+        saveProblem = null
         screen = Screen.RECEIVE
+        ImageProcessor.forget()
+        Memory.freeSoon(deep = true)
+    }
+
+    fun joinSheet(task: SheetTask) {
+        if (joining || opening || updating) return
+        joining = true
+        saveProblem = null
+        scope.launch {
+            val work = newWorkFolder()
+            var ready = false
+            try {
+                val (page, canRead) = withContext(Dispatchers.Default) { Opening.joined(task.bench.sheet, work) to reader() }
+                if (sheet !== task) return@launch
+                editor = Editor("Large sheet", "Large sheet ${LocalDate.now()}", listOf(page), work, isUnnamed = true, reader = canRead)
+                ready = true
+                screen = Screen.EDIT
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                saveProblem = e.message ?: "The photos couldn't be joined."
+            } finally {
+                joining = false
+                if (!ready) throwAway(work)
+            }
+        }
+    }
+
+    // ------------------------------------------------------------------ expenses
+
+    fun openExpenses() {
+        if (opening || updating) return
+        if (receipts == null) receipts = Receipts(newWorkFolder(), reader)
+        saveProblem = null
+        screen = Screen.EXPENSES
+    }
+
+    fun leaveExpenses() {
+        // An empty list has nothing to come back to.
+        if (receipts?.all?.isEmpty() == true) {
+            throwAway(receipts?.work)
+            receipts = null
+        }
+        saveProblem = null
+        screen = Screen.RECEIVE
+        ImageProcessor.forget()
+        Memory.freeSoon(deep = true)
+    }
+
+    fun addReceipts(files: List<Path>) {
+        val list = receipts ?: return
+        if (files.isEmpty() || opening || updating) return
+        opening = true
+        scope.launch {
+            try {
+                list.add(files)?.let(complain)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                complain("Scancade couldn't open that (${e.message ?: e.javaClass.simpleName}).")
+            } finally {
+                opening = false
+            }
+            list.readNew()
+        }
+    }
+
+    fun saveReport(list: Receipts) {
+        if (saving != null) return
+        saveProblem = null
+        saving = Saving(0, 1)
+        scope.launch {
+            try {
+                val files = list.save(model.prefs.value.folder) { ReportLetters }
+                model.addSaved(files, type = DocCategory.OTHER)
+                leaveExpenses()
+                notice = Notice(savedAs(files), problem = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                saveProblem = e.message ?: "The report couldn't be saved."
+            } finally {
+                saving = null
+            }
+        }
     }
 
     // ------------------------------------------------------------------ the camera and IDs
@@ -410,7 +551,7 @@ fun ScancadeApp(
         scope.launch {
             try {
                 val files = withContext(Dispatchers.Default) { SheetMaker.make(task.photo, frame, plan, format, folder) }
-                model.addSaved(files)
+                model.addSaved(files, type = DocCategory.ID_CARD)
                 leaveIdPhoto()
                 notice = Notice(savedAs(files), problem = false)
             } catch (e: CancellationException) {
@@ -440,7 +581,8 @@ fun ScancadeApp(
         scope.launch {
             try {
                 val files = withContext(Dispatchers.Default) { shown.save(folder, name, format, options) { done, total -> saving = Saving(done, total) } }
-                model.addSaved(files)
+                model.addSaved(files, type = if (options.isId) DocCategory.ID_CARD else shown.type)
+                sheet = null
                 leaveEditor()
                 val hidden = when {
                     options.redact.isEmpty() -> ""
@@ -481,13 +623,18 @@ fun ScancadeApp(
                     complain("Only pictures (JPG, PNG, WEBP, BMP, GIF) and PDFs can be dropped here.")
                     return false
                 }
+                if (joining) return false
                 if (camera != null || idPhoto != null) {
                     complain("Finish your photo first, then drop these again.")
                     return false
                 }
                 if (opening) complain("Still opening the last files. Drop these again in a moment.")
                 choosing = null
-                if (saving == null) edit(files, finished = false)
+                if (saving == null) when (screen) {
+                    Screen.EXPENSES -> addReceipts(files)
+                    Screen.SHEET -> sheet?.add(files)?.let(complain)
+                    else -> edit(files, finished = false)
+                }
                 return true
             }
         }
@@ -503,6 +650,8 @@ fun ScancadeApp(
             val shown = editor
             val task = camera
             val portrait = idPhoto
+            val expenses = receipts
+            val parts = sheet
             when {
                 screen == Screen.EDIT && shown != null -> EditorScreen(
                     shown, prefs.folder, saving, saveProblem,
@@ -511,9 +660,11 @@ fun ScancadeApp(
                         addPictures = { choose { edit(it, finished = false) } },
                         useCamera = { openCamera(CameraUse.PAGES) },
                         save = { name, format, options -> save(shown, name, format, options) },
+                        setZoom = { on -> model.remember { it.copy(zoomCorners = on) } },
                     ),
                     usual = SaveOptions(prefs.paper, prefs.idLayout, prefs.card, prefs.idPlacement),
                     ownPaper = prefs.ownPaper,
+                    zoomCorners = prefs.zoomCorners,
                 )
                 screen == Screen.CAMERA && task != null -> CameraScreen(
                     task.use, cameras, prefs, task::newPhoto,
@@ -534,6 +685,19 @@ fun ScancadeApp(
                         back = ::leaveIdPhoto,
                         setPlan = { plan -> model.remember { it.copy(sheet = plan) } },
                         save = { frame, format -> saveIdPhotos(portrait, frame, format) },
+                    ),
+                )
+                screen == Screen.EXPENSES && expenses != null -> ExpensesScreen(
+                    expenses, prefs.folder, opening, saving != null, saveProblem,
+                    ExpensesActions(back = ::leaveExpenses, add = { choose { addReceipts(it) } }, save = { saveReport(expenses) }),
+                )
+                screen == Screen.SHEET && parts != null -> SheetScreen(
+                    parts, joining, saveProblem,
+                    SheetActions(
+                        back = ::leaveSheet,
+                        add = { choose { files -> parts.add(files)?.let(complain) } },
+                        join = { joinSheet(parts) },
+                        complain = complain,
                     ),
                 )
                 screen == Screen.LICENSES -> LicensesScreen(onBack = { screen = Screen.SETTINGS }, onWeb = browse)
@@ -565,22 +729,36 @@ fun ScancadeApp(
                         showProperties = { properties = it },
                         delete = { files -> confirm = Confirm.Delete(files) },
                         forget = ::clearFromHistory,
+                        sort = ::sortHistory,
+                        moved = ::movedInHistory,
                         clearHistory = askToClear,
                         openFolder = openFolder,
+                        setType = model::setType,
                         openFolderOf = { files -> showPlace(files.map { it.path.parent }.distinct().singleOrNull() ?: prefs.folder) },
                         changeFolder = { chooseFolder() },
                         importPictures = { choose { edit(it, finished = false) } },
                         openCamera = { openCamera(CameraUse.PAGES) },
                         openIds = { choosingId = true },
+                        openExpenses = ::openExpenses,
+                        openSheet = ::openSheet,
                         editFile = { file -> edit(listOf(file.path), finished = true) },
                         canEdit = { file -> Opening.isEditable(file.path) },
                     ),
                     now = now,
+                    own = ownOrder,
                     unfolded = unfolded,
+                    typeShown = typeShown,
+                    toRead = toRead,
                     notice = updateNotice?.let { version -> { UpdateNotice(version, updateActions, getting) } },
                 )
             }
-            if (dropping && camera == null && idPhoto == null) DropHint(adding = screen == Screen.EDIT)
+            if (dropping && camera == null && idPhoto == null) DropHint(
+                when (screen) {
+                    Screen.EDIT -> "Drop to add these pages"
+                    Screen.EXPENSES -> "Drop to add these receipts"
+                    else -> "Drop to edit these pictures"
+                },
+            )
             if (updating) UpdatingScreen()
         }
         if (news.isNotEmpty()) NewsDialog(news) { news = emptyList() }
@@ -602,13 +780,13 @@ fun ScancadeApp(
             onCancel = { choosingId = false },
         )
         // Gone from the History, for example deleted in Explorer: then there is nothing left to show.
-        properties?.takeIf { it in received }?.let { file ->
+        properties?.let { shown -> received.firstOrNull { it.id == shown.id } }?.let { file ->
             PropertiesDialog(file, onShow = { showFile(file) }, onClose = { properties = null })
         }
         confirm?.let { asked ->
             ConfirmDialog(
                 asked,
-                historySize = received.size,
+                historySize = (asked as? Confirm.ClearHistory)?.type.let { type -> if (type == null) received.size else received.count { it.kind == type } },
                 recycle = Platform.canRecycle,
                 onConfirm = {
                     confirm = null
@@ -627,7 +805,7 @@ fun ScancadeApp(
                             },
                             onError = complain,
                         )
-                        Confirm.ClearHistory -> model.clearHistory()
+                        is Confirm.ClearHistory -> if (asked.type == null) model.clearHistory() else model.forget(received.filter { it.kind == asked.type })
                     }
                 },
                 onCancel = { confirm = null },
@@ -651,7 +829,7 @@ private fun savedAs(files: List<Path>): String =
 
 /** While files are dragged over the window: where they will go. */
 @Composable
-internal fun DropHint(adding: Boolean) {
+internal fun DropHint(text: String) {
     Box(
         Modifier.fillMaxSize().background(Px.Night.copy(alpha = 0.75f)).padding(24.dp).border(4.dp, Px.Yellow),
         contentAlignment = Alignment.Center,
@@ -662,7 +840,7 @@ internal fun DropHint(adding: Boolean) {
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             PixelIcon(PixelIcons.Photos, contentDescription = null, tint = Px.Yellow, size = 48.dp)
-            Text(if (adding) "Drop to add these pages" else "Drop to edit these pictures", style = MaterialTheme.typography.headlineSmall)
+            Text(text, style = MaterialTheme.typography.headlineSmall)
             Text("Pictures, or PDFs from your phone. The files themselves are not changed.", style = MaterialTheme.typography.bodyMedium, color = Px.Muted)
         }
     }
@@ -682,7 +860,7 @@ fun NoticeBar(notice: Notice) {
                 tint = accent,
                 modifier = Modifier.padding(end = 10.dp),
             )
-            Text(notice.text, style = MaterialTheme.typography.bodyMedium)
+            Text(notice.text, Modifier.weight(1f, fill = false), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

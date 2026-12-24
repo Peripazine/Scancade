@@ -1,5 +1,7 @@
 package com.scancade.scanner.desktop.receive
 
+import com.scancade.scanner.expenses.ReportFormat
+import com.scancade.scanner.data.DocCategory
 import com.scancade.scanner.transfer.TransferCrypto
 import org.json.JSONObject
 import org.junit.After
@@ -76,7 +78,7 @@ class ReceiveServerTest {
         assertEquals("scancade-desktop", json.getString("app"))
         assertEquals(1, json.getInt("v"))
         assertEquals("Test PC", json.getString("name"))
-        assertEquals(setOf("application/pdf", "image/jpeg", "image/png", "text/plain"), json.getJSONArray("accepts").toSet())
+        assertEquals(setOf("application/pdf", "image/jpeg", "image/png", "text/plain", ReportFormat.EXCEL.mime), json.getJSONArray("accepts").toSet())
         assertFalse(json.getBoolean("trusted"))
         assertEquals(listOf("hello Sample Phone"), events)
     }
@@ -330,6 +332,17 @@ class ReceiveServerTest {
         request("POST", "/api/v1/done", mapOf("X-Scancade-Token" to token), """{"count":3}""".toByteArray())
         assertEquals(names, filesIn(folder))
         assertEquals("done 3", events.last())
+    }
+
+    /** Only a type that this version knows counts. Whatever else is said there, the file arrives. */
+    @Test
+    fun thePhoneCanSayWhatADocumentIs() {
+        val said = listOf("RECEIPT", "UNKNOWN", null, "PASSPORT", "", "receipt", "../../RECEIPT", "x".repeat(4_000))
+        said.forEachIndexed { i, type ->
+            val extra = if (type == null) emptyMap() else mapOf("X-Scancade-Type" to type)
+            assertEquals(200, send(encrypted("File $i.pdf", ByteArray(20)), extra = extra).status)
+        }
+        assertEquals(listOf(DocCategory.RECEIPT, DocCategory.UNKNOWN) + List(6) { null }, saved.map { it.type })
     }
 
     // ------------------------------------------------------------------ helpers

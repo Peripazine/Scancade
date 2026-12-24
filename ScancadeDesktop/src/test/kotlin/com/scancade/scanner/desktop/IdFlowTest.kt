@@ -191,7 +191,7 @@ class IdFlowTest {
     fun anIdFromPicturesIsPlacedByHand() = runComposeUiTest {
         val sides = listOf(1, 2).map { n -> inbox.resolve("side $n.jpg").also { Files.write(it, MadeUpScans.pageJpeg(n, 1011, 638)) } }
         open(Cameras.None, choose = sides)
-        click("Import pictures")
+        click("Import")
         waitFor("Page 1 of 2")
         onAllNodesWithText("Looking for the page…").assertCountEquals(0)
         click("Save")
@@ -258,7 +258,11 @@ class IdFlowTest {
         until(20) { onAllNodesWithText("Looking for the page…").fetchSemanticsNodes().isEmpty() }
         click("Save")
         waitFor("Save 2 pages")
-        until(20) { onAllNodes(hasSetTextAction() and hasText("Receipt - Sample Corner Store", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        // Reading begins 0.4 seconds after the last change. Frame by frame, that is 25 slow pictures of this window.
+        until(60) {
+            mainClock.advanceTimeBy(100)
+            onAllNodes(hasSetTextAction() and hasText("Receipt - Sample Corner Store", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
         val name = save()
         assertTrue(name, name.startsWith("Receipt - Sample Corner Store") && name.endsWith(".pdf"))
         assertEquals(2, PdfPages.read(Files.readAllBytes(inbox.resolve(name))).size)

@@ -25,8 +25,10 @@ import com.scancade.scanner.data.ScannedPage
 import com.scancade.scanner.data.reason
 import com.scancade.scanner.imaging.Corners
 import com.scancade.scanner.imaging.ImageProcessor
+import com.scancade.scanner.imaging.LargeSheet
 import com.scancade.scanner.imaging.PageEdges
 import com.scancade.scanner.imaging.PageShape
+import com.scancade.scanner.imaging.SheetWork
 import com.scancade.scanner.ui.appContainer
 import com.scancade.scanner.ui.pixel.PixelLoading
 import kotlinx.coroutines.CancellationException
@@ -40,6 +42,8 @@ class PhotoScanner internal constructor(
     val takePhoto: () -> Unit,
     /** Takes the front of an ID, and then its back. */
     val takeCard: () -> Unit,
+    /** Joins several photos of a sheet that is too large for one. */
+    val takeSheet: () -> Unit,
     val importPhotos: () -> Unit,
     /** While photos are being turned into pages, the screen to show instead of the caller's own. */
     val screen: (@Composable () -> Unit)?,
@@ -78,14 +82,21 @@ fun rememberPhotoScanner(onScanned: (List<ScannedPage>) -> Unit, onError: (Strin
     var live by rememberSaveable { mutableStateOf(false) }
     /** Where it saw the page when the photo was taken. */
     var seen by rememberSaveable(stateSaver = cornersSaver) { mutableStateOf<Corners?>(null) }
+    /** A large sheet is being photographed: the photos of its parts, and where to start once they are joined. */
+    var isSheet by rememberSaveable { mutableStateOf(false) }
+    var parts by rememberSaveable { mutableStateOf(emptyList<String>()) }
+    var around by rememberSaveable(stateSaver = cornersSaver) { mutableStateOf<Corners?>(null) }
+    val bench = remember { SheetBench(SheetWork::look) }
     var busy by remember { mutableStateOf(false) }
     val taps = remember { OneTap() }
     var problem by remember { mutableStateOf<String?>(null) }
 
     /** Hands over the pages finished so far, so stopping early never throws away earlier ones. */
     fun finish() {
-        photos.forEach { File(it).delete() }
+        (photos + parts).forEach { File(it).delete() }
         photos = emptyList()
+        parts = emptyList()
+        isSheet = false
         problem = null
         live = false
         val done = pages.indices.map { i -> ScannedPage(Uri.fromFile(File(pages[i])), PageFilter.of(filters[i]), PageEdges.parse(edges[i])) }
@@ -98,19 +109,23 @@ fun rememberPhotoScanner(onScanned: (List<ScannedPage>) -> Unit, onError: (Strin
 
     fun use(photo: String, corners: Corners?) {
         live = false
+        if (isSheet) {
+            parts = parts + photo
+            return
+        }
         seen = corners
         fromCamera = true
         photos = listOf(photo)
     }
 
     val openCameraApp = rememberCamera(
-        onPhoto = { path -> if (path != null) use(path, null) else finish() },
+        onPhoto = { path -> if (path != null) use(path, null) else if (!isSheet) finish() },
         onError = { currentOnError(it) },
     )
     val openLiveView = rememberCameraPermission(
         onAllowed = { live = true },
         onRefused = {
-            finish()
+            if (!isSheet) finish()
             currentOnError(NO_CAMERA)
         },
     )
@@ -129,18 +144,29 @@ fun rememberPhotoScanner(onScanned: (List<ScannedPage>) -> Unit, onError: (Strin
         openCamera()
     }
 
+    fun takeSheet() {
+        if (taps.tooSoon()) return
+        card = false
+        problem = null
+        isSheet = true
+    }
+
     val gallery = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(MAX_PHOTOS)) { uris ->
         picked = uris.map { it.toString() }
     }
 
-    fun importPhotos() {
-        if (taps.tooSoon()) return
-        card = false
+    fun openGallery() {
         try {
             gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         } catch (e: ActivityNotFoundException) {
             currentOnError("No gallery app was found on this phone.")
         }
+    }
+
+    fun importPhotos() {
+        if (taps.tooSoon()) return
+        card = false
+        openGallery()
     }
 
     // Copied right away: our permission to read a chosen photo doesn't outlive the app.
@@ -167,15 +193,22 @@ fun rememberPhotoScanner(onScanned: (List<ScannedPage>) -> Unit, onError: (Strin
             throw e
         }
         failed?.let { currentOnError("${picked.size - copied.size} of ${picked.size} photos could not be opened. ${it.reason()}") }
-        fromCamera = false
-        seen = null
-        total = copied.size
-        photos = copied
+        if (isSheet) {
+            val room = LargeSheet.MOST_PHOTOS - parts.size
+            copied.drop(room).forEach { File(it).delete() }
+            parts = parts + copied.take(room)
+            if (copied.size > room) currentOnError("A large sheet can have ${LargeSheet.MOST_PHOTOS} photos. The others were left out.")
+        } else {
+            fromCamera = false
+            seen = null
+            total = copied.size
+            photos = copied
+        }
         picked = emptyList()
     }
 
     val shown = photos.firstOrNull()
-    val nextTitle = if (!card) "Page ${pages.size + 1}" else if (pages.isEmpty()) "Front of the ID" else "Back of the ID"
+    val nextTitle = if (isSheet) "Photo ${parts.size + 1}" else if (!card) "Page ${pages.size + 1}" else if (pages.isEmpty()) "Front of the ID" else "Back of the ID"
     val screen: (@Composable () -> Unit)? = when {
         picked.isNotEmpty() -> {
             {
@@ -188,8 +221,13 @@ fun rememberPhotoScanner(onScanned: (List<ScannedPage>) -> Unit, onError: (Strin
                 LiveCameraScreen(
                     title = nextTitle,
                     subject = if (card) "ID" else "page",
+                    advice = when {
+                        !isSheet -> null
+                        parts.isEmpty() -> "Start with a corner of the sheet"
+                        else -> "Show the next part, and a third of the last photo"
+                    },
                     onPhoto = ::use,
-                    onClose = ::finish,
+                    onClose = { if (isSheet) live = false else finish() },
                     // The phone's own camera app may still work.
                     onProblem = {
                         live = false
@@ -238,36 +276,83 @@ fun rememberPhotoScanner(onScanned: (List<ScannedPage>) -> Unit, onError: (Strin
                     photo = File(shown),
                     reader = container.reader,
                     seen = seen,
-                    title = if (fromCamera) nextTitle else "Photo ${total - photos.size + 1} of $total",
+                    title = if (isSheet) "Large sheet" else if (fromCamera) nextTitle else "Photo ${total - photos.size + 1} of $total",
                     // The next page of a document most likely wants the same filter as the last one.
                     firstFilter = filters.lastOrNull()?.let(PageFilter::of) ?: defaultFilter,
                     busy = busy,
                     problem = problem,
-                    onRetake = if (!fromCamera) null else {
+                    onRetake = if (!fromCamera || isSheet) null else {
                         {
                             drop()
                             openCamera()
                         }
                     },
-                    onLeaveOut = if (fromCamera || total < 2) null else {
+                    onLeaveOut = if (fromCamera || isSheet || total < 2) null else {
                         {
                             drop()
                             if (photos.isEmpty()) finish()
                         }
                     },
-                    onCancel = { if (!busy) finish() },
+                    // From a large sheet it goes back to its parts.
+                    onCancel = { if (!busy) if (isSheet) drop() else finish() },
                     // An ID has no more sides than two.
-                    onAnother = if (fromCamera && !(card && pages.isNotEmpty())) { shape, filter, hidden -> keep(shape, filter, hidden, another = true) } else null,
+                    onAnother = if (fromCamera && !isSheet && !(card && pages.isNotEmpty())) { shape, filter, hidden -> keep(shape, filter, hidden, another = true) } else null,
                     anotherLabel = if (card) "Scan the back" else "Add page",
                     anotherFirst = card,
                     doneLabel = if (photos.size > 1) "Next photo" else if (card && pages.isEmpty()) "Front only" else "Save",
                     onDone = { shape, filter, hidden -> keep(shape, filter, hidden, another = false) },
+                    around = if (isSheet) around else null,
+                    flattenAtFirst = !isSheet,
+                )
+            }
+        }
+        isSheet -> {
+            {
+                fun remove(gone: List<String>) {
+                    problem = null
+                    gone.forEach { File(it).delete() }
+                    parts = parts - gone.toSet()
+                }
+
+                fun join() {
+                    if (busy) return
+                    busy = true
+                    problem = null
+                    scope.launch {
+                        val joined = files.newCameraFile()
+                        try {
+                            around = withContext(Dispatchers.Default) { SheetWork.join(bench.sheet, joined) }
+                            photos = listOf(joined.path)
+                        } catch (e: CancellationException) {
+                            joined.delete()
+                            throw e
+                        } catch (e: Exception) {
+                            joined.delete()
+                            problem = e.reason()
+                        } finally {
+                            busy = false
+                        }
+                    }
+                }
+                LargeSheetScreen(
+                    bench, parts,
+                    joining = busy,
+                    problem = problem,
+                    onTake = { if (!taps.tooSoon()) openCamera() },
+                    onChoose = { if (!taps.tooSoon()) openGallery() },
+                    onRemove = { remove(listOf(it)) },
+                    onUnreadable = { unreadable ->
+                        remove(unreadable)
+                        problem = if (unreadable.size == 1) "A photo can't be read, so it was left out." else "${unreadable.size} photos can't be read, so they were left out."
+                    },
+                    onJoin = ::join,
+                    onCancel = ::finish,
                 )
             }
         }
         else -> null
     }
-    return PhotoScanner(::takePhoto, ::takeCard, ::importPhotos, screen)
+    return PhotoScanner(::takePhoto, ::takeCard, ::takeSheet, ::importPhotos, screen)
 }
 
 private const val MAX_PHOTOS = 50

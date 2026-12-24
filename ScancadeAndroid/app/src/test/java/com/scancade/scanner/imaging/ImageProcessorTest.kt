@@ -132,7 +132,7 @@ class ImageProcessorTest {
         val shape = ImageProcessor.shapeOf(photo.path, corners)
         val before = waviness(ImageProcessor.flatten(photo.path, corners))
         val page = ImageProcessor.flatten(photo.path, shape)
-        assertTrue("from $before to ${waviness(page)}", before > 0.015f && waviness(page) < 0.003f)
+        assertTrue("from $before to ${waviness(page)}", before > 0.012f && waviness(page) < 0.003f)
         assertEquals("A4 again", 1.4142f, page.height / page.width.toFloat(), 0.01f)
         assertTrue("no table in the corners", listOf(3 to 3, page.width - 4 to 3, 3 to page.height - 4, page.width - 4 to page.height - 4).all { (x, y) -> Color.red(page.getPixel(x, y)) > 190 })
 

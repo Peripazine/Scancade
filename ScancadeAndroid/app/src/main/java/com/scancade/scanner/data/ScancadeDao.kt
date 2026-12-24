@@ -55,8 +55,21 @@ interface ScancadeDao {
     @Query("UPDATE documents SET category = :category WHERE id = :id AND category = 'OTHER' AND typeChosen = 0")
     suspend fun setCategoryIfUnset(id: Long, category: String)
 
-    @Query("UPDATE documents SET docDate = :docDate, totalAmount = :total, currency = :currency, merchant = :merchant WHERE id = :id")
+    @Query("UPDATE documents SET docDate = :docDate, totalAmount = :total, currency = :currency, merchant = :merchant WHERE id = :id AND corrected = 0")
     suspend fun setDetails(id: Long, docDate: Long?, total: Double?, currency: String?, merchant: String?)
+
+    /** What the user says is on it, which counts from now on. */
+    @Query(
+        "UPDATE documents SET docDate = :docDate, totalAmount = :total, currency = :currency, merchant = :merchant, corrected = 1, " +
+            "category = :category, typeChosen = 1, updatedAt = :now WHERE id = :id"
+    )
+    suspend fun correct(id: Long, docDate: Long, total: Double?, currency: String, merchant: String?, category: String, now: Long)
+
+    @Query("UPDATE documents SET dateEdits = :edits, updatedAt = :now WHERE id = :id")
+    suspend fun setDateEdits(id: Long, edits: String?, now: Long)
+
+    @Query("UPDATE documents SET docDate = :docDate WHERE id = :id")
+    suspend fun setDocDate(id: Long, docDate: Long)
 
     /** The newest titles the user has typed: words they use. */
     @Query("SELECT title FROM documents WHERE autoNamed = 0 ORDER BY updatedAt DESC LIMIT 200")
@@ -79,7 +92,7 @@ interface ScancadeDao {
     suspend fun touchDocument(id: Long, now: Long)
 
     @Query("SELECT * FROM documents WHERE category = 'RECEIPT' OR category = 'INVOICE' ORDER BY COALESCE(docDate, createdAt) DESC")
-    suspend fun getExpenseDocuments(): List<DocumentEntity>
+    fun observeExpenseDocuments(): Flow<List<DocumentEntity>>
 
     // ---- Pages ----
 
@@ -89,8 +102,8 @@ interface ScancadeDao {
     @Transaction
     suspend fun appendPage(page: PageEntity): Long = insertPage(page.copy(position = maxPosition(page.documentId) + 1))
 
-    @Query("UPDATE pages SET ocrText = :text, ocrSure = :sure WHERE id = :id")
-    suspend fun setPageText(id: Long, text: String, sure: String?)
+    @Query("UPDATE pages SET ocrText = :text, ocrSure = :sure, ocrSizes = :sizes WHERE id = :id")
+    suspend fun setPageText(id: Long, text: String, sure: String?, sizes: String? = null)
 
     @Query("UPDATE pages SET originalPath = :originalPath, imagePath = :imagePath, filter = :filter, edges = :edges WHERE id = :id")
     suspend fun setPageImage(id: Long, originalPath: String, imagePath: String, filter: String, edges: String?)

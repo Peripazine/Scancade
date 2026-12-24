@@ -1,3 +1,19 @@
+0.50.0
+- Merry Christmas! This is a major update. Thank you for using Scancade.
+- Large sheets: take several photos of a poster, plan or drawing that is too big for one, and Scancade joins them into one page. Start it on the home screen.
+- Corners are easier to place: hold one, and a small window shows that spot larger while you move it. The Zoom button switches it off.
+- The page is found more reliably in your photos, and an empty table is much less often taken for one.
+- Expense reports: your receipts and invoices become one neat Excel file or PDF, with totals and charts by month and by shop. Tap the Receipt or Invoice filter, then Make a report.
+- Correct what was misread: tap a receipt to change its shop, total, currency, date or type. The scan is beside it.
+- Dates: bills with many dates are read better, the important ones come first, and you can correct, remove or add each one.
+- A currency is only taken from the amounts, so a stray sign no longer splits the report.
+- List view: the button beside "Your scans" shows them below each other, so that more fit on the screen.
+- Sort your scans by name or date, or make your own order: hold a scan and drag it to its place. It works in every type.
+- Several at once: hold a scan, tap others, then set their type or delete them together. Rename and Properties are there too.
+- Better names and types for your scans: headings are found more reliably, and pages that are hard to read get a second, closer look. Scans you already have are read again once; names you typed stay.
+- Smart naming starts with English only. If you chose other languages before, they stay chosen. You find them in the Settings.
+- The calendar for reminders and dates fits small screens and large letters.
+
 0.42.1
 - ID photos: a Clear button on the print sheet sets all counts back to zero in one tap.
 

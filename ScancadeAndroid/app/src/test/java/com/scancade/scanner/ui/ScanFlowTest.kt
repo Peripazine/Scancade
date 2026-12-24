@@ -62,7 +62,7 @@ class ScanFlowTest : ScreenTest() {
 
     /** The camera app saves a photo where it was asked to, or the user backs out of it. */
     private fun camera(takesPhoto: Boolean = true, curled: Boolean = false, bent: Boolean = false, blurry: Boolean = false, meanwhile: () -> Unit = {}) {
-        ui.waitUntil("the camera opens", 20_000) { shadowOf(ui.activity).peekNextStartedActivityForResult() != null }
+        waitUntil("the camera opens") { shadowOf(ui.activity).peekNextStartedActivityForResult() != null }
         val request = shadowOf(ui.activity).nextStartedActivityForResult
         assertEquals(MediaStore.ACTION_IMAGE_CAPTURE, request.intent.action)
         val output = request.intent.getParcelableExtra(MediaStore.EXTRA_OUTPUT, Uri::class.java)!!
@@ -102,7 +102,7 @@ class ScanFlowTest : ScreenTest() {
     /** Unlike Android, Windows can't delete a photo that the app is still looking at. */
     private fun waitUntilSeen(photos: Int) {
         waitFor("Photo of the page")
-        ui.waitUntil("photo $photos has been looked at", 20_000) { app.reader.photosSeen >= photos }
+        waitUntil("photo $photos has been looked at") { app.reader.photosSeen >= photos }
     }
 
     private fun noPhotosLeft() = assertEquals("photos left", emptyList<String>(), File(app.cacheDir, "camera").listFiles().orEmpty().map { it.name })
@@ -463,7 +463,7 @@ class ScanFlowTest : ScreenTest() {
         shot("7-page-edited")
         tap("Save")
         waitFor("Page 1 of 2")
-        ui.waitUntil("the edit is saved", 20_000) { savedPages().first().edges != null }
+        waitUntil("the edit is saved") { savedPages().first().edges != null }
         assertEquals("not cut again", kept.originalPath, savedPages().first().originalPath)
     }
 
@@ -499,7 +499,7 @@ class ScanFlowTest : ScreenTest() {
         waitFor("Preview with Magic color")
         tap("Save")
         waitFor("Page 1 of 1")
-        ui.waitUntil("the edit is saved", 20_000) { savedPages().single().originalPath != before.originalPath }
+        waitUntil("the edit is saved") { savedPages().single().originalPath != before.originalPath }
         val (w, h) = ImageProcessor.sizeOf(savedPages().single().imagePath)!!
         val (sw, sh) = savedSize
         assertEquals("as saved", sh / sw.toFloat(), h / w.toFloat(), 0.005f)

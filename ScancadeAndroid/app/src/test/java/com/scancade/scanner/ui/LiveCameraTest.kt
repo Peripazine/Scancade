@@ -74,7 +74,7 @@ class LiveCameraTest : ScreenTest() {
         waitFor(found)
     }
 
-    private fun waitUntilSeen(photos: Int) = ui.waitUntil("photo $photos has been looked at", 20_000) { app.reader.photosSeen >= photos }
+    private fun waitUntilSeen(photos: Int) = waitUntil("photo $photos has been looked at") { app.reader.photosSeen >= photos }
 
     @Test
     fun drawsTheCornersAndTakesTwoPages() {
@@ -338,7 +338,7 @@ class LiveCameraTest : ScreenTest() {
     fun withoutAUsableCameraThePhonesOwnAppOpens() {
         camera.fails = true
         tap("Scan")
-        ui.waitUntil("the camera app opens", 20_000) { shadowOf(ui.activity).peekNextStartedActivityForResult() != null }
+        waitUntil("the camera app opens") { shadowOf(ui.activity).peekNextStartedActivityForResult() != null }
         assertEquals(MediaStore.ACTION_IMAGE_CAPTURE, shadowOf(ui.activity).nextStartedActivityForResult.intent.action)
     }
 
@@ -422,7 +422,7 @@ class LiveCameraTest : ScreenTest() {
     }
 
     private fun answer(allowed: Boolean) {
-        ui.waitUntil("the permission is asked for", 20_000) { shadowOf(ui.activity).lastRequestedPermission != null }
+        waitUntil("the permission is asked for") { shadowOf(ui.activity).lastRequestedPermission != null }
         val asked = shadowOf(ui.activity).lastRequestedPermission
         assertEquals(listOf(Manifest.permission.CAMERA), asked.requestedPermissions.toList())
         if (allowed) shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
@@ -464,7 +464,7 @@ class LiveCameraTest : ScreenTest() {
         assertFalse(app.container.settings.liveCamera.value)
         tap("Back")
         tap("Scan")
-        ui.waitUntil("the camera app opens", 20_000) { shadowOf(ui.activity).peekNextStartedActivityForResult() != null }
+        waitUntil("the camera app opens") { shadowOf(ui.activity).peekNextStartedActivityForResult() != null }
         assertEquals(0, camera.opened)
     }
 }

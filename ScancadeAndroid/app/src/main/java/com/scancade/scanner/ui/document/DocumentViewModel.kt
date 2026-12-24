@@ -18,13 +18,17 @@ import com.scancade.scanner.export.CardSize
 import com.scancade.scanner.export.PageLayout
 import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.export.Placement
+import com.scancade.scanner.expenses.Expense
 import com.scancade.scanner.export.ExportResult
 import com.scancade.scanner.export.Exporter
 import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.reminders.ReminderScheduler
+import com.scancade.scanner.smart.DateEdits
+import com.scancade.scanner.smart.DateKind
 import com.scancade.scanner.smart.DetectedDate
 import com.scancade.scanner.smart.DocAnalyzer
 import com.scancade.scanner.smart.DocInsights
+import com.scancade.scanner.smart.PageText
 import com.scancade.scanner.transfer.PairingInfo
 import com.scancade.scanner.ui.ComputerTransfer
 import com.scancade.scanner.ui.Events
@@ -80,9 +84,9 @@ class DocumentViewModel(
     val insights: StateFlow<DocInsights?> = combine(
         repository.observePages(documentId).map { pages -> pages.joinToString("\n\n") { it.ocrText.orEmpty() } }.distinctUntilChanged(),
         repository.observeDocument(documentId)
-            .map { doc -> doc?.categoryEnum?.takeIf { it != DocCategory.UNKNOWN } }.distinctUntilChanged(),
-    ) { text, type ->
-        if (text.isBlank()) null else DocAnalyzer.analyze(text, knownType = type)
+            .map { doc -> doc?.categoryEnum?.takeIf { it != DocCategory.UNKNOWN } to doc?.dateEdits }.distinctUntilChanged(),
+    ) { text, (type, edits) ->
+        if (text.isBlank()) null else DocAnalyzer.analyze(listOf(PageText(text)), knownType = type, edits = DateEdits.read(edits))
     }
         .flowOn(Dispatchers.Default)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -113,6 +117,21 @@ class DocumentViewModel(
 
     fun setCategory(category: DocCategory) = work("Could not change the type.") { repository.setCategory(documentId, category) }
 
+    /** What is on a receipt or invoice, as the user says. */
+    fun correct(expense: Expense) = work("Could not save the change.") { repository.correct(expense) }
+
+    /** The date [shown] is really [date], a [kind], or doesn't belong there if that is null. Without one that is shown, it is added. */
+    fun correctDate(shown: DetectedDate?, date: LocalDate?, kind: DateKind) = work("Could not save the change.") {
+        repository.correctDate(documentId, shown, date, kind)
+        // A reminder for a date that was misread comes at the wrong time.
+        val old = if (shown == null) emptyList() else repository.getReminders(documentId).filter { it.message == reminderFor(shown) }
+        if (old.isEmpty()) return@work
+        old.forEach { repository.deleteReminder(it.id) }
+        val new = date?.let { DetectedDate(it, kind, "") }?.takeIf { it.kind.matters }
+        val time = new?.let(ReminderScheduler::suggestTime)
+        if (new != null && time != null) addReminder(time, reminderFor(new)) else messages.send("Its reminder is gone too.")
+    }
+
     /** The screen closes by itself when the document is gone. */
     fun delete() = work("Could not delete it.") { repository.deleteDocument(documentId) }
 
@@ -137,9 +156,10 @@ class DocumentViewModel(
             messages.send("That date has already passed.")
             return
         }
-        val what = "${date.kind.label} ${date.date.format(DocAnalyzer.displayDate)}"
-        addReminder(time, "$what. Open the scan in Scancade to check it.")
+        addReminder(time, reminderFor(date))
     }
+
+    private fun reminderFor(date: DetectedDate) = "${date.kind.label} ${date.date.format(DocAnalyzer.displayDate)}. Open the scan in Scancade to check it."
 
     fun addReminderOn(day: LocalDate) {
         val time = day.atTime(LocalTime.of(9, 0))

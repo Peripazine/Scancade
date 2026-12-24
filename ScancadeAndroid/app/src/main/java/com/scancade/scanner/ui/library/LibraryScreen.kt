@@ -1,82 +1,91 @@
 package com.scancade.scanner.ui.library
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
-import androidx.compose.foundation.lazy.grid.LazyGridScope
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.LazyGridScope
+import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.DropdownMenu
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import coil.compose.AsyncImage
+import com.scancade.scanner.data.arranged
+import com.scancade.scanner.data.categoryEnum
 import com.scancade.scanner.data.DocCategory
 import com.scancade.scanner.data.DocumentSummary
-import com.scancade.scanner.data.categoryEnum
+import com.scancade.scanner.data.ScanOrder
 import com.scancade.scanner.data.shop
-import com.scancade.scanner.export.ShareUtil
 import com.scancade.scanner.smart.Money
+import com.scancade.scanner.ui.appContainer
+import com.scancade.scanner.ui.document.CategoryDialog
+import com.scancade.scanner.ui.document.ConfirmDialog
+import com.scancade.scanner.ui.document.RenameDialog
+import com.scancade.scanner.ui.formatDay
+import com.scancade.scanner.ui.formatDayTime
 import com.scancade.scanner.ui.HandleEvents
 import com.scancade.scanner.ui.InstallWhenReady
 import com.scancade.scanner.ui.LookForUpdates
 import com.scancade.scanner.ui.NewsDialog
-import com.scancade.scanner.ui.UpdateNotice
-import com.scancade.scanner.ui.appContainer
-import com.scancade.scanner.ui.document.CategoryDialog
-import com.scancade.scanner.ui.document.ConfirmDialog
-import com.scancade.scanner.ui.document.MenuItem
-import com.scancade.scanner.ui.document.RenameDialog
-import com.scancade.scanner.ui.formatDay
-import com.scancade.scanner.ui.formatDayTime
 import com.scancade.scanner.ui.pixel.ButtonKind
 import com.scancade.scanner.ui.pixel.DeckItem
 import com.scancade.scanner.ui.pixel.PixelArt
@@ -89,21 +98,30 @@ import com.scancade.scanner.ui.pixel.PixelIconButton
 import com.scancade.scanner.ui.pixel.PixelIcons
 import com.scancade.scanner.ui.pixel.PixelLoading
 import com.scancade.scanner.ui.pixel.PixelPanel
+import com.scancade.scanner.ui.pixel.movedBy
+import com.scancade.scanner.ui.pixel.Mover
+import com.scancade.scanner.ui.pixel.moves
+import com.scancade.scanner.ui.pixel.movesByName
+import com.scancade.scanner.ui.pixel.MovingList
+import com.scancade.scanner.ui.pixel.SortButton
+import com.scancade.scanner.ui.pixel.pixelPanel
 import com.scancade.scanner.ui.pixel.PixelPicture
 import com.scancade.scanner.ui.pixel.PixelProgress
 import com.scancade.scanner.ui.pixel.PixelTag
+import com.scancade.scanner.ui.pixel.PixelTick
 import com.scancade.scanner.ui.pixel.PrizeTag
 import com.scancade.scanner.ui.pixel.Px
 import com.scancade.scanner.ui.pixel.ScanScene
 import com.scancade.scanner.ui.pixel.SectionTitle
 import com.scancade.scanner.ui.pixel.Sprite
-import com.scancade.scanner.ui.pixel.pixelPanel
 import com.scancade.scanner.ui.rememberDocumentScanner
-import com.scancade.scanner.ui.rememberDownload
-import kotlinx.coroutines.launch
+import com.scancade.scanner.ui.roomForWords
+import com.scancade.scanner.ui.TIGHT
+import com.scancade.scanner.ui.UpdateNotice
 import java.io.File
 import java.time.LocalTime
 import java.util.Locale
+import kotlinx.coroutines.launch
 
 @Composable
 fun LibraryScreen(
@@ -111,6 +129,7 @@ fun LibraryScreen(
     onOpenReminders: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenIdPhotos: () -> Unit,
+    onOpenExpenses: () -> Unit,
 ) {
     val container = appContainer()
     val vm: LibraryViewModel = viewModel { LibraryViewModel(container) }
@@ -120,6 +139,8 @@ fun LibraryScreen(
     val processing by vm.processing.collectAsStateWithLifecycle()
     val saving by vm.saving.collectAsStateWithLifecycle()
     val stats by vm.stats.collectAsStateWithLifecycle()
+    val asList by vm.asList.collectAsStateWithLifecycle()
+    val sorted by vm.sorting.collectAsStateWithLifecycle()
     val newerVersion by container.updates.notice.collectAsStateWithLifecycle()
     LookForUpdates(container.updates)
     InstallWhenReady(container.updateDownload)
@@ -130,22 +151,45 @@ fun LibraryScreen(
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var searching by rememberSaveable { mutableStateOf(false) }
-    // The scan whose name is being changed, whose properties are shown, or that is about to be deleted.
+    // Coming back to the search from selecting, the keyboard stays away.
+    var typing by remember { mutableStateOf(true) }
+    // The scan whose name is being changed or whose properties are shown.
     var renaming by rememberSaveable { mutableStateOf<Long?>(null) }
-    var sorting by rememberSaveable { mutableStateOf<Long?>(null) }
     var showing by rememberSaveable { mutableStateOf<Long?>(null) }
-    var deleting by rememberSaveable { mutableStateOf<Long?>(null) }
+
+    // Hold a scan to select it, and tap others to select them too. Only scans in the list count: whatever is done to
+    // the selected ones, nothing happens to a scan that can't be seen.
+    var picked by rememberSaveable { mutableStateOf(emptySet<Long>()) }
+    val selection = docs.orEmpty().filter { it.document.id in picked }
+    val selecting = selection.isNotEmpty()
+    var sorting by rememberSaveable { mutableStateOf(false) }
+    var deleting by rememberSaveable { mutableStateOf(false) }
+    val stopSelecting = { picked = emptySet(); sorting = false; deleting = false }
+    LaunchedEffect(docs != null && !selecting) { if (docs != null && !selecting) stopSelecting() }
+    // Taken away from its place, the one that is held gets moved instead of selected.
+    val gridState = rememberLazyGridState()
+    val mover = remember(gridState) { Mover<Long>(MovingGrid(gridState)) }
+    var before by remember { mutableStateOf(emptySet<Long>()) }
+    mover.shown = { docs.orEmpty().map { it.document.id } }
+    mover.onStart = { picked = before }
+    mover.onMoved = vm::moved
+    LaunchedEffect(docs) { mover.caughtUp() }
+    val toggle: (Long) -> Unit = { id -> typing = false; picked = if (id in picked) picked - id else picked + id }
 
     val closeSearch = { searching = false; vm.setQuery("") }
     BackHandler(enabled = searching) { closeSearch() }
+    BackHandler(enabled = selecting) { stopSelecting() }
 
     val showMessage: (String) -> Unit = { message -> scope.launch { snackbar.showSnackbar(message) } }
     HandleEvents(vm.messages, showMessage)
     HandleEvents(vm.openDocument, onOpenDocument)
-    HandleEvents(vm.share) { result -> ShareUtil.shareFiles(context, result.files, result.mime, "Share expenses") }
-    val download = rememberDownload(showMessage)
+    HandleEvents(vm.sortedByHand) {
+        scope.launch {
+            val pressed = snackbar.showSnackbar("Your scans are in your own order now.", actionLabel = "Undo", duration = SnackbarDuration.Long)
+            if (pressed == SnackbarResult.ActionPerformed) vm.undo()
+        }
+    }
 
-    val gridState = rememberLazyGridState()
     val scanner = rememberDocumentScanner(
         onScanned = { vm.createFromScan(it) },
         onError = showMessage,
@@ -160,59 +204,86 @@ fun LibraryScreen(
         containerColor = Color.Transparent,
         topBar = {
             Column(Modifier.statusBarsPadding()) {
-                if (searching) SearchBar(query, vm::setQuery, closeSearch) else HomeBar(onSearch = { searching = true }, onOpenSettings)
+                when {
+                    selecting -> SelectionBar(
+                        count = selection.size,
+                        onAll = { picked = docs.orEmpty().map { it.document.id }.toSet() }.takeIf { selection.size < docs.orEmpty().size },
+                        onClose = stopSelecting,
+                    )
+                    searching -> SearchBar(query, typing, vm::setQuery, closeSearch)
+                    else -> HomeBar(onSearch = { searching = true; typing = true }, onOpenSettings)
+                }
                 if (saving > 0) PixelProgress(Modifier.padding(horizontal = 12.dp))
             }
         },
         bottomBar = {
-            PixelDeck {
+            if (selecting) SelectionDeck(
+                one = selection.size == 1,
+                onSetType = { sorting = true },
+                onRename = { renaming = selection.first().document.id; stopSelecting() },
+                onProperties = { showing = selection.first().document.id; stopSelecting() },
+                onDelete = { deleting = true },
+            ) else PixelDeck {
+                val scan: @Composable (Modifier) -> Unit = { PixelButton("Scan", scanner.scan, it, icon = PixelIcons.Camera, large = true) }
+                val beside = roomForWords() >= TIGHT
+                if (!beside) scan(Modifier.fillMaxWidth())
                 Row(
                     Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    DeckItem(PixelIcons.Bell, "Reminders", onOpenReminders, badge = stats?.reminders ?: 0)
-                    PixelButton("Scan", scanner.scan, Modifier.weight(1f), icon = PixelIcons.Camera, large = true)
-                    DeckItem(PixelIcons.Photos, "Import", scanner.importPhotos)
+                    val share = if (beside) Modifier else Modifier.weight(1f)
+                    DeckItem(PixelIcons.Bell, "Reminders", onOpenReminders, share, badge = stats?.reminders ?: 0)
+                    if (beside) scan(Modifier.weight(1f))
+                    DeckItem(PixelIcons.Photos, "Import", scanner.importPhotos, share)
                 }
             }
         },
         snackbarHost = { SnackbarHost(snackbar) },
     ) { padding ->
-        val list = docs
+        val list = docs?.let { docs -> mover.order?.let { moved -> docs.arranged(moved) { it.document.id } } ?: docs }
         val counts = stats
         if (list == null || counts == null) {
             Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) { PixelLoading() }
             return@Scaffold
         }
         LazyVerticalGrid(
-            columns = GridCells.Adaptive(minSize = 156.dp),
-            modifier = Modifier.fillMaxSize().padding(padding),
+            // Below each other, two scans only stand side by side where both have room for their names.
+            columns = GridCells.Adaptive(minSize = if (asList) 340.dp * LocalDensity.current.fontScale.coerceAtLeast(1f) else 156.dp),
+            modifier = Modifier.fillMaxSize().padding(padding).movedBy(mover),
             state = gridState,
             contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 20.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(if (asList) 10.dp else 14.dp),
         ) {
             if (!searching) wide { HomeBanner(counts) }
             newerVersion?.takeIf { !searching }?.let { version -> wide { UpdateNotice(version, container.updateDownload, onLater = container.updates::later) } }
             if (counts.scans == 0) {
                 wide { FirstScanHint() }
-                wide { IdPanel(onOpenIdPhotos, scanner.scanCard) }
+                wide { SpecialsPanel(onOpenIdPhotos, scanner.scanCard, scanner.scanSheet) }
                 return@LazyVerticalGrid
             }
-            if (!searching) wide { IdPanel(onOpenIdPhotos, scanner.scanCard) }
+            if (!searching) wide { SpecialsPanel(onOpenIdPhotos, scanner.scanCard, scanner.scanSheet) }
             wide {
-                SectionTitle(
-                    if (searching) "Search" else "Your scans",
-                    Modifier.padding(top = 6.dp),
-                    subtitle = if (searching) "Looks in names and inside the pages" else "Last changed first. Hold one for more.",
-                )
+                BesideOrBelow(buttons = {
+                    SortButton(ScanOrder.entries, sorted.order, { it.label }, vm::setOrder)
+                    PixelIconButton(if (asList) PixelIcons.Category else PixelIcons.Rows, if (asList) "Show as grid" else "Show as list", { vm.setAsList(!asList) })
+                }) {
+                    SectionTitle(
+                        if (searching) "Search" else "Your scans",
+                        subtitle = when {
+                            selecting -> "Tap others to select them too."
+                            searching -> "Looks in names and inside the pages"
+                            else -> "${sorted.order.label}. Hold one to select or drag it."
+                        },
+                    )
+                }
             }
-            wide { CategoryChips(selected = category, onSelect = vm::setCategory) }
-            if (!searching && category == DocCategory.INVOICE) wide { ExpensesPanel(onShare = vm::shareExpenses, onDownload = { download(vm::downloadExpenses) }) }
+            wide { CategoryChips(selected = category, onSelect = { stopSelecting(); vm.setCategory(it) }) }
+            if (!searching && (category == DocCategory.INVOICE || category == DocCategory.RECEIPT)) wide { ExpensesPanel(onOpenExpenses) }
             if (category == DocCategory.UNKNOWN && list.isNotEmpty()) wide {
                 Text(
-                    "Scancade couldn't tell what these are. Hold one and tap Set type to sort it.",
+                    "Scancade couldn't tell what these are. Hold one, tap others like it, then tap Set type to sort them.",
                     style = MaterialTheme.typography.bodySmall,
                     color = Px.Muted,
                 )
@@ -232,15 +303,16 @@ fun LibraryScreen(
             }
             items(list, key = { it.document.id }) { summary ->
                 val id = summary.document.id
-                DocumentCard(
-                    summary = summary,
-                    processing = id in processing,
-                    onClick = { onOpenDocument(id) },
-                    onRename = { renaming = id },
-                    onSetType = { sorting = id },
-                    onProperties = { showing = id },
-                    onDelete = { deleting = id },
-                )
+                val ticked = (id in picked).takeIf { selecting }
+                val taps = Modifier
+                    .opensOrSelects(ticked, onOpen = { onOpenDocument(id) }, onToggle = { toggle(id) }, onHold = { before = picked; toggle(id); mover.hold(id) })
+                    .movesByName(mover, id)
+                // Only the others glide to their new places.
+                val place = if (mover.order != null && mover.moving != id) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier.moves(mover, id)
+                Box(place) {
+                    val frame = if (ticked == true || mover.moving == id) Px.Yellow else Px.Line
+                    if (asList) ScanRow(summary, id in processing, ticked, frame, taps) else ScanCard(summary, id in processing, ticked, frame, taps)
+                }
             }
         }
     }
@@ -253,11 +325,11 @@ fun LibraryScreen(
             onDismiss = { renaming = null },
         )
     }
-    find(sorting)?.let { summary ->
+    if (sorting && selecting) {
         CategoryDialog(
-            selected = summary.document.categoryEnum,
-            onSelect = { vm.setCategory(summary.document.id, it); sorting = null },
-            onDismiss = { sorting = null },
+            selected = selection.map { it.document.categoryEnum }.distinct().singleOrNull(),
+            onSelect = { vm.setCategory(selection, it); stopSelecting() },
+            onDismiss = { sorting = false },
         )
     }
     find(showing)?.let { summary ->
@@ -268,21 +340,43 @@ fun LibraryScreen(
             onDismiss = { showing = null },
         )
     }
-    find(deleting)?.let { summary ->
-        val doc = summary.document
+    if (deleting && selecting) {
+        val pages = selection.sumOf { it.pageCount }
+        val what = selection.singleOrNull()?.let { "\"${it.document.title}\" and " + if (pages == 1) "its page" else "its $pages pages" }
+            ?: "The ${selection.size} scans you selected, with $pages pages,"
         ConfirmDialog(
-            title = "Delete this scan?",
-            message = "\"${doc.title}\" and " + (if (summary.pageCount == 1) "its page" else "its ${summary.pageCount} pages") +
-                " will be removed from this phone, with any reminders. It can't be undone.",
+            title = if (selection.size == 1) "Delete this scan?" else "Delete ${selection.size} scans?",
+            message = "$what will be removed from this phone, with any reminders. It can't be undone.",
             confirmLabel = "Delete",
-            onConfirm = { deleting = null; vm.delete(doc.id, doc.title) },
-            onDismiss = { deleting = null },
+            onConfirm = { vm.delete(selection); stopSelecting() },
+            onDismiss = { deleting = false },
         )
+    }
+}
+
+private class MovingGrid(private val grid: LazyGridState) : MovingList {
+    override val places get() = grid.layoutInfo.visibleItemsInfo.map { MovingList.Place(it.key, it.offset, it.size) }
+    override fun stay() = grid.requestScrollToItem(grid.firstVisibleItemIndex, grid.firstVisibleItemScrollOffset)
+    override suspend fun scrollBy(pixels: Float) {
+        grid.scrollBy(pixels)
     }
 }
 
 private fun LazyGridScope.wide(content: @Composable () -> Unit) {
     item(span = { GridItemSpan(maxLineSpan) }) { content() }
+}
+
+/** The heading with its [buttons] beside it, or below it where large letters need the whole width. */
+@Composable
+private fun BesideOrBelow(buttons: @Composable () -> Unit, heading: @Composable () -> Unit) {
+    val top = Modifier.padding(top = 6.dp)
+    if (roomForWords() < 260) Column(top, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        heading()
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { buttons() }
+    } else Row(top, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.weight(1f)) { heading() }
+        buttons()
+    }
 }
 
 @Composable
@@ -292,26 +386,60 @@ private fun HomeBar(onSearch: () -> Unit, onOpenSettings: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(Modifier.pixelPanel(border = Px.Yellow).padding(6.dp)) { PixelPicture(PixelArt.Robot, 36.dp) }
+        // On small phones the name gets smaller instead of breaking, and with very large letters it needs the robot's place.
+        val room = roomForWords()
+        val name = MaterialTheme.typography.run { if (room < 260) titleMedium else if (room < 350) headlineSmall else headlineMedium }
+        if (room >= TIGHT) Box(Modifier.pixelPanel(border = Px.Yellow).padding(6.dp)) { PixelPicture(PixelArt.Robot, 36.dp) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             val greeting = when (LocalTime.now().hour) {
                 in 5..11 -> "Good morning"
                 in 12..17 -> "Good afternoon"
                 else -> "Good evening"
             }
-            Text(greeting, style = MaterialTheme.typography.bodySmall, color = Px.Muted)
-            Text("Scancade", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
+            Text(greeting, style = MaterialTheme.typography.bodySmall, color = Px.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text("Scancade", Modifier.semantics { heading() }, style = name, maxLines = 1)
         }
         PixelIconButton(PixelIcons.Search, "Search", onSearch)
         PixelIconButton(PixelIcons.Gear, "Settings", onOpenSettings)
     }
 }
 
+/** In place of the top bar while scans are selected. [onAll] is null once all of them are. */
 @Composable
-private fun SearchBar(query: String, onQuery: (String) -> Unit, onClose: () -> Unit) {
+private fun SelectionBar(count: Int, onAll: (() -> Unit)?, onClose: () -> Unit) {
+    Row(
+        // As high as the bar it replaces, so that the list below stays where it is.
+        Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp).heightIn(min = 48.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PixelIconButton(PixelIcons.Cross, "Stop selecting", onClose)
+        Text("$count selected", Modifier.weight(1f).semantics { heading() }, style = MaterialTheme.typography.titleMedium, maxLines = 2)
+        PixelButton(if (roomForWords() < 300) "All" else "Select all", onAll ?: {}, enabled = onAll != null, kind = ButtonKind.SECONDARY)
+    }
+}
+
+/** In place of the buttons at the bottom while scans are selected. A name and properties belong to [one] scan. */
+@Composable
+private fun SelectionDeck(one: Boolean, onSetType: () -> Unit, onRename: () -> Unit, onProperties: () -> Unit, onDelete: () -> Unit) {
+    val items = listOf<@Composable (Modifier) -> Unit>(
+        { DeckItem(PixelIcons.Category, "Set type", onSetType, it) },
+        { DeckItem(PixelIcons.Pencil, "Rename", onRename, it, enabled = one) },
+        { DeckItem(PixelIcons.Info, "Properties", onProperties, it, enabled = one) },
+        { DeckItem(PixelIcons.Trash, "Delete", onDelete, it, tint = Px.Coral) },
+    )
+    PixelDeck {
+        for (row in items.chunked(if (roomForWords() < 300) 2 else 4)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) { for (item in row) item(Modifier.weight(1f)) }
+        }
+    }
+}
+
+@Composable
+private fun SearchBar(query: String, typing: Boolean, onQuery: (String) -> Unit, onClose: () -> Unit) {
     // Ready to type as soon as search opens.
     val focus = remember { FocusRequester() }
-    LaunchedEffect(Unit) { focus.requestFocus() }
+    LaunchedEffect(Unit) { if (typing) focus.requestFocus() }
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -378,17 +506,18 @@ private fun CategoryChips(selected: DocCategory?, onSelect: (DocCategory?) -> Un
     }
 }
 
-/** The way to a print sheet of ID photos, which need no scan, and to both sides of an ID in one scan. */
+/** What isn't an ordinary scan: a print sheet of ID photos, both sides of an ID in one scan, and sheets too large for one photo. */
 @Composable
-private fun IdPanel(onPhotos: () -> Unit, onScanCard: () -> Unit) {
+private fun SpecialsPanel(onPhotos: () -> Unit, onScanCard: () -> Unit, onScanSheet: () -> Unit) {
     PixelPanel {
-        IdRow(PixelIcons.Portrait, "ID photos", "1×1, 2×2 and passport size, ready to print", "Make", onPhotos)
-        IdRow(PixelIcons.IdCard, "ID front and back", "Both sides in one scan, printed in their real size", "Scan ID", onScanCard)
+        SpecialRow(PixelIcons.Portrait, "ID photos", "1×1, 2×2 and passport size, ready to print", "Make", onPhotos)
+        SpecialRow(PixelIcons.IdCard, "ID front and back", "Both sides in one scan, printed in their real size", "Scan ID", onScanCard)
+        SpecialRow(PixelIcons.Parts, "Large sheet", "For posters, plans and drawings", "Start", onScanSheet)
     }
 }
 
 @Composable
-private fun IdRow(icon: Sprite, title: String, about: String, action: String, onAction: () -> Unit) {
+private fun SpecialRow(icon: Sprite, title: String, about: String, action: String, onAction: () -> Unit) {
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
         PixelIcon(icon, contentDescription = null, tint = Px.Yellow, size = 30.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -399,79 +528,104 @@ private fun IdRow(icon: Sprite, title: String, about: String, action: String, on
     }
 }
 
-/** Above the invoices: everything that was paid or is to be paid, in one spreadsheet. */
+/** Above the receipts and above the invoices: everything that was paid or is to be paid, in one report. */
 @Composable
-private fun ExpensesPanel(onShare: () -> Unit, onDownload: () -> Unit) {
+private fun ExpensesPanel(onOpen: () -> Unit) {
     PixelPanel {
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
             PixelIcon(PixelIcons.Receipt, contentDescription = null, tint = Px.Yellow, size = 30.dp)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Expenses", Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-                Text("Your invoices and receipts in one spreadsheet", style = MaterialTheme.typography.bodySmall, color = Px.Muted)
+                Text("Check your invoices and receipts, and make a report of them in Excel or PDF", style = MaterialTheme.typography.bodySmall, color = Px.Muted)
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PixelButton("Share", onShare, Modifier.weight(1f), icon = PixelIcons.Share, kind = ButtonKind.SECONDARY)
-            PixelButton("Download", onDownload, Modifier.weight(1.2f), icon = PixelIcons.Download, kind = ButtonKind.SECONDARY)
-        }
+        PixelButton("Make a report", onOpen, Modifier.fillMaxWidth(), icon = PixelIcons.Document, kind = ButtonKind.SECONDARY)
     }
 }
 
-/** Tap to open it; hold it for everything else. */
+/** A tap opens the scan, and holding it ([onHold]) selects it. While others are selected ([ticked] isn't null), a tap selects it too. */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DocumentCard(
-    summary: DocumentSummary,
-    processing: Boolean,
-    onClick: () -> Unit,
-    onRename: () -> Unit,
-    onSetType: () -> Unit,
-    onProperties: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    var menu by remember { mutableStateOf(false) }
-    Box {
-        DocumentCardFace(
-            summary,
-            processing,
-            Modifier.combinedClickable(
-                role = Role.Button,
-                onClickLabel = "Open",
-                onLongClickLabel = "More",
-                onLongClick = { menu = true },
-                onClick = onClick,
-            ),
-        )
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }, border = BorderStroke(2.dp, Px.Line)) {
-            MenuItem("Open", PixelIcons.Document) { menu = false; onClick() }
-            MenuItem("Rename", PixelIcons.Pencil) { menu = false; onRename() }
-            MenuItem("Set type", PixelIcons.Category) { menu = false; onSetType() }
-            MenuItem("Properties", PixelIcons.Info) { menu = false; onProperties() }
-            MenuItem("Delete", PixelIcons.Trash, Px.Coral) { menu = false; onDelete() }
+private fun Modifier.opensOrSelects(ticked: Boolean?, onOpen: () -> Unit, onToggle: () -> Unit, onHold: () -> Unit): Modifier {
+    val haptics = LocalHapticFeedback.current
+    return combinedClickable(
+        role = if (ticked == null) Role.Button else Role.Checkbox,
+        onClickLabel = when (ticked) { null -> "Open"; true -> "Unselect"; false -> "Select" },
+        onLongClickLabel = if (ticked == true) "Unselect" else "Select",
+        onLongClick = { haptics.performHapticFeedback(HapticFeedbackType.LongPress); onHold() },
+        onClick = if (ticked == null) onOpen else onToggle,
+    ).semantics { if (ticked != null) toggleableState = ToggleableState(ticked) }
+}
+
+@Composable
+private fun Cover(path: String?, modifier: Modifier) {
+    if (path != null) AsyncImage(File(path), contentDescription = null, modifier, contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+}
+
+private fun pagesOf(summary: DocumentSummary): String = if (summary.pageCount == 1) "1 page" else "${summary.pageCount} pages"
+
+private fun totalOf(summary: DocumentSummary): String? = summary.document.run { totalAmount?.let { Money(it, currency).format() } }
+
+/** A narrow picture, as high as the [details] beside it turn out to be: with large letters they need more lines. */
+@Composable
+private fun BesidePicture(modifier: Modifier, picture: @Composable () -> Unit, details: @Composable () -> Unit) {
+    Layout(contents = listOf(picture, details), modifier.fillMaxWidth()) { (pictures, texts), limits ->
+        val wide = 64.dp.roundToPx()
+        val start = wide + 6.dp.roundToPx()
+        val text = texts.single().measure(Constraints.fixedWidth((limits.maxWidth - start).coerceAtLeast(0)))
+        val image = pictures.single().measure(Constraints.fixed(wide, text.height))
+        layout(limits.maxWidth, text.height) {
+            image.placeRelative(0, 0)
+            text.placeRelative(start, 0)
+        }
+    }
+}
+
+/** A scan in the list: a small picture and what is known about it beside that. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ScanRow(summary: DocumentSummary, processing: Boolean, ticked: Boolean?, border: Color, modifier: Modifier) {
+    val doc = summary.document
+    BesidePicture(modifier, picture = { Box(Modifier.pixelPanel(Px.Night, border)) { Cover(summary.coverPath, Modifier.fillMaxSize()) } }) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 76.dp).pixelPanel(border = border).padding(horizontal = 12.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                Text(doc.title, style = MaterialTheme.typography.titleSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                if (processing) {
+                    Text("Reading text…", style = MaterialTheme.typography.labelSmall, color = Px.Cyan)
+                    PixelProgress()
+                } else FlowRow(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    val small = MaterialTheme.typography.labelSmall
+                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp), verticalAlignment = Alignment.CenterVertically) {
+                        PixelIcon(PixelIcons.of(doc.categoryEnum), contentDescription = null, tint = Px.of(doc.categoryEnum), size = 13.dp)
+                        Text(doc.categoryEnum.label, color = Px.of(doc.categoryEnum), style = small, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(formatDay(doc.docDate ?: doc.createdAt), color = Px.Muted, style = small)
+                    Text(pagesOf(summary), color = Px.Muted, style = small)
+                    totalOf(summary)?.let { Text(it, color = Px.Yellow, style = small) }
+                }
+            }
+            if (ticked != null) PixelTick(ticked)
         }
     }
 }
 
 @Composable
-private fun DocumentCardFace(summary: DocumentSummary, processing: Boolean, modifier: Modifier) {
+private fun ScanCard(summary: DocumentSummary, processing: Boolean, ticked: Boolean?, border: Color, modifier: Modifier) {
     val doc = summary.document
     Column(
         Modifier
             .fillMaxWidth()
-            .pixelPanel()
+            .pixelPanel(border = border)
             .then(modifier),
     ) {
         Box(Modifier.fillMaxWidth().aspectRatio(0.95f).background(Px.Night)) {
-            summary.coverPath?.let { path ->
-                AsyncImage(
-                    model = File(path),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    alignment = Alignment.TopCenter,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            }
-            PixelTag(formatDay(doc.docDate ?: doc.createdAt), Modifier.align(Alignment.TopStart).padding(8.dp))
+            Cover(summary.coverPath, Modifier.fillMaxSize())
+            PixelTag(formatDay(doc.docDate ?: doc.createdAt), Modifier.align(Alignment.TopStart).padding(start = 8.dp, top = 8.dp, end = if (ticked == null) 8.dp else 40.dp))
+            if (ticked != null) PixelTick(ticked, Modifier.align(Alignment.TopEnd).padding(8.dp))
             // Not before it has been read: until then nobody could tell.
             if (!processing || doc.categoryEnum != DocCategory.UNKNOWN) PixelTag(
                 doc.categoryEnum.label,
@@ -492,16 +646,17 @@ private fun DocumentCardFace(summary: DocumentSummary, processing: Boolean, modi
                 Text("Reading text…", style = MaterialTheme.typography.labelSmall, color = Px.Cyan)
                 PixelProgress()
             } else {
-                val pages = if (summary.pageCount == 1) "1 page" else "${summary.pageCount} pages"
-                val total = doc.totalAmount?.let { Money(it, doc.currency).format() }
+                val pages = pagesOf(summary)
+                val total = totalOf(summary)
                 Row(
                     Modifier.fillMaxWidth().background(Px.PanelHigh),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     PrizeTag(total ?: pages)
-                    Text(
-                        if (total != null) pages else "Open",
-                        Modifier.weight(1f).padding(end = 6.dp),
+                    // With larger letters there is no room left for more than a dot or two of it.
+                    if (LocalDensity.current.fontScale <= 1.3f) Text(
+                        if (total != null) pages else when (ticked) { null -> "Open"; true -> "Selected"; false -> "Select" },
+                        Modifier.weight(1f).padding(end = 2.dp),
                         textAlign = TextAlign.Center,
                         style = MaterialTheme.typography.labelSmall,
                         maxLines = 1,

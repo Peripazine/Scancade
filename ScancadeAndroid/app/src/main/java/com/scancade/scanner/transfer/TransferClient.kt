@@ -1,6 +1,7 @@
 package com.scancade.scanner.transfer
 
 import android.os.Build
+import com.scancade.scanner.data.DocCategory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -86,11 +87,13 @@ class TransferClient {
         file: File,
         mime: String,
         folder: String? = null,
+        /** What the document is, for the computer's History. Computers before 0.40 take no notice of it. */
+        type: DocCategory? = null,
         onProgress: (sent: Long, total: Long) -> Unit,
     ): Unit = withContext(Dispatchers.IO) {
         if (mime !in connection.accepts) {
-            val kind = file.extension.uppercase()
-            throw TransferException("The Scancade on ${connection.name} is too old for $kind files. Update it, or send the scan as PDF or JPG.")
+            val kind = if (file.extension == "xlsx") "Excel" else file.extension.uppercase()
+            throw TransferException("The Scancade on ${connection.name} is too old for $kind files. Update it, or choose PDF.")
         }
         val name = (if (folder == null) file.name else "$folder/${file.name}").toByteArray(Charsets.UTF_8)
         val size = file.length()
@@ -103,6 +106,7 @@ class TransferClient {
                 conn.setRequestProperty("Content-Type", "application/octet-stream")
                 conn.setRequestProperty("X-Scancade-Name", b64(name))
                 conn.setRequestProperty("X-Scancade-Mime", mime)
+                if (type != null) conn.setRequestProperty("X-Scancade-Type", type.name)
                 conn.setRequestProperty("X-Scancade-Size", size.toString())
                 conn.setRequestProperty("X-Scancade-Nonce", b64(prefix))
                 conn.setRequestProperty("X-Scancade-Chunk", TransferCrypto.CHUNK_SIZE.toString())

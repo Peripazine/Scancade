@@ -3,6 +3,7 @@ package com.scancade.scanner.desktop
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import com.scancade.scanner.data.DocCategory
 import com.scancade.scanner.desktop.receive.ReceivedFile
 import com.scancade.scanner.desktop.ui.AppIcon
 import com.scancade.scanner.desktop.ui.Confirm
@@ -54,14 +55,14 @@ class ScreensTest {
     private val now = LocalDateTime.of(2026, 12, 21, 20, 15)
 
     private val files = listOf(
-        file("Receipt - Sample Store - 21 Dec 2026.pdf", 184_320, "application/pdf", now.minusMinutes(11)),
-        file("Sample letter - page 2.jpg", 1_420_000, "image/jpeg", now.minusHours(26)),
-        file("Sample letter - page 1.jpg", 1_385_000, "image/jpeg", now.minusHours(26).minusMinutes(1)),
-        file("Study notes.txt", 4_200, "text/plain", now.minusDays(3)),
+        file("Receipt - Sample Store - 21 Dec 2026.pdf", 184_320, "application/pdf", now.minusMinutes(11), DocCategory.RECEIPT),
+        file("Sample letter - page 2.jpg", 1_420_000, "image/jpeg", now.minusHours(26), DocCategory.LETTER),
+        file("Sample letter - page 1.jpg", 1_385_000, "image/jpeg", now.minusHours(26).minusMinutes(1), DocCategory.LETTER),
+        file("Study notes.txt", 4_200, "text/plain", now.minusDays(3), DocCategory.NOTES),
     )
 
-    private fun file(name: String, size: Long, mime: String, at: LocalDateTime) =
-        ReceivedFile(name, folder.resolve(name), size, mime, "Sample Phone", at.atZone(ZoneId.systemDefault()).toInstant())
+    private fun file(name: String, size: Long, mime: String, at: LocalDateTime, type: DocCategory? = null) =
+        ReceivedFile(name, folder.resolve(name), size, mime, "Sample Phone", at.atZone(ZoneId.systemDefault()).toInstant(), type = type)
 
     private fun receive(
         name: String,
@@ -183,6 +184,13 @@ class ScreensTest {
         val list = @Composable { ReceiveScreen(ready, Activity.Waiting, files, prefs, ReceiveActions(canEdit = { it.mime != "text/plain" }), now, exists = { true }) }
         for ((size, width, height) in listOf(Triple("usual", ScreenRender.WIDTH_DP, ScreenRender.HEIGHT_DP), Triple("smallest", 886, 602))) {
             screen("40-history-$size", width, height) { list() }
+            screen("42-type-shown-$size", width, height) {
+                ReceiveScreen(ready, Activity.Waiting, files, prefs, ReceiveActions(canEdit = { it.mime != "text/plain" }), now, exists = { true }, typeShown = remember { mutableStateOf(DocCategory.LETTER) })
+            }
+            screen("42-type-none-$size", width, height) {
+                ReceiveScreen(ready, Activity.Waiting, files, prefs, ReceiveActions(), now, exists = { true }, typeShown = remember { mutableStateOf(DocCategory.CONTRACT) })
+                ConfirmDialog(Confirm.ClearHistory(DocCategory.LETTER), 2, recycle = true, onConfirm = {}, onCancel = {})
+            }
             screen("40-properties-$size", width, height) {
                 list()
                 PropertiesDialog(files[0], {}, {}, read = { FileDetails(it.size, it.receivedAt, pages = pages) })
@@ -198,7 +206,7 @@ class ScreensTest {
             val at = now.minusHours(26).minusSeconds(20L - n)
             ReceivedFile(
                 "Sample letter_$n.jpg", folder.resolve("Sample letter").resolve("Sample letter_$n.jpg"), 1_300_000L + 20_000 * n, "image/jpeg", "Sample Phone",
-                at.atZone(ZoneId.systemDefault()).toInstant(), batch = "letter",
+                at.atZone(ZoneId.systemDefault()).toInstant(), batch = "letter", type = DocCategory.LETTER,
             )
         }
         val mixed = listOf(files[3], files[0]).map { it.copy(receivedAt = files[3].receivedAt, batch = "mixed") }
@@ -223,7 +231,7 @@ class ScreensTest {
     fun askingBeforeDeleting() = receive("10-delete-confirm", received = files, confirm = Confirm.Delete(listOf(files[1]))).let { }
 
     @Test
-    fun askingBeforeClearing() = receive("11-clear-confirm", received = files, confirm = Confirm.ClearHistory).let { }
+    fun askingBeforeClearing() = receive("11-clear-confirm", received = files, confirm = Confirm.ClearHistory()).let { }
 
     @Test
     fun afterDeleting() = receive(

@@ -387,16 +387,22 @@ fun PixelSwitchRow(
     }
 }
 
+/** The little box of something that can be ticked. What is around it takes the taps. */
+@Composable
+fun PixelTick(checked: Boolean, modifier: Modifier = Modifier) {
+    Box(
+        modifier.size(24.dp).pixelPanel(fill = if (checked) Px.Yellow else Px.Night, border = if (checked) Px.Yellow else Px.Line, shape = PixelCorners(4.dp)),
+        contentAlignment = Alignment.Center,
+    ) { if (checked) PixelIcon(PixelIcons.Check, contentDescription = null, tint = Px.Ink, size = 16.dp) }
+}
+
 @Composable
 fun PixelCheckRow(text: String, checked: Boolean, onChange: (Boolean) -> Unit) {
     Row(
         Modifier.fillMaxWidth().heightIn(min = 44.dp).toggleable(checked, role = Role.Checkbox, onValueChange = onChange),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            Modifier.size(24.dp).pixelPanel(fill = if (checked) Px.Yellow else Px.Night, border = if (checked) Px.Yellow else Px.Line, shape = PixelCorners(4.dp)),
-            contentAlignment = Alignment.Center,
-        ) { if (checked) PixelIcon(PixelIcons.Check, contentDescription = null, tint = Px.Ink, size = 16.dp) }
+        PixelTick(checked)
         Spacer(Modifier.width(12.dp))
         Text(text, style = MaterialTheme.typography.bodyMedium)
     }

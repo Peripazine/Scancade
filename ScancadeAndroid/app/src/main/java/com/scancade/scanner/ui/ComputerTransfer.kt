@@ -3,6 +3,10 @@ package com.scancade.scanner.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -55,7 +59,7 @@ class ComputerTransfer(private val container: AppContainer, private val scope: C
                 val connection = container.transfer.connect(info)
                 val count = result.files.size
                 result.files.forEachIndexed { index, file ->
-                    container.transfer.sendFile(connection, info, file, result.mime, result.folder) { sent, total ->
+                    container.transfer.sendFile(connection, info, file, result.mime, result.folder, result.type) { sent, total ->
                         val progress = if (total == 0L) 1f else sent.toFloat() / total
                         // Comes from another thread; after "Cancel" it must not bring the window back.
                         _state.update { state ->
@@ -92,6 +96,20 @@ class ComputerTransfer(private val container: AppContainer, private val scope: C
     }
 
     fun forgetComputer() = settings.setPairedComputer(null)
+}
+
+/** Asks which computer to send something to that needs no other choices. */
+@Composable
+internal fun ComputerSheet(paired: PairingInfo?, about: String, onDismiss: () -> Unit, onSend: (PairingInfo) -> Unit, onScanQr: () -> Unit, onForget: () -> Unit) {
+    PixelSheet("Send to computer", onDismiss) {
+        Column(
+            Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding(),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(about, style = MaterialTheme.typography.bodySmall, color = Px.Muted)
+            ComputerChoice(paired, enabled = true, onSend, onScanQr, onForget)
+        }
+    }
 }
 
 /** Which computer to send to: the one this phone knows, or another one by its QR code. */

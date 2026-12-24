@@ -50,6 +50,8 @@ internal fun LiveCameraScreen(
     onProblem: () -> Unit,
     /** What is being scanned, for the hints. */
     subject: String = "page",
+    /** What to do instead, where there is no whole page to look for. */
+    advice: String? = null,
 ) {
     val container = appContainer()
     val settings = container.settings
@@ -57,7 +59,8 @@ internal fun LiveCameraScreen(
     val owner = LocalLifecycleOwner.current
     val currentOnPhoto by rememberUpdatedState(onPhoto)
     val currentOnProblem by rememberUpdatedState(onProblem)
-    val showsCorners = settings.liveCorners.collectAsStateWithLifecycle()
+    val wanted = settings.liveCorners.collectAsStateWithLifecycle()
+    val showsCorners = remember { derivedStateOf { advice == null && wanted.value } }
     val shooting = rememberShooting()
     val seen = remember { mutableStateOf<SeenPage?>(null) }
     // The screen is only drawn anew when this changes, not with every picture that is looked at.
@@ -87,6 +90,7 @@ internal fun LiveCameraScreen(
         shooting,
         hint = {
             when {
+                advice != null -> advice to false
                 !showsCorners.value -> "Point the camera at the $subject" to false
                 found -> "${subject.replaceFirstChar(Char::uppercaseChar)} found. Hold still and take the photo." to true
                 else -> "Point the camera at the $subject, with a little of the background around it" to false
@@ -100,7 +104,7 @@ internal fun LiveCameraScreen(
         first = { LightSwitch(shooting.camera) },
         second = {
             val on = showsCorners.value
-            DeckItem(
+            if (advice == null) DeckItem(
                 PixelIcons.Crop, if (on) "Corners on" else "Corners off",
                 {
                     seen.value = null

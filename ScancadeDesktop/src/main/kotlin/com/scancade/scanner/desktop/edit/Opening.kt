@@ -4,10 +4,14 @@ import com.scancade.scanner.data.PageFilter
 import com.scancade.scanner.desktop.SettingsStore
 import com.scancade.scanner.imaging.Corners
 import com.scancade.scanner.imaging.Exif
+import com.scancade.scanner.imaging.ImageProcessor
+import com.scancade.scanner.imaging.LargeSheet
 import com.scancade.scanner.imaging.PictureFiles
+import com.scancade.scanner.imaging.SheetWork
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.nio.file.Paths
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
@@ -39,10 +43,27 @@ object Opening {
     /** Photos just taken with the camera: the page is looked for in each. */
     fun taken(paths: List<Path>, work: Path): Opened = open(paths, work, photos = true, findPage = true)
 
-    /** A file received from the phone (a finished page, or a PDF of them), to change and save again. */
-    fun finished(path: Path, work: Path): Opened = open(listOf(path), work, photos = false, findPage = false)
+    /** The photos of a large sheet, joined in the folder [work] and saved there. Its edges are looked for like those of any page. */
+    internal fun joined(sheet: LargeSheet, work: Path): EditPage {
+        Files.createDirectories(work)
+        val picture = work.resolve("Large sheet.jpg")
+        val frame = SheetWork.join(sheet, { Paths.get(it) }, picture)
+        return EditPage(
+            id = EditPage.newId(),
+            source = picture,
+            from = "${sheet.joined.size} photos",
+            earlier = false,
+            corners = ImageProcessor.findPage(picture, around = frame) ?: frame,
+            filter = PageFilter.MAGIC,
+            hideBackground = true,
+            looked = true,
+        )
+    }
 
-    private fun open(paths: List<Path>, work: Path, photos: Boolean, findPage: Boolean): Opened {
+    /** A file received from the phone (a finished page, or a PDF of them), to change and save again. */
+    fun finished(path: Path, work: Path, mostPages: Int = Int.MAX_VALUE): Opened = open(listOf(path), work, photos = false, findPage = false, mostPages)
+
+    private fun open(paths: List<Path>, work: Path, photos: Boolean, findPage: Boolean, mostPages: Int = Int.MAX_VALUE): Opened {
         val pages = mutableListOf<EditPage>()
         val problems = mutableListOf<String>()
         for (path in paths) {
@@ -53,7 +74,7 @@ object Opening {
             }
             try {
                 when {
-                    isPdf(path) -> pages += pdfPages(path, work)
+                    isPdf(path) -> pages += pdfPages(path, work, mostPages)
                     PictureFiles.isPicture(path) -> {
                         PictureFiles.sizeOf(path) ?: throw IOException("\"$name\" can't be opened as a picture. It may be damaged.")
                         pages += EditPage(
@@ -81,10 +102,10 @@ object Opening {
         return Opened(pages, problems)
     }
 
-    private fun pdfPages(path: Path, work: Path): List<EditPage> {
+    private fun pdfPages(path: Path, work: Path, most: Int): List<EditPage> {
         val name = path.fileName.toString()
         if (Files.size(path) > LARGEST_PDF) throw PdfPages.NotEditable("It is larger than 1 GB.")
-        val read = PdfPages.read(Files.readAllBytes(path))
+        val read = PdfPages.read(Files.readAllBytes(path), most)
         Files.createDirectories(work)
         val id = UUID.randomUUID().toString().take(8)
         return read.mapIndexed { i, page ->

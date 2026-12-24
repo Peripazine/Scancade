@@ -1,21 +1,17 @@
 package com.scancade.scanner.desktop.ui
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,7 +22,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
@@ -51,7 +46,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
@@ -60,7 +54,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asComposeImageBitmap
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -77,20 +70,19 @@ import com.scancade.scanner.desktop.edit.SaveOptions
 import com.scancade.scanner.desktop.plural
 import com.scancade.scanner.export.CardSize
 import com.scancade.scanner.export.PageLayout
-import com.scancade.scanner.export.PageLayouts
-import com.scancade.scanner.export.PaperPage
 import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.export.Placement
 import com.scancade.scanner.export.holds
 import com.scancade.scanner.imaging.Corners
 import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.imaging.PictureFiles
+import com.scancade.scanner.imaging.fitting
+import com.scancade.scanner.ui.capture.CornerEditor
+import com.scancade.scanner.ui.capture.SHARP_DIM
 import com.scancade.scanner.imaging.Raster
-import com.scancade.scanner.imaging.Spot
 import com.scancade.scanner.smart.SensitiveType
 import com.scancade.scanner.ui.layout.EvenRows
 import com.scancade.scanner.ui.layout.PaperSizeDialog
-import com.scancade.scanner.ui.layout.PaperView
 import com.scancade.scanner.ui.layout.PlacementEditor
 import com.scancade.scanner.ui.layout.rememberPlacing
 import com.scancade.scanner.ui.pixel.ButtonKind
@@ -124,6 +116,8 @@ class EditorActions(
     val addPictures: () -> Unit = {},
     val useCamera: () -> Unit = {},
     val save: (name: String, format: SaveFormat, options: SaveOptions) -> Unit = { _, _, _ -> },
+    /** Whether a corner is shown larger while it is dragged. */
+    val setZoom: (Boolean) -> Unit = {},
 )
 
 /** How far saving has got: [done] of [total] pages made. */
@@ -149,6 +143,7 @@ fun EditorScreen(
     usual: SaveOptions = SaveOptions(layout = PageLayout.ID_STACKED),
     /** The paper size of their own that people typed last. */
     ownPaper: PaperSize? = null,
+    zoomCorners: Boolean = true,
 ) {
     var cropping by remember(editor) { mutableStateOf(startCropping) }
     var dialog by remember(editor) { mutableStateOf(startDialog) }
@@ -201,7 +196,7 @@ fun EditorScreen(
                 when {
                     page == null -> NoPages(actions.addPictures)
                     !page.looked -> Looking()
-                    cropping -> CornerStage(editor, page)
+                    cropping -> CornerStage(editor, page, zoomCorners)
                     else -> PreviewStage(editor, page, onProblem = { problem = it }, onBlurry = { blurry = it })
                 }
             }
@@ -213,6 +208,7 @@ fun EditorScreen(
                     enabled = !busy && page.looked,
                     onCrop = { cropping = it },
                     onRemove = { dialog = EditorDialog.REMOVE_PAGE },
+                    zoomCorners, actions.setZoom,
                     modifier = Modifier.width(336.dp).fillMaxHeight(),
                 )
             }
@@ -376,60 +372,24 @@ private fun PreviewStage(editor: Editor, page: EditPage, onProblem: (String?) ->
 
 /** The whole picture with the page's four corners on it, to drag. */
 @Composable
-private fun CornerStage(editor: Editor, page: EditPage) {
+private fun CornerStage(editor: Editor, page: EditPage, zoom: Boolean) {
     val photo by produceState<ImageBitmap?>(null, page.source) {
         value = attempt { ImageProcessor.decode(page.source, Editor.PREVIEW_DIM).toImageBitmap() }
+    }
+    // Only as long as it is needed: it takes much more memory than what is on the screen.
+    val sharp by produceState<ImageBitmap?>(null, page.source, zoom) {
+        value = if (zoom) attempt { PictureFiles.read(page.source, SHARP_DIM).fitting(SHARP_DIM).toImageBitmap() } else null
     }
     val shown = photo
     if (shown == null) {
         PixelLoading()
     } else {
-        CornerEditor(shown, page.corners, onChange = { corners -> editor.change(page.id) { it.copy(corners = corners) } }, Modifier.fillMaxSize().padding(28.dp))
-    }
-}
-
-/** As on the phone: the corner nearest to where the drag starts follows the mouse. */
-@Composable
-private fun CornerEditor(photo: ImageBitmap, corners: Corners, onChange: (Corners) -> Unit, modifier: Modifier) {
-    val current by rememberUpdatedState(corners)
-    val currentOnChange by rememberUpdatedState(onChange)
-    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val (w, h) = photo.width to photo.height
-        val scale = min(maxWidth.value / w, maxHeight.value / h)
-        Box(Modifier.size((w * scale).dp, (h * scale).dp)) {
-            Image(photo, "The whole picture", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds, filterQuality = FilterQuality.High)
-            Canvas(
-                Modifier
-                    .fillMaxSize()
-                    .pointerHoverIcon(PointerIcon.Crosshair)
-                    .pointerInput(photo) {
-                        var corner = 0
-                        // Counted up here rather than read back from the screen, so the corner never falls behind.
-                        var at = Offset.Zero
-                        detectDragGestures(
-                            onDragStart = { touch ->
-                                corner = current.nearest(Spot(touch.x / size.width, touch.y / size.height), size.width.toFloat(), size.height.toFloat())
-                                val start = current.list[corner]
-                                at = Offset(start.x * size.width, start.y * size.height)
-                            },
-                        ) { change, moved ->
-                            change.consume()
-                            at += moved
-                            val to = Spot((at.x / size.width).coerceIn(0f, 1f), (at.y / size.height).coerceIn(0f, 1f))
-                            currentOnChange(current.moved(corner, to))
-                        }
-                    },
-            ) {
-                val points = corners.list.map { Offset(it.x * size.width, it.y * size.height) }
-                for (i in points.indices) drawLine(Px.Yellow, points[i], points[(i + 1) % 4], strokeWidth = 3.dp.toPx())
-                for (point in points) {
-                    val outer = 22.dp.toPx()
-                    val inner = 14.dp.toPx()
-                    drawRect(Px.Night, point - Offset(outer / 2, outer / 2), Size(outer, outer))
-                    drawRect(Px.Yellow, point - Offset(inner / 2, inner / 2), Size(inner, inner))
-                }
-            }
-        }
+        CornerEditor(
+            shown, "The whole picture", page.corners,
+            onChange = { corners -> editor.change(page.id) { it.copy(corners = corners) } },
+            Modifier.fillMaxSize().padding(28.dp),
+            zoom, sharp, byMouse = true, Modifier.pointerHoverIcon(PointerIcon.Crosshair),
+        )
     }
 }
 
@@ -445,6 +405,8 @@ private fun ToolPanel(
     enabled: Boolean,
     onCrop: (Boolean) -> Unit,
     onRemove: () -> Unit,
+    zoomCorners: Boolean,
+    setZoom: (Boolean) -> Unit,
     modifier: Modifier,
 ) {
     val look by produceState(
@@ -470,6 +432,7 @@ private fun ToolPanel(
                         style = MaterialTheme.typography.bodyLarge,
                     )
                     Text("The file it came from is not changed.", style = MaterialTheme.typography.bodySmall, color = Px.Teal)
+                    PixelSwitchRow("Zoom in on corners", "Shows a corner larger while you drag it", zoomCorners, setZoom)
                     PixelButton("Whole picture", { editor.change(page.id) { it.copy(corners = Corners.WHOLE) } }, Modifier.fillMaxWidth(), kind = ButtonKind.SECONDARY)
                     if (!page.earlier) {
                         PixelButton("Find page", { editor.change(page.id) { it.copy(looked = false, hideBackground = true) } }, Modifier.fillMaxWidth(), kind = ButtonKind.SECONDARY)
@@ -674,7 +637,7 @@ private fun SaveDialog(
                 Text("What can't be read, such as handwriting, isn't found. Look at the result before you share it.", style = MaterialTheme.typography.bodyMedium, color = Px.Yellow)
             }
         }
-        Text("Saved in $folder. The files you opened are not changed.", style = MaterialTheme.typography.bodySmall, color = Px.Teal)
+        Text("Saves to $folder. The files you opened are not changed.", style = MaterialTheme.typography.bodySmall, color = Px.Teal)
     }
 
     if (placing && scans.isNotEmpty() && saving == null) {

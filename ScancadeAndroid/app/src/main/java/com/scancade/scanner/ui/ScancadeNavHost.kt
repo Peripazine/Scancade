@@ -14,6 +14,7 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.scancade.scanner.ui.document.DocumentScreen
+import com.scancade.scanner.ui.expenses.ExpensesScreen
 import com.scancade.scanner.ui.idphoto.IdPhotoScreen
 import com.scancade.scanner.ui.library.LibraryScreen
 import com.scancade.scanner.ui.licenses.LicensesScreen
@@ -29,6 +30,7 @@ private object Routes {
     const val SETTINGS = "settings"
     const val LICENSES = "licenses"
     const val ID_PHOTOS = "id-photos"
+    const val EXPENSES = "expenses"
 
     fun document(id: Long) = "document/$id"
     fun page(docId: Long, pageId: Long) = "page/$docId/$pageId"
@@ -62,6 +64,7 @@ fun ScancadeNavHost(openDocumentRequest: Long?, onOpenDocumentHandled: () -> Uni
                 onOpenReminders = { nav.openFrom(entry, Routes.REMINDERS) },
                 onOpenSettings = { nav.openFrom(entry, Routes.SETTINGS) },
                 onOpenIdPhotos = { nav.openFrom(entry, Routes.ID_PHOTOS) },
+                onOpenExpenses = { nav.openFrom(entry, Routes.EXPENSES) },
             )
         }
         composable(
@@ -103,6 +106,9 @@ fun ScancadeNavHost(openDocumentRequest: Long?, onOpenDocumentHandled: () -> Uni
         }
         composable(Routes.ID_PHOTOS) { entry ->
             IdPhotoScreen(onBack = { nav.backFrom(entry) })
+        }
+        composable(Routes.EXPENSES) { entry ->
+            ExpensesScreen(onBack = { nav.backFrom(entry) })
         }
     }
 

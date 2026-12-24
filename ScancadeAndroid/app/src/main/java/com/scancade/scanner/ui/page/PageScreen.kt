@@ -223,7 +223,7 @@ fun PageScreen(documentId: Long, initialPageId: Long, onBack: () -> Unit) {
 
 /** Pinch or double-tap to zoom, up to the page's own pixels; drag to look around. */
 @Composable
-private fun ZoomableImage(file: File, onZoomChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
+internal fun ZoomableImage(file: File, onZoomChange: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     var scale by remember { mutableFloatStateOf(1f) }
     var offset by remember { mutableStateOf(Offset.Zero) }
     val currentOnZoomChange by rememberUpdatedState(onZoomChange)

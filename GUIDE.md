@@ -12,9 +12,9 @@ scans stay on your devices, unless you share them or save a copy to your own Goo
 
 ## Quick start
 
-1. **Phone:** on the phone, download [`Scancade-Android-0.42.1.apk`][apk], open it, allow installing when
+1. **Phone:** on the phone, download [`Scancade-Android-0.50.0.apk`][apk], open it, allow installing when
    Android asks, and tap **Install**.
-2. **Computer:** download [`Scancade-Windows-Setup-0.31.3.exe`][setup] and open it. If Windows warns, click
+2. **Computer:** download [`Scancade-Windows-Setup-0.40.0.exe`][setup] and open it. If Windows warns, click
    **More info › Run anyway**. Click **Next**, **Next**, **Install** and **Finish**: Scancade opens, and
    when Windows asks, allow it on **Private networks**.
 3. **Send a scan:** put both on the same Wi-Fi. On the phone, scan a page, open it, tap the computer
@@ -23,9 +23,9 @@ scans stay on your devices, unless you share them or save a copy to your own Goo
 
 The rest of this guide explains each step and every screen.
 
-[apk]: https://github.com/Peripazine/Scancade/releases/download/v0.42.1/Scancade-Android-0.42.1.apk
-[setup]: https://github.com/Peripazine/Scancade/releases/download/v0.42.1/Scancade-Windows-Setup-0.31.3.exe
-[portable]: https://github.com/Peripazine/Scancade/releases/download/v0.42.1/Scancade-Windows-Portable-0.31.3.zip
+[apk]: https://github.com/Peripazine/Scancade/releases/download/v0.50.0/Scancade-Android-0.50.0.apk
+[setup]: https://github.com/Peripazine/Scancade/releases/download/v0.50.0/Scancade-Windows-Setup-0.40.0.exe
+[portable]: https://github.com/Peripazine/Scancade/releases/download/v0.50.0/Scancade-Windows-Portable-0.40.0.zip
 [releases]: https://github.com/Peripazine/Scancade/releases/latest
 
 **Contents**
@@ -45,23 +45,24 @@ The rest of this guide explains each step and every screen.
 
 | For | File |
 |---|---|
-| Android phones and tablets, Android 8.0 or newer | [`Scancade-Android-0.42.1.apk`][apk] |
-| Windows 10 or 11, 64-bit | [`Scancade-Windows-Setup-0.31.3.exe`][setup] (installer, recommended) |
-| Windows, without installing | [`Scancade-Windows-Portable-0.31.3.zip`][portable] |
+| Android phones and tablets, Android 8.0 or newer | [`Scancade-Android-0.50.0.apk`][apk] |
+| Windows 10 or 11, 64-bit | [`Scancade-Windows-Setup-0.40.0.exe`][setup] (installer, recommended) |
+| Windows, without installing | [`Scancade-Windows-Portable-0.40.0.zip`][portable] |
 
 Do you have Scancade already? Then you don't need to download anything: open it and tap **Update**.
 
 The number in a file's name is its version. What changed in each version is on the [Releases page][releases]. You can
 ignore the file there that says **Not needed**: Scancade reads it by itself when you tap **Update**.
 
-**0.41 is a major update** (0.31 on the computer). If your version is older than that, install the new file over it: its
-**Update** button can't get the new version. Don't uninstall the old one first. Your scans and settings stay.
+**0.50 is a major update** (0.40 on the computer). Is your version older than 0.41 (0.31 on the computer)? Then install the
+new file over it: its **Update** button can't get the new version. Don't uninstall the old one first. Your scans and
+settings stay.
 
 ---
 
 ## 2. Install on your phone
 
-1. On the phone, download [`Scancade-Android-0.42.1.apk`][apk] in your browser. (Or copy it to the phone
+1. On the phone, download [`Scancade-Android-0.50.0.apk`][apk] in your browser. (Or copy it to the phone
    with a USB cable.) If the browser says the file may be harmful, tap **Download anyway**.
 2. Open the downloaded file: tap the download notification, or find it in *My Files › Downloads*.
 3. Android asks whether this app (your browser or *My Files*) may install apps. Tap **Settings**,
@@ -124,6 +125,8 @@ them as PDFs before you do.
    - **Corners** switches the yellow frame off and on. You can take the photo without it, too.
 2. **Corners.** Scancade looks at the photo once more and puts a yellow corner on each of the page's corners
    (round ones on cards too). Drag a corner to move it, then tap **Next**.
+   - While you hold a corner, a small window shows that spot **three times larger**, so that you can set it exactly. The
+     **Zoom** button switches this off and on.
    - **Retake** takes a new photo.
 3. **Filter.** You see the page as it will be saved:
    - Pick a filter: **Original, Magic color, No shadows, Lighten, Sharpen, Grayscale, B&W, Warm paper,
@@ -148,6 +151,23 @@ and filter steps.
 - **Skip** keeps the whole photo as it is, without cutting anything off, and goes on to the filters.
 - With several photos, the bin at the top right leaves one of them out.
 
+### Scan a large sheet
+
+A poster, plan or drawing is often too big for one sharp photo. Take several photos of its parts, and Scancade joins them
+into one page.
+
+1. On the home screen, tap **Start** beside **Large sheet**. (To add one to a scan you have, open it and tap
+   **Add pages › Large sheet**.)
+2. Lay the sheet flat and tap **Take photo**, or **Gallery** for photos you have already. Start with a corner of the sheet and
+   go over it row by row. **Each photo has to show about a third of the one before.**
+3. After every photo you see the sheet as far as it is known, and what to do next. Tap a small picture to see which part it
+   shows; **Remove** takes it out, so that you can take it again.
+4. When the whole sheet is there, tap **Join**. Then set the corners and the filter as for any page, and save.
+
+You can use up to 20 photos. Keep the phone at about the same height, in even light and without your shadow. Photos of a bare
+wall or an empty part of the sheet can't be placed, because there is nothing on them to compare. The joined page has up to
+27 megapixels, so on a very large sheet the smallest print may not stay readable.
+
 ### Live view (optional)
 
 The camera with the yellow frame is Scancade's own. If you prefer your phone's camera app, for its zoom or
@@ -163,18 +183,31 @@ takes the picture by itself. It needs Google Play services and is off unless you
 
 - Your scans are listed with the one you changed last at the top. The chips above them (Receipt,
   Invoice, ID / Card, …) show one type only.
-- **Unrecognized**, the last chip, keeps all scans together whose type Scancade couldn't tell. To sort one, hold it,
-  tap **Set type** and choose. It then moves to that type.
+- **Sort** (the arrow with lines, beside "Your scans") lists them by **name**, by **date** (newest or oldest first), in **your
+  own order**, or with the one you **changed last** first, as at the beginning. It counts for every type, and Scancade remembers it.
+- **Your own order:** hold a scan and drag it to where you want it. The others make room, and at the top or bottom edge the
+  list scrolls along. This turns on *Your own order*; **Undo** in the message puts everything back. While you look at one
+  type, only the scans of that type change places. New scans come first until you move them, and your order is kept while
+  you sort in another way.
+- **The button beside "Your scans"** switches between large pictures and a **list**, where more scans fit on the
+  screen. Scancade remembers what you chose.
+- **Unrecognized**, the last chip, keeps all scans together whose type Scancade couldn't tell. To sort them, hold
+  one, tap others like it, then tap **Set type** and choose. They then move to that type.
 - Scancade reads the text and names each scan, for example *Receipt · Golden Bakery · 18 Dec 2026*. Words
   that were hard to read, such as bad handwriting, are corrected to the closest real word. If the name still
   isn't right, **Rename** the scan: Scancade learns the words you type and never changes that name again.
 - A scan nobody could read a title from is named by its date, such as *Scan 18 Dec 2026, 14:05*.
 - **Search** (the magnifier) looks in the names and in the text inside every page.
-- **Hold a scan** to **Open**, **Rename**, see its **Properties** (pages, size on the phone, when it was
-  scanned and changed, and for bills and receipts the date, total and shop) or **Delete** it.
-- **Expenses** appears when you tap the **Invoice** chip. It makes one spreadsheet (CSV) of all your
-  invoices and receipts, with shop, date, total and currency. **Download** saves it on your phone, and **Share** opens it
-  in Excel or Google Sheets, or sends it by email.
+- **Hold a scan** and let go to select it, then tap others to select them too. **Select all** takes every scan that the list shows
+  at that moment. At the bottom you can:
+  - **Set type**, to sort all of them at once.
+  - **Delete** all of them, after a question. It can't be undone.
+  - **Rename** one, or see its **Properties**: pages, size on the phone, when it was scanned and changed, and for bills
+    and receipts the date, total and shop.
+
+  The **X** at the top, or going back, ends it without changing anything.
+- **Expenses** appears when you tap the **Receipt** or **Invoice** chip. **Make a report** turns your receipts and invoices into one
+  [expense report](#expense-reports) as Excel or PDF.
 - **Reminders** (the bell) lists your upcoming reminders.
 
 ### A document
@@ -184,7 +217,7 @@ Tap a scan to open it.
 - **Pages:** tap a page to open it. Hold a page to move it earlier or later, or to delete it (after asking).
 - **What Scancade found:** the type, the shop, dates such as "valid until" or "due" with a one-tap
   reminder, and personal info it noticed (card or ID numbers, emails, phone numbers). Tap the type to
-  change it.
+  change it, and a date to [correct it](#correct-a-date).
 - **Download:** [save it on your phone](#save-a-scan-on-your-phone).
 - **Add pages:** **Use camera** or **Import photos**.
 - **Share** first shows **how the file will look**: its pages with the layout and paper you choose, and with personal
@@ -305,6 +338,28 @@ On the computer, the arrow keys move the chosen scan by 1 mm (with **Shift** by 
 **Ctrl+Z** is Undo. Tap **Done** when it looks right, and **Move and resize** to change it again. Most printers can't
 print outside the dashed line. On a small screen, a yellow arrow shows that there are more buttons: swipe up to see them.
 
+### Expense reports
+
+One report of your receipts and invoices: the total, charts by month and by shop, and a list of everything. It works on
+the phone and on the computer.
+
+1. **On the phone:** tap the **Receipt** or **Invoice** chip on the home screen, then **Make a report**. All your
+   receipts and invoices are in it. **On the computer:** click **Expenses** below the QR code, then **Add receipts**, or drop files on the window. One
+   file is one receipt.
+2. **Check what was read.** Small or faded print is easily misread, so look at every total. Tap a receipt to correct the
+   shop, total, currency, date or type; the scan is beside it. What you corrected is never changed again by itself.
+   On the phone, the scan's own screen has a button for it too: **Correct total or currency**.
+3. Untick what doesn't belong in the report. A red **No total** means that no amount was found: type it, or that receipt is
+   listed but not counted.
+4. Type a **Title** if you like, and choose the file:
+   - **Excel** to go on working with. The list is on its own sheet, **Expenses**. When you change or add something
+     there, the totals and charts on the first sheet follow.
+   - **PDF** to print or hand in.
+5. **On the phone**, tap **Download**, **Share** or **Computer**. **On the computer**, click **Save**.
+
+Amounts in different currencies are never added together: each currency gets its own page in the report. If there is one
+too many, a currency was misread: tap that receipt, then the button under **Currency**. On the computer, your list of receipts stays until you **Clear** it or close Scancade.
+
 ### Save a scan on your phone
 
 Scans are kept inside Scancade, so your phone's file and gallery apps don't show them. **Download** saves a copy where
@@ -348,10 +403,22 @@ Scancade remembers the last size you typed and offers it beside the others. If a
 made smaller to fit, and Scancade tells you. To print, load paper of this size, choose the same size in the
 print window, and print at "Actual size" or 100%. [ID photos](#id-photos) have their own papers.
 
+### Correct a date
+
+A bill can have many dates. Scancade lists the ones that matter first: when it is **due**, when something **expires** or is
+**disconnected**, and when it was **issued**. **Show more dates** shows the others, such as the billing period.
+
+- **Tap a date** to change the day or what it is; the scan is beside it. **Remove this date** takes it off the list.
+- **Hard to read. Is this date right?** means that a figure was missing and Scancade worked it out from the other dates.
+  Tap it, compare it with the scan, and tap **Save**.
+- **Add a date** if one is missing.
+
+What you corrected stays that way. The name of the scan and a reminder you set for that date change along.
+
 ### Reminders
 
-When a scan shows an expiry or due date, Scancade offers a reminder (a month before an expiry, three
-days before a due date). You can also add your own with **More › Add reminder**. Allow notifications
+When a scan shows an expiry, due or disconnection date, Scancade offers a reminder (a month before an expiry, three
+days before the others). You can also add your own with **More › Add reminder**. Allow notifications
 when asked; if they are off, the Reminders screen has a **Turn on** button. Reminders still go off
 after the phone restarts. Delete one with its bin button.
 
@@ -359,8 +426,8 @@ after the phone restarts. Delete one with its bin button.
 
 - **Auto capture** and **Live view:** see above.
 - **Smart naming:** names new scans from what's on them. Switch it off for plain names.
-- **Smart naming languages:** English, Filipino, Cebuano and Spanish. Choose the ones on your papers; words that
-  were hard to read are corrected only to words in these languages. When you change them, the scans you haven't
+- **Smart naming languages:** English, Filipino, Cebuano and Spanish. At first only English is chosen. Choose the ones on your
+  papers; words that were hard to read are corrected only to words in these languages. When you change them, the scans you haven't
   named yourself get their names again. With none chosen, names stay exactly as they were read.
 - **Filter:** the filter new scans start with.
 - **Computer:** the computer this phone remembers, and **Forget this computer**.
@@ -373,7 +440,7 @@ after the phone restarts. Delete one with its bin button.
 
 ## 4. Install on your computer
 
-1. Download [`Scancade-Windows-Setup-0.31.3.exe`][setup]. If your browser says the file isn't commonly
+1. Download [`Scancade-Windows-Setup-0.40.0.exe`][setup]. If your browser says the file isn't commonly
    downloaded, choose **Keep** (in Edge: **…** › **Keep**).
 2. Open it. Windows may say **"Windows protected your PC"**, because the app isn't signed by a known
    publisher: click **More info**, then **Run anyway**.
@@ -420,7 +487,7 @@ Scancade › **Uninstall**. Scancade asks how much to remove:
 Either way, the scans you received stay in their folder: they are your files. Delete them yourself if you don't
 want them.
 
-**Without installing:** download [`Scancade-Windows-Portable-0.31.3.zip`][portable], right-click it ›
+**Without installing:** download [`Scancade-Windows-Portable-0.40.0.zip`][portable], right-click it ›
 **Extract All…**, and open **Scancade.exe** in the extracted **Scancade** folder (not from inside the
 zip). Steps 2 and 5 above apply as well. This copy doesn't update itself: **Update** opens the download page in your
 browser, where you take the new Portable zip under **Assets** and replace the folder with the newer one. To remove it, delete the folder, and
@@ -454,17 +521,26 @@ phone, ends that.
 
 ## 6. Use the desktop app
 
-- **History:** every file received, newest first, with **Open**, a folder button that shows it in
+- **History:** every file received, with **Open**, a folder button that shows it in
   File Explorer, an **i** button for its properties (type, size, pages and paper or pixels, when it arrived, which phone
   sent it, and its folder), a **×** that clears it from the list but keeps the file, and a red bin that moves it to the
   Recycle Bin (after asking). Files that were sent together are one entry: **Show files** lists each of them with its own
   buttons, the **×** clears the whole entry, and the red bin deletes them all. **Clear history** empties the whole list but
   keeps the files. Files you delete in File Explorer leave the list by themselves.
+- **Sort the History:** the button with the arrow and lines lists it with the **newest** (as at the beginning) or **oldest** first,
+  by **name**, or in **your own order**. For your own order, drag an entry up or down with the mouse. To go back, choose
+  **Newest first** again. Files that were sent together move together. Scancade remembers your choice and your order.
+- **One type only:** the buttons above the files (**Receipt**, **Invoice**, **ID / Card**, …) list the documents of one type, and
+  **All** lists every file again. In a low window they are in a menu, beside the sort button. The phone says what each scan is.
+  For files from older versions, Scancade reads the first pages on your computer, once and in the background; what it can't
+  tell is under **Unrecognized**. **To change a type**, click the picture on the left of the file and choose. While you look at one
+  type, dragging and **Clear these** are only for the files that are shown.
 - **Save folder:** **Change…** at the bottom, or in Settings.
 - **Leave it open:** minimised, it still receives scans and uses very little memory. Opening Scancade
   again brings back the window that is already open.
-- **Edit pages:** the pencil on a received file, or **Import pictures** below the QR code (JPG, PNG, WEBP, BMP, GIF and
-  PDFs from the phone), or drop files on the window. Several pictures become one document. Each page
+- **Edit pages:** the pencil on a received file, or **Import** below the QR code (JPG, PNG, WEBP, BMP, GIF and
+  PDFs from the phone), or drop files anywhere on the window. While the code is hidden, there is also a place for them below
+  the buttons, which opens your folders when you click it. Several pictures become one document. Each page
   has its corners (**Crop**), **Rotate**, **Remove**, the same ten filters, **Remove background** and
   **Flatten page**; **Use on every page** gives all pages one filter; the arrows move pages. **Save**
   makes a new PDF, JPGs or PNGs and never changes the file you opened. A **preview** beside the choices shows every page as
@@ -478,6 +554,8 @@ phone, ends that.
   better, click **Windows' window**.
 - **Imported pictures stay whole:** nothing is cut off or straightened by itself. For a photo of a page on a table, open
   **Crop** and click **Find page**, or drag the corners. Switch on **Flatten page** if the paper is curved.
+- **Setting a corner exactly:** while you drag one, a small window shows that spot three times larger. **Zoom in on corners**
+  switches this off and on.
 - **Text on the pages:** Scancade reads it on your computer with the text recognition that is part of Windows. PDFs can
   be searched, **Text** saves only the text, a new scan gets a name from what is on it, and **Hide personal info** blacks
   out card, ID and account numbers, emails and phone numbers. It can't read handwriting, so look at the result before
@@ -498,6 +576,12 @@ appears by itself. With more than one, choose which to use on the right.
 
 In the editor, the camera button beside **Add pictures** adds more pages. Most webcams take smaller photos than a phone,
 so small print looks better when you scan it with the phone.
+
+### Join photos of a large sheet on the computer
+
+Click **Large sheet** below the QR code, then **Add photos**, or drop them on the window. The photos have to overlap by about a
+third, as [on the phone](#scan-a-large-sheet), and there can be up to 20. Click a small picture to see where it is on the sheet.
+**Join** makes one page of them and opens it in the editor. Your own photos are never changed.
 
 ### IDs and ID photos on the computer
 
@@ -531,6 +615,7 @@ Click **IDs** below the QR code.
 | The page comes out blurry | Take the photo a little farther away, about 30 cm from the page: most cameras can't focus closer. Tap the text to focus on it, and hold still until the next screen opens. More light helps too. |
 | I can't choose 50 MP or more | Many phones keep their largest size for their own camera app. Scancade shows every size it gets, and 12 MP is plenty for a sharp page. If you want to use your phone's app instead, switch off **Live view** in **Settings**, or import the photo. |
 | The corners are wrong | Drag them before tapping **Next**, or later with **Edit › Corners**. |
+| "Photo … doesn't fit" on a large sheet | It has to show about a third of another photo. Remove it and take it again, closer to a part you have already, from the same height and with the phone held the same way. |
 | Some background still shows | Open the page, **Edit**, switch on **Remove background**. A table almost as white as the paper is hard to tell from it, so a darker one works best. |
 | A finger or a missing heading on a page saved with an older version | Open the page, tap **Edit**, check that **Remove background** is on, then tap **Save**. The page is measured again. |
 | A printed photo of a hand or an arm at the edge of the page disappears | It looks like a finger holding the page. Open the page, tap **Edit** and switch off **Remove background**. |

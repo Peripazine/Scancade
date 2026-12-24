@@ -21,7 +21,7 @@ import kotlin.math.roundToInt
  */
 object ImageProcessor {
 
-    /** Pages keep the size they have. This is only a limit for enormous pictures. */
+    /** Asks for a picture at full size. Only enormous ones are opened smaller than that, see [longestSideOpened]. */
     const val MAX_DIM = 6000
 
     /** The sizes that finding, cutting out and showing a page work with, from the thumbnail up. */
@@ -33,7 +33,7 @@ object ImageProcessor {
 
     /** Loads a picture at full size, or scaled so its longer side is exactly [maxDim] if it is bigger. */
     fun decode(path: Path, maxDim: Int = MAX_DIM): Raster = withMemory {
-        cache.get(path, maxDim.takeIf { it < MAX_DIM }) { atLeast -> PictureFiles.read(path, atLeast).fitting(MAX_DIM) }
+        cache.get(path, maxDim.takeIf { it < MAX_DIM }) { atLeast -> PictureFiles.read(path, atLeast).let { it.fitting(longestSideOpened(it.width, it.height)) } }
     }
 
     fun jpeg(picture: Raster, quality: Int = 90): ByteArray = withMemory { PictureFiles.jpeg(picture, quality) }
@@ -77,11 +77,12 @@ object ImageProcessor {
 
     /**
      * Where the page is in a photo. If it can't be seen, a frame that leans as much as the text does,
-     * and if the text doesn't lean either, null: on a computer most such pictures are pages already.
+     * and if the text doesn't lean either, null: on a computer most such pictures are pages already. If there is a
+     * frame [around] what is worth keeping, it is that one.
      */
-    fun findPage(path: Path): Corners? = withMemory {
+    fun findPage(path: Path, around: Corners? = null): Corners? = withMemory {
         val photo = decode(path, PHOTO_DIM)
-        PageFinder.find(photo.pixels, photo.width, photo.height) ?: run {
+        PageFinder.find(photo.pixels, photo.width, photo.height) ?: around ?: run {
             val slopes = textLines(path, Corners.WHOLE).map { line ->
                 Math.toDegrees(atan2((line.last().y - line.first().y) * photo.height, (line.last().x - line.first().x) * photo.width).toDouble()).toFloat()
             }.sorted()
@@ -132,7 +133,7 @@ object ImageProcessor {
     /** The size [flatten] gives a page, and the size of the photo it is cut from. The photo itself isn't opened. */
     fun flatSize(path: Path, shape: PageShape): Pair<Pair<Int, Int>, Pair<Int, Int>> {
         val (w, h) = sizeOf(path) ?: decode(path).let { it.width to it.height }
-        val k = min(1f, MAX_DIM / max(w, h).toFloat())
+        val k = longestSideOpened(w, h) / max(w, h).toFloat()
         val photo = (w * k).roundToInt().coerceAtLeast(1) to (h * k).roundToInt().coerceAtLeast(1)
         return flatSize(path, photo.first, photo.second, shape) to photo
     }

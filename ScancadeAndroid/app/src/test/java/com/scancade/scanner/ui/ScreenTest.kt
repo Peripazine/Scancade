@@ -58,10 +58,13 @@ abstract class ScreenTest {
         ui.waitForIdle()
     }
 
-    /** Waits up to 20 seconds. If that isn't enough, the error also says what was on the screen instead. */
-    private fun waitUntil(what: String, condition: () -> Boolean) {
+    /**
+     * Waits up to 20 seconds. If that isn't enough, the error also says what was on the screen instead. What the app does
+     * in the main thread only goes on when that is asked to come to rest, also while a test waits for something stored.
+     */
+    protected fun waitUntil(what: String, condition: () -> Boolean) {
         try {
-            ui.waitUntil(what, 20_000, condition)
+            ui.waitUntil(what, 20_000) { ui.waitForIdle(); condition() }
         } catch (e: ComposeTimeoutException) {
             throw AssertionError("${e.message} On the screen: ${onScreen()}", e)
         }

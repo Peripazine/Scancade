@@ -57,7 +57,8 @@ Response `200`, JSON:
 
 ```json
 { "app": "scancade-desktop", "v": 1, "name": "Office PC", "trusted": false,
-  "accepts": ["application/pdf", "image/jpeg", "image/png", "text/plain"] }
+  "accepts": ["application/pdf", "image/jpeg", "image/png", "text/plain",
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"] }
 ```
 
 `accepts` lists the kinds of file the desktop takes. Without it (before 0.6.0) those are PDF, JPG and
@@ -75,6 +76,7 @@ One file per request. Headers:
 | `Content-Length`  | exact length of the encrypted body (see below) |
 | `X-Scancade-Name`    | base64url of the UTF-8 file name, e.g. `Receipt - Golden Bakery - 18 Dec 2026.pdf` |
 | `X-Scancade-Mime`    | `application/pdf`, `image/jpeg`, `text/plain`, or another kind the desktop accepts (see `hello`) |
+| `X-Scancade-Type`    | optional, since 0.50: what the document is (`RECEIPT`, `INVOICE`, `ID_CARD`, `CONTRACT`, `LETTER`, `NOTES`, `OTHER` or `UNKNOWN`). The desktop ignores a word it doesn't know |
 | `X-Scancade-Size`    | plaintext size in bytes |
 | `X-Scancade-Nonce`   | base64url of an 8-byte random nonce prefix, new for every file |
 | `X-Scancade-Chunk`   | chunk size, always `1048576` in v1 |

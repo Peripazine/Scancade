@@ -8,6 +8,7 @@ import com.scancade.scanner.data.ScancadeDatabase
 import com.scancade.scanner.data.Settings
 import com.scancade.scanner.export.Exporter
 import com.scancade.scanner.export.PhoneDownloads
+import com.scancade.scanner.export.ReportMaker
 import com.scancade.scanner.idphoto.AndroidFaces
 import com.scancade.scanner.idphoto.FaceFinder
 import com.scancade.scanner.idphoto.SheetMaker
@@ -73,6 +74,7 @@ class AppContainer(
     val repository = DocumentRepository(database.dao(), files, settings, reader, alarms, Words(context)::get)
     val exporter = Exporter(files, reader)
     val sheetMaker = SheetMaker(files)
+    val reportMaker = ReportMaker(files, context.resources)
     val transfer = TransferClient()
     val version: String = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0"
     val updates = Updates(

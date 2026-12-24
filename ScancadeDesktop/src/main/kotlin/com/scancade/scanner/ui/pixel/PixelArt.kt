@@ -111,7 +111,9 @@ object PixelArt {
     }
 
     /** Where [scenery] puts the page, so the scan line can be drawn over it. */
-    class Scenery(val image: ImageBitmap, val pageX: Int, val pageY: Int)
+    class Scenery(val pixels: IntArray, val width: Int, val height: Int, val pageX: Int, val pageY: Int) {
+        val image: ImageBitmap by lazy { pixelsToImage(pixels, width, height) }
+    }
 
     /** The banner scene: a glowing night sky, mountains, and the robot about to scan a page. */
     fun scenery(width: Int, height: Int): Scenery {
@@ -156,6 +158,6 @@ object PixelArt {
         val pageY = ground + 2 - Page.height
         stamp(Page, pageX, pageY)
         stamp(Robot, robotX, ground + 2 - Robot.height)
-        return Scenery(pixelsToImage(pixels, width, height), pageX, pageY)
+        return Scenery(pixels, width, height, pageX, pageY)
     }
 }

@@ -1,5 +1,6 @@
 package com.scancade.scanner.desktop.edit
 
+import com.scancade.scanner.data.byName
 import com.scancade.scanner.desktop.KnownFolders
 import com.scancade.scanner.imaging.Exif
 import com.scancade.scanner.imaging.PictureFiles
@@ -63,36 +64,10 @@ object PictureFolders {
         return FolderContents(folder, folders.sortedWith(compareBy(byName) { it.fileName.toString() }), files)
     }
 
-    fun sorted(files: List<FoundFile>, byName: Boolean): List<FoundFile> {
-        val names = compareBy(this.byName, FoundFile::name)
-        return files.sortedWith(if (byName) names else compareByDescending(FoundFile::modified).then(names))
-    }
+    private val names = compareBy(byName, FoundFile::name)
 
-    /** As people sort: "Page 2" before "Page 10", and capitals don't matter. */
-    val byName: Comparator<String> = Comparator { a, b ->
-        var i = 0
-        var j = 0
-        while (i < a.length && j < b.length) {
-            if (a[i].isAsciiDigit() && b[j].isAsciiDigit()) {
-                val first = a.substring(i).takeWhile { it.isAsciiDigit() }
-                val second = b.substring(j).takeWhile { it.isAsciiDigit() }
-                val (x, y) = first.trimStart('0') to second.trimStart('0')
-                val order = if (x.length != y.length) x.length - y.length else x.compareTo(y)
-                if (order != 0) return@Comparator order
-                i += first.length
-                j += second.length
-            } else {
-                val order = a[i].lowercaseChar().compareTo(b[j].lowercaseChar())
-                if (order != 0) return@Comparator order
-                i++
-                j++
-            }
-        }
-        val rest = (a.length - i) - (b.length - j)
-        if (rest != 0) rest else a.compareTo(b)
-    }
-
-    private fun Char.isAsciiDigit() = this in '0'..'9'
+    fun sorted(files: List<FoundFile>, byName: Boolean): List<FoundFile> =
+        files.sortedWith(if (byName) names else compareByDescending(FoundFile::modified).then(names))
 
     /** The usual places for pictures, those that exist. [received] is where scans from the phone go. */
     fun places(received: Path): List<Place> = listOf(

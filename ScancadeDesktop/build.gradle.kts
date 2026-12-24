@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "com.scancade.scanner"
-version = "0.31.3"
+version = "0.40.0"
 
 dependencies {
     implementation(compose.desktop.currentOs)

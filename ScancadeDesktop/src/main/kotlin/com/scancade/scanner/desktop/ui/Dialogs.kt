@@ -9,6 +9,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.scancade.scanner.desktop.formatSize
 import com.scancade.scanner.desktop.plural
+import com.scancade.scanner.data.DocCategory
 import com.scancade.scanner.desktop.receive.ReceivedFile
 import com.scancade.scanner.ui.pixel.ButtonKind
 import com.scancade.scanner.ui.pixel.PixelButton
@@ -22,12 +23,13 @@ private const val NAMES_SHOWN = 4
 /** Something that needs a yes first. */
 sealed interface Confirm {
     data class Delete(val files: List<ReceivedFile>) : Confirm
-    data object ClearHistory : Confirm
+    /** All of it, or only the documents of one type. */
+    data class ClearHistory(val type: DocCategory? = null) : Confirm
 }
 
 /**
  * Asks before deleting a file or clearing the history. Esc or Cancel leaves everything as it was.
- * [recycle] says whether a deleted file goes to the Recycle Bin (it does on Windows 10 and 11).
+ * [historySize] is how many files would leave the list. [recycle] says whether a deleted file goes to the Recycle Bin (it does on Windows 10 and 11).
  */
 @Composable
 fun ConfirmDialog(confirm: Confirm, historySize: Int, recycle: Boolean, onConfirm: () -> Unit, onCancel: () -> Unit) {
@@ -60,8 +62,8 @@ fun ConfirmDialog(confirm: Confirm, historySize: Int, recycle: Boolean, onConfir
                 style = MaterialTheme.typography.bodyMedium,
             )
         }
-        Confirm.ClearHistory -> PixelDialog(
-            title = "Clear the history?",
+        is Confirm.ClearHistory -> PixelDialog(
+            title = if (confirm.type == null) "Clear the history?" else "Clear these from the history?",
             onDismiss = onCancel,
             icon = PixelIcons.Trash,
             iconTint = Px.Coral,
@@ -69,11 +71,12 @@ fun ConfirmDialog(confirm: Confirm, historySize: Int, recycle: Boolean, onConfir
             modifier = Modifier.widthIn(max = 460.dp),
             buttons = {
                 PixelButton("Cancel", onCancel, kind = ButtonKind.SECONDARY)
-                PixelButton("Clear history", onConfirm, icon = PixelIcons.Trash, kind = ButtonKind.DANGER)
+                PixelButton(if (confirm.type == null) "Clear history" else "Clear these", onConfirm, icon = PixelIcons.Trash, kind = ButtonKind.DANGER)
             },
         ) {
             Text(
-                "The list of ${plural(historySize, "file")} is emptied.",
+                if (confirm.type == null) "The list of ${plural(historySize, "file")} is emptied."
+                else "${plural(historySize, "file")} under ${confirm.type.label} ${if (historySize == 1) "leaves" else "leave"} the list. The other types stay on it.",
                 style = MaterialTheme.typography.bodyLarge,
             )
             Text(

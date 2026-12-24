@@ -36,23 +36,31 @@ class SharedCodeTest {
     fun pageEditingIsThePhonesOwn() {
         val shared = listOf(
             "BlackWhite", "Corners", "EvenLight", "FocusFixer", "MagicColor", "MoreFilters", "PageBend", "PageEdges",
-            "PageFilters", "PageFinder", "PageTones", "PaperColour", "ScreenSmoother", "SmoothGrid", "TextLines",
+            "PageFilters", "PageFinder", "PageLines", "PageSigns", "PageTones", "PaperColour", "ScreenSmoother", "SmoothGrid", "TextLines",
+            "LargeSheet", "SheetJoiner", "SheetPainter", "SheetPiece",
         )
         shared.forEach { same("imaging/$it.kt", "src/main/kotlin/com/scancade/scanner/imaging/$it.kt") }
-        // Every other file of the phone's imaging folder is its ImageProcessor, which the desktop has its own of.
+        // The others in the phone's imaging folder open and save its pictures, which the desktop does in its own way.
         val phoneOnly = File(phoneCode, "imaging").listFiles()!!.map { it.name.removeSuffix(".kt") }.toSet() - shared.toSet()
-        assertEquals(setOf("ImageProcessor"), phoneOnly, "the phone has new picture code that the desktop doesn't have yet")
+        assertEquals(setOf("ImageProcessor", "SheetWork"), phoneOnly, "the phone has new picture code that the desktop doesn't have yet")
     }
 
     @Test
     fun whatIsMadeOfThePagesIsThePhonesOwn() {
         val shared = listOf(
             "data/DocCategory", "export/JpegResolution", "export/PageLayouts", "export/Placement", "idphoto/PhotoFrame", "idphoto/SheetPlan",
-            "smart/DocAnalyzer", "smart/Misreading", "smart/SensitiveDataDetector", "smart/TextLayout", "smart/TitleFixer", "smart/WordList",
-            "ui/capture/PageOutline", "ui/capture/PageWatcher", "ui/idphoto/FrameDrawing", "ui/idphoto/SheetViews",
-            "ui/layout/EvenRows", "ui/layout/PaperSizeDialog", "ui/layout/PaperView", "ui/layout/PlacementEditor",
+            "smart/Dates", "smart/DocAnalyzer", "smart/Headings", "smart/Misreading", "smart/Readings", "smart/SensitiveDataDetector", "smart/TextLayout", "smart/TitleFixer", "smart/WordList", "smart/Words",
+            "ui/capture/CornerEditor", "ui/capture/PageOutline", "ui/capture/PageWatcher", "ui/capture/SheetBench", "ui/idphoto/FrameDrawing", "ui/idphoto/SheetViews",
+            "ui/layout/EvenRows", "ui/layout/PaperSizeDialog", "ui/layout/PaperView", "ui/layout/PlacementEditor", "data/ListOrder", "ui/pixel/Moving", "ui/pixel/PixelArt", "ui/pixel/PixelCalendar",
         )
         shared.forEach { same("$it.kt", "src/main/kotlin/com/scancade/scanner/$it.kt") }
+    }
+
+    @Test
+    fun expenseReportIsThePhonesOwn() {
+        val shared = File(phoneCode, "expenses").listFiles().orEmpty().map { "expenses/${it.name}" } + "ui/expenses/ExpenseViews.kt"
+        shared.forEach { same(it, "src/main/kotlin/com/scancade/scanner/$it") }
+        assertTrue(shared.size > 5, "the report's code was looked for")
     }
 
     @Test

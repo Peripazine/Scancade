@@ -1,6 +1,13 @@
 package com.scancade.scanner.desktop
 
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasScrollToNodeAction
@@ -11,10 +18,14 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.runSkikoComposeUiTest
+import com.scancade.scanner.data.DocCategory
 import com.scancade.scanner.desktop.receive.ReceivedFile
 import com.scancade.scanner.desktop.ui.ScancadeApp
 import kotlinx.coroutines.CoroutineScope
@@ -81,7 +92,7 @@ class AppFlowTest {
     }
 
     @Test
-    fun filesSentTogetherAreOneEntryThatUnfolds() = runComposeUiTest {
+    fun filesSentTogetherAreOneEntryThatUnfolds() = runSkikoComposeUiTest(Size(1024f, 1000f)) {
         arrive("Alone.pdf")
         model.onHello("Sample Test Phone")
         val names = listOf("Sample 1.pdf", "Sample 2.pdf", "Sample 3.pdf")
@@ -93,12 +104,12 @@ class AppFlowTest {
         setContent { ScancadeApp(model, null) }
 
         onNodeWithText("Sample 1.pdf and 2 more").assertExists()
-        onNodeWithText("4 files, newest first").assertExists()
+        onNodeWithText("4 files, newest first. Drag one to move it.").assertExists()
         onNodeWithText("Sample 2.pdf").assertDoesNotExist()
         onAllNodesWithContentDescription("Properties").assertCountEquals(1)
         onNodeWithText("Show files").performClick()
         for (name in names.take(2)) onNodeWithText(name).assertExists()
-        // The last one is further down.
+        // They may be further down.
         onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Sample 3.pdf"))
         onNodeWithText("Sample 3.pdf").assertExists()
         onNode(hasScrollToNodeAction()).performScrollToNode(hasText("Sample 1.pdf and 2 more"))
@@ -124,6 +135,244 @@ class AppFlowTest {
         waitUntil(timeoutMillis = 5_000) { mainClock.advanceTimeByFrame(); onAllNodesWithText("3 files are in the Recycle Bin.").fetchSemanticsNodes().isNotEmpty() }
         assertEquals(paths, recycled)
         assertEquals(listOf("Alone.pdf"), model.received.value.map { it.name })
+    }
+
+    /** Takes the row that says [name] to where [goal] is, with the mouse. */
+    private fun ComposeUiTest.drag(name: String, goal: Offset, before: () -> Unit = {}, after: () -> Unit = {}) {
+        val from = onNodeWithText(name).fetchSemanticsNode().boundsInRoot.center
+        // Near an edge the list goes on scrolling, so the clock must not wait for it to stop.
+        mainClock.autoAdvance = false
+        onAllNodes(isRoot())[0].performMouseInput { moveTo(from); press() }
+        for (step in 1..6) {
+            onAllNodes(isRoot())[0].performMouseInput { moveTo(from + (goal - from) * (step / 6f)) }
+            mainClock.advanceTimeByFrame()
+            waitForIdle()
+        }
+        before()
+        onAllNodes(isRoot())[0].performMouseInput { release() }
+        repeat(3) { mainClock.advanceTimeByFrame() }
+        waitForIdle()
+        // A message goes by itself after a while, and there is no while without this clock.
+        after()
+        mainClock.autoAdvance = true
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.place(name: String) = onNodeWithText(name).fetchSemanticsNode().boundsInRoot
+
+    private fun ComposeUiTest.shown(vararg names: String) = names.sortedBy { place(it).top }
+
+    @Test
+    fun sortingShowsTheStartOfTheHistory() = runComposeUiTest {
+        for (i in 1..8) arrive("Page $i.pdf")
+        setContent { ScancadeApp(model, null) }
+        fun sort(way: String) {
+            onNodeWithContentDescription("Sort").performClick()
+            onNodeWithText(way).performClick()
+        }
+        onNodeWithText("Page 8.pdf").assertIsDisplayed()
+        sort("Oldest first")
+        onNodeWithText("Page 1.pdf").assertIsDisplayed()
+        sort("Newest first")
+        onNodeWithText("Page 8.pdf").assertIsDisplayed()
+        sort("Your own order")
+        // At the lower edge the list scrolls by itself: far enough for the last place.
+        val from = place("Page 8.pdf").center
+        mainClock.autoAdvance = false
+        onAllNodes(isRoot())[0].performMouseInput { moveTo(from); press(); moveTo(from + Offset(0f, 40f)) }
+        val bottom = onNode(hasScrollToNodeAction()).fetchSemanticsNode().boundsInRoot.bottom
+        onAllNodes(isRoot())[0].performMouseInput { moveTo(Offset(from.x, bottom - 4f)) }
+        // Longer than it takes for eight rows.
+        repeat(240) { mainClock.advanceTimeByFrame() }
+        onAllNodes(isRoot())[0].performMouseInput { release() }
+        mainClock.autoAdvance = true
+        waitForIdle()
+        assertEquals("Page 8.pdf", model.received.value.associateBy { it.entryId }.getValue(model.ownOrder.value.last()).name)
+        assertEquals(8, model.ownOrder.value.distinct().size)
+    }
+
+    @Test
+    fun theHistoryIsSortedAndDragged() = runSkikoComposeUiTest(Size(1100f, 1300f)) {
+        arrive("Page 10.pdf")
+        arrive("page 2.pdf")
+        arrive("Letter.pdf")
+        model.onHello("Sample Test Phone")
+        for (name in listOf("Album 1.pdf", "Album 2.pdf")) {
+            val path = Files.write(inbox.resolve(name), MadeUpScans.pdf("Made-up $name"))
+            model.onFileSaved(ReceivedFile(name, path, Files.size(path), "application/pdf", "Sample Test Phone", Instant.now()))
+        }
+        setContent { ScancadeApp(model, null) }
+        val album = "Album 1.pdf and 1 more"
+        val all = arrayOf("Page 10.pdf", "page 2.pdf", "Letter.pdf", album)
+        assertEquals(listOf(album, "Letter.pdf", "page 2.pdf", "Page 10.pdf"), shown(*all))
+        onNodeWithContentDescription("Sort").performClick()
+        onNodeWithText("Newest first").assertIsSelected()
+        onNodeWithText("Name, A to Z").performClick()
+        onNodeWithText("5 files, by name. Drag one to move it.").assertExists()
+        assertEquals(listOf(album, "Letter.pdf", "page 2.pdf", "Page 10.pdf"), shown(*all))
+        onNodeWithContentDescription("Sort").performClick()
+        onNodeWithText("Oldest first").performClick()
+        assertEquals(listOf("Page 10.pdf", "page 2.pdf", "Letter.pdf", album), shown(*all))
+
+        // Shown one by one, the files of an entry go with it.
+        onNodeWithText("Show files").performClick()
+        onNodeWithText("Album 2.pdf").assertExists()
+        drag(album, place("page 2.pdf").center, before = { onNodeWithText("Album 2.pdf").assertDoesNotExist() }) {
+            onNodeWithText("5 files, in your own order. Drag one to move it.").assertExists()
+            assertEquals(listOf("Page 10.pdf", album, "Album 2.pdf", "page 2.pdf", "Letter.pdf"), shown("Album 2.pdf", *all))
+            onNodeWithText("own order now", substring = true).assertDoesNotExist()
+        }
+        onNodeWithText("Hide files").performClick()
+
+        // Their own order begins as the one that is there.
+        model.arrange(emptyList())
+        onNodeWithContentDescription("Sort").performClick()
+        onNodeWithText("Oldest first").performClick()
+        onNodeWithContentDescription("Sort").performClick()
+        onNodeWithText("Your own order").performClick()
+        assertEquals(listOf("Page 10.pdf", "page 2.pdf", "Letter.pdf", album), shown(*all))
+        drag("Page 10.pdf", place("Letter.pdf").center)
+        assertEquals(listOf("page 2.pdf", "Letter.pdf", "Page 10.pdf", album), shown(*all))
+        // A click on a button is no drag, not even a shaky one, and moves nothing.
+        val trash = onAllNodesWithContentDescription("Delete")[0].fetchSemanticsNode().boundsInRoot.center
+        onAllNodes(isRoot())[0].performMouseInput { moveTo(trash); press(); moveTo(trash + Offset(3f, 2f)); release() }
+        onNodeWithText("Delete this file?").assertExists()
+        onNodeWithText("Cancel").performClick()
+        onNodeWithContentDescription("Sort").performClick()
+        onNodeWithText("Newest first").performClick()
+        arrive("New.pdf")
+        waitForIdle()
+        onNodeWithContentDescription("Sort").performClick()
+        onNodeWithText("Your own order").performClick()
+        assertEquals("what is new comes first", listOf("New.pdf", "page 2.pdf", "Letter.pdf", "Page 10.pdf", album), shown("New.pdf", *all))
+        val saved = SettingsStore(home.resolve("settings.properties")).load().prefs
+        assertEquals(HistoryOrder.OWN, saved.historyOrder)
+        val again = HistoryStore(home.resolve("history.json"))
+        assertEquals("also after a restart", listOf("New.pdf", "page 2.pdf", "Letter.pdf", "Page 10.pdf", album),
+            HistoryOrder.OWN.sort(entriesOf(again.load()), again.loadOrder(), inbox).map { if (it.isGroup) it.title(inbox) else it.files.single().name })
+    }
+
+    /** A made-up file of a known type, as phones from 0.50 on send it. */
+    private fun arrive(name: String, type: DocCategory): ReceivedFile {
+        val path = Files.write(inbox.resolve(name), MadeUpScans.pdf("Made-up $name"))
+        model.onHello("Sample Test Phone")
+        model.onFileSaved(ReceivedFile(name, path, Files.size(path), "application/pdf", "Sample Test Phone", Instant.now(), type = type))
+        return model.received.value.first()
+    }
+
+    private fun ComposeUiTest.press(chip: String) = onNode(hasText(chip) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)).performClick()
+
+    @Test
+    fun theHistoryShowsOneTypeOfDocument() = runSkikoComposeUiTest(Size(1100f, 1300f)) {
+        arrive("Shop A.pdf", DocCategory.RECEIPT)
+        arrive("Electricity.pdf", DocCategory.INVOICE)
+        arrive("Shop B.pdf", DocCategory.RECEIPT)
+        arrive("Riddle.pdf")
+        arrive("Shop C.pdf", DocCategory.RECEIPT)
+        setContent { ScancadeApp(model, null) }
+        for (type in listOf("All") + DocCategory.entries.map { it.label }) onNode(hasText(type) and SemanticsMatcher.keyIsDefined(SemanticsProperties.Selected)).assertExists()
+
+        press("Receipt")
+        onNodeWithText("3 of 5 files, newest first. Drag one to move it.").assertExists()
+        onNodeWithText("Electricity.pdf").assertDoesNotExist()
+        // The others stay where they are when these are moved.
+        drag("Shop C.pdf", place("Shop A.pdf").center)
+        assertEquals(listOf("Shop B.pdf", "Shop A.pdf", "Shop C.pdf"), shown("Shop A.pdf", "Shop B.pdf", "Shop C.pdf"))
+        press("All")
+        assertEquals(listOf("Shop B.pdf", "Riddle.pdf", "Shop A.pdf", "Electricity.pdf", "Shop C.pdf"),
+            shown("Shop A.pdf", "Shop B.pdf", "Shop C.pdf", "Riddle.pdf", "Electricity.pdf"))
+
+        // Nothing under a type yet: the user puts something there.
+        press("Contract")
+        onNodeWithText("Nothing under Contract").assertExists()
+        onNodeWithText("Clear these").assertIsNotEnabled()
+        press("Unrecognized")
+        onNodeWithContentDescription("Unrecognized: change the type").performClick()
+        onAllNodesWithText("Contract")[1].performClick()
+        onNodeWithText("Riddle.pdf").assertDoesNotExist()
+        onNodeWithText("Nothing under Unrecognized").assertExists()
+        press("Contract")
+        onNodeWithText("Riddle.pdf").assertExists()
+        assertEquals("also after a restart", DocCategory.CONTRACT, HistoryStore(home.resolve("history.json")).load().first { it.name == "Riddle.pdf" }.type)
+
+        // The picture of its type is a button, but an entry can be dragged by it as well.
+        press("All")
+        val grip = onNodeWithContentDescription("Contract: change the type").fetchSemanticsNode().boundsInRoot.center
+        mainClock.autoAdvance = false
+        for (y in listOf(0f, 0.3f, 0.6f, 1f)) {
+            onAllNodes(isRoot())[0].performMouseInput { moveTo(grip + Offset(0f, (place("Shop B.pdf").center.y - grip.y) * y)); if (y == 0f) press() }
+            mainClock.advanceTimeByFrame()
+        }
+        onAllNodes(isRoot())[0].performMouseInput { release() }
+        repeat(3) { mainClock.advanceTimeByFrame() }
+        mainClock.autoAdvance = true
+        waitForIdle()
+        assertEquals(listOf("Riddle.pdf", "Shop B.pdf"), shown("Shop B.pdf", "Riddle.pdf"))
+        onAllNodesWithText("Notes").assertCountEquals(1)
+
+        // Only what is shown leaves the list.
+        press("Receipt")
+        onNodeWithText("Clear these").performClick()
+        onNodeWithText("3 files under Receipt leave the list. The other types stay on it.").assertExists()
+        onAllNodesWithText("Clear these").onLast().performClick()
+        assertEquals(setOf("Riddle.pdf", "Electricity.pdf"), model.received.value.map { it.name }.toSet())
+        assertTrue("the files stay", Files.exists(inbox.resolve("Shop A.pdf")))
+
+        // What has just come is never hidden by the choice of a type.
+        press("Invoice")
+        arrive("New letter.pdf", DocCategory.LETTER)
+        waitForIdle()
+        onNodeWithText("New letter.pdf").assertExists()
+        onNodeWithText("3 files, in your own order. Drag one to move it.").assertExists()
+        press("Letter")
+        arrive("Another.pdf", DocCategory.LETTER)
+        waitForIdle()
+        onNodeWithText("2 of 4 files, in your own order. Drag one to move it.").assertExists()
+        // Deleting the newest one doesn't change the choice.
+        model.forget(listOf(model.received.value.first()))
+        waitForIdle()
+        onNodeWithText("1 of 3 files, in your own order. Drag one to move it.").assertExists()
+    }
+
+    /** In the smallest window there is no room for all the buttons: a menu takes their place. */
+    @Test
+    fun aLowWindowHasTheTypesInAMenu() = runSkikoComposeUiTest(Size(886f, 602f)) {
+        arrive("Shop A.pdf", DocCategory.RECEIPT)
+        arrive("Electricity.pdf", DocCategory.INVOICE)
+        setContent { ScancadeApp(model, null) }
+        onNodeWithText("Electricity.pdf").assertIsDisplayed()
+        onNodeWithContentDescription("Show: All").performClick()
+        onNodeWithText("Receipt").performClick()
+        onNodeWithText("Shop A.pdf").assertIsDisplayed()
+        onNodeWithText("Electricity.pdf").assertDoesNotExist()
+        onNodeWithContentDescription("Clear these").performClick()
+        onNodeWithText("1 file under Receipt leaves the list. The other types stay on it.").assertExists()
+        onNodeWithText("Clear these").performClick()
+        onNodeWithText("Nothing under Receipt").assertExists()
+        onNodeWithContentDescription("Show: Receipt").performClick()
+        onNodeWithText("All").performClick()
+        onNodeWithText("Electricity.pdf").assertIsDisplayed()
+    }
+
+    @Test
+    fun filesOfSeveralTypesThatCameTogether() = runSkikoComposeUiTest(Size(1100f, 1300f)) {
+        model.onHello("Sample Test Phone")
+        for ((name, type) in listOf("One.pdf" to DocCategory.RECEIPT, "Two.pdf" to DocCategory.NOTES, "Three.pdf" to DocCategory.NOTES)) {
+            val path = Files.write(inbox.resolve(name), MadeUpScans.pdf("Made-up $name"))
+            model.onFileSaved(ReceivedFile(name, path, Files.size(path), "application/pdf", "Sample Test Phone", Instant.now(), type = type))
+        }
+        setContent { ScancadeApp(model, null) }
+        onNodeWithContentDescription("Several types: change the type").assertExists()
+        press("Notes")
+        onNodeWithText("Two.pdf and 1 more").assertExists()
+        // What is pressed now is only for those that are shown.
+        onNodeWithContentDescription("Delete all 2").assertExists()
+        onNodeWithContentDescription("Notes: change the type").performClick()
+        onAllNodesWithText("Letter")[1].performClick()
+        assertEquals(listOf(DocCategory.RECEIPT, DocCategory.LETTER, DocCategory.LETTER), model.received.value.sortedBy { it.receivedAt }.map { it.type })
+        press("Receipt")
+        onNodeWithText("One.pdf").assertExists()
+        onNodeWithText("Show files").assertDoesNotExist()
     }
 
     @Test
@@ -173,20 +422,23 @@ class AppFlowTest {
     }
 
     @Test
-    fun oneEntryCanBeClearedAndItsFilesStay() = runComposeUiTest {
+    fun oneEntryCanBeClearedAndItsFilesStay() = runSkikoComposeUiTest(Size(1024f, 1000f)) {
         val files = listOf(arrive("Sample A.pdf"), arrive("Sample B.pdf"), arrive("Sample C.pdf"))
-        setContent { ScancadeApp(model, null) }
+        // Not the real time: a busy computer can take longer between two clicks than a double click may.
+        var time = 1_000_000_000L
+        setContent { ScancadeApp(model, null, clock = { time }) }
         val clear = "Clear from history (the file stays)"
         onAllNodesWithContentDescription(clear).assertCountEquals(3)
         mainClock.autoAdvance = false
         onAllNodesWithContentDescription(clear)[0].performClick()
         mainClock.advanceTimeByFrame()
         // The other half of a double click finds the next entry in the same place.
+        time += 200_000_000
         onAllNodesWithContentDescription(clear)[0].performClick()
         mainClock.advanceTimeByFrame()
         assertEquals(listOf("Sample B.pdf", "Sample A.pdf"), model.received.value.map { it.name })
         onNodeWithText("\"Sample C.pdf\" is off the list. The file stays in the folder.").assertExists()
-        Thread.sleep(550)
+        time += 550_000_000
         onAllNodesWithContentDescription(clear)[0].performClick()
         mainClock.advanceTimeByFrame()
         assertEquals(listOf("Sample A.pdf"), model.received.value.map { it.name })
@@ -252,7 +504,7 @@ class AppFlowTest {
     }
 
     @Test
-    fun aFileDeletedInExplorerLeavesTheScreen() = runComposeUiTest {
+    fun aFileDeletedInExplorerLeavesTheScreen() = runSkikoComposeUiTest(Size(1024f, 1000f)) {
         val gone = arrive("Deleted in Explorer.pdf")
         arrive("Stays.pdf")
         setContent { ScancadeApp(model, null) }
@@ -261,7 +513,7 @@ class AppFlowTest {
         Files.delete(gone.path)
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Deleted in Explorer.pdf").fetchSemanticsNodes().isEmpty() }
         onNodeWithText("Stays.pdf").assertExists()
-        onNodeWithText("1 file, newest first").assertExists()
+        onNodeWithText("1 file, newest first. Drag one to move it.").assertExists()
     }
 
     @Test
@@ -305,8 +557,8 @@ class AppFlowTest {
             })
         }
         mainClock.autoAdvance = false
-        onNodeWithText("Import pictures").performClick()
-        onNodeWithText("Import pictures").performClick()
+        onNodeWithText("Import").performClick()
+        onNodeWithText("Import").performClick()
         val end = System.currentTimeMillis() + 1_500
         while (System.currentTimeMillis() < end) Thread.sleep(20)
         assertEquals(1, asked)

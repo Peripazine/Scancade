@@ -2,6 +2,7 @@ package com.scancade.scanner.ui
 
 import android.os.Build
 import android.view.View
+import android.view.WindowManager
 import androidx.activity.ComponentDialog
 import androidx.activity.addCallback
 import androidx.compose.foundation.background
@@ -67,6 +68,9 @@ private class FullScreenWindow(owner: View, parent: CompositionContext, name: St
     init {
         window?.let {
             WindowCompat.setDecorFitsSystemWindows(it, false)
+            // Older phones don't say how high the keyboard is without this.
+            @Suppress("DEPRECATION")
+            it.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
             if (Build.VERSION.SDK_INT >= 29) it.isNavigationBarContrastEnforced = false
         }
         view.setTag(androidx.compose.ui.R.id.compose_view_saveable_id_tag, name)

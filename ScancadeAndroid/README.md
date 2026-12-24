@@ -19,6 +19,8 @@ No account, no server, no ads, no watermark.
 | Take the photo in full size, then crop (corners are found for you, also the round ones of an ID), straighten, turn upright by itself, and pick a filter with a live preview | `ui/capture` + `imaging/PageFinder`; the text on a page tells which way up it goes |
 | Pages come out like flat paper: in their real proportions (A4, letter, long bond and cards exactly) however the phone was tilted, and curved paper is flattened; *Flatten page* switches that off | `imaging/PageBend` works out the shape from the corners, the camera's focal length, the curve of the paper's sides and its lines of text (`imaging/TextLines`) |
 | Remove background: hides what shows around curled, torn or crooked paper and the round corners of cards, on new scans and (with *Edit*) on saved ones; it can be switched off again | `imaging/PageEdges` follows the background's colour inwards from around the page. It divides the page into areas of one colour first, so print that touches the background is told apart from it as a whole; fingers are found by their colour and shape. The page as scanned is always kept |
+| A corner is shown three times larger while it is moved; a button switches that off | `ui/capture/CornerEditor`, the same file in the desktop app |
+| Large sheets: up to 20 overlapping photos of a poster, plan or drawing become one page | `imaging/SheetPiece` finds marks in each photo, `SheetJoiner` compares them and works out where each photo lies, `SheetPainter` joins them at full size, one photo in memory at a time; `ui/capture/LargeSheetScreen` |
 | Import photos taken earlier and turn them into scans the same way | Android photo picker |
 | Optional auto capture (off by default, under Settings) | ML Kit Document Scanner (Google Play services) |
 | Multi-page documents, add pages later, reorder, delete | Document screen (long-press a page) |
@@ -26,7 +28,8 @@ No account, no server, no ads, no watermark.
 | IDs and cards keep their own colours; photos of a screen lose their stripes, and dark pages stay readable | `imaging/PageTones` tells cards and dark pages from white paper, `imaging/ScreenSmoother` takes out the stripes, `imaging/PageFilters` puts the steps together |
 | Reduces the blur of photos that are a little out of focus, and says so before you save | `imaging/FocusFixer` measures how wide the sharpest edges are; sharp pages are left alone, and strong blur can't be undone |
 | Edit a saved page later: change the filter, remove the background, flatten curved paper, move the corners (Corners button); leaving with changes asks whether to save them | `PageScreen` opens `CropScreen` on the page as saved; `DocumentRepository.reshape` cuts it again only when the corners or the bend changed (the full camera photo isn't kept, so what is cut off stays cut off) |
-| Hold a scan in the list to open, rename, see its properties or delete it | `LibraryScreen` |
+| The scans as large pictures or as a list; hold one to select several, then set their type or delete them, or rename one or see its properties | `LibraryScreen` |
+| Sorting the scans by name or date, or by dragging them into an order of one's own, in every type | `ScanOrder`, `ListOrder`, `Moving` |
 | OCR text: copy, share | ML Kit Text Recognition, bundled model, works offline |
 | Export PDF, JPG, PNG, TXT in full quality or as a smaller file, and share to any app | `Exporter` + system share sheet |
 | Download scans, IDs, print sheets and expenses to *Downloads › Scancade*; several pictures get a folder, and nothing there is replaced | `export/PhoneDownloads`: MediaStore, which needs no permission; Android 8 and 9 write the files themselves and ask once (`WRITE_EXTERNAL_STORAGE`, limited to those versions). A download is finished even if its screen is closed |
@@ -54,9 +57,9 @@ No account, no server, no ads, no watermark.
 4. **Expiry and due-date reminders.** Spots "valid until", "expires" and "due" dates on IDs,
    licences, bills and warranties, and offers a one-tap reminder (a month before expiry, three
    days before a due date). Reminders survive reboots (WorkManager).
-5. **Receipts to an expense spreadsheet.** Pulls merchant, date, total and currency from
-   receipts and invoices. Choose the *Invoice* filter on the home screen, then *Expenses › Download* or *Share*; the CSV file
-   opens in Excel or Google Sheets.
+5. **Receipts to an expense report.** Pulls merchant, date, total and currency from receipts and invoices, lets you correct
+   them, and makes an Excel file or a PDF with totals and charts. Choose the *Receipt* or *Invoice* filter on the home screen, then
+   *Make a report*.
 6. **Search inside every scan.** Full-text search over the OCR text of all pages, offline.
 7. **Read aloud.** Any page's text can be read with the phone's text-to-speech.
 8. **Send to computer by QR code.** Scan a QR code on the computer and files go
@@ -174,8 +177,9 @@ app/src/main/java/com/scancade/scanner/
   data/        Room entities + DAO, file storage, settings, DocumentRepository (core operations)
   imaging/     Filters, finding and cutting out the page, rotation, decoding
   ocr/         ML Kit text recognition wrapper
-  smart/       DocAnalyzer (type, name, dates, totals), TitleFixer (misread words), SensitiveDataDetector   <- pure Kotlin
-  export/      JpegPdfWriter (searchable PDF), PaperSize, Exporter (redaction, JPG/PNG/TXT/CSV), sharing
+  smart/       DocAnalyzer (type, name, totals), Dates (what each date is, and corrections), TitleFixer (misread words), SensitiveDataDetector   <- pure Kotlin
+  export/      JpegPdfWriter (searchable PDF), PaperSize, Exporter (redaction, JPG/PNG/TXT), ReportMaker, sharing
+  expenses/    Expense reports: adding up, ReportPages (the pages), PixelPdf, ReportWorkbook (Excel)   <- pure Kotlin, also in the desktop app
   idphoto/     ID photos: sizes and sheet layout, framing, finding the face, making the files
   update/      Updates: the daily look for a newer version, and which news to show. UpdateDownload: gets it and checks its signature. News: reads whats-new.txt (the desktop app has the same files)
   transfer/    PairingInfo (QR payload), TransferCrypto (chunked AES-GCM), TransferClient
@@ -203,6 +207,12 @@ compares each other word of a title with the 51,500 words of `assets/words.txt`:
 - A word that is still unreadable is left out, and a line that is mostly unreadable is skipped. The shop on a
   receipt is only corrected for small slips, because shops are often names no list has.
 
+Only the languages chosen in Settings count, at first English. A word that is right in one of the others is left as it is.
+
+**Finding the title.** `Headings` weighs the size of the letters, the place on the page and the words of each line, so that a
+heading wins over an address, a slogan or a number. A page whose words the reader isn't sure of is read a second time
+from an enlarged picture with the shadows taken out, and `Readings` keeps the better of the two.
+
 On 731 made-up handwritten titles read by a phone, 80% of the words come out right instead of 63%, and clearly
 printed ones stay as they are. It is a guess all the same: very bad handwriting can still give a wrong word.
 
@@ -227,8 +237,8 @@ services themselves aren't open source; their entry links to Google's terms.
 
 ## Roadmap
 
-The main plans are in the [front page's roadmap](../README.md#roadmap): large sheets, books, scans to Excel and Word, and
-a better expenses spreadsheet. The ideas below come on top of those.
+The main plans are in the [front page's roadmap](../README.md#roadmap): books, and scans to Excel and Word.
+The ideas below come on top of those.
 
 **Desktop app.** Done for Windows (`../ScancadeDesktop`): receives scans and edits pages. Later:
 send files from the computer to the phone.

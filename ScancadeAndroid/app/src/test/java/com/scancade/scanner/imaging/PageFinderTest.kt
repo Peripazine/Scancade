@@ -1,6 +1,8 @@
 package com.scancade.scanner.imaging
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.Random
@@ -159,5 +161,92 @@ class PageFinderTest {
             }
         }
         for (table in listOf(wood, blue, rgb(40, 40, 42))) assertFound("curled receipt", receipt, table, percent = 2.0, degrees = 1.5)
+    }
+
+    /** Its top or bottom isn't a straight line then, but the corners are where they were. */
+    @Test
+    fun findsTheCornersOfAPageWithOneCurledEnd() {
+        for (ends in listOf(48 to 0, 0 to 48, 30 to 30)) {
+            val page = Thing(480f, 680f, 3.0) { x, y ->
+                val bent = sin(PI * x / 480)
+                when {
+                    y < ends.first * bent || y > 680 - ends.second * bent -> null
+                    x in 60f..400f && y in 90f..600f && y % 24 < 8 && x % 9 < 6 -> rgb(50, 50, 55)
+                    else -> rgb(248, 248, 245)
+                }
+            }
+            for (table in listOf(wood, blue, rgb(110, 120, 110))) assertFound("page curled by $ends", page, table, percent = 2.0, degrees = 1.5)
+        }
+    }
+
+    /** The banner is another colour than the rest of the page, but belongs to it. */
+    @Test
+    fun aColouredBannerIsPartOfThePage() {
+        val page = Thing(460f, 660f, -6.0) { x, y ->
+            when {
+                y < 120 -> rgb(40, 70, 150)
+                x in 50f..380f && y > 170 && y < 600 && y % 24 < 8 && x % 9 < 6 -> rgb(50, 50, 55)
+                else -> rgb(246, 246, 244)
+            }
+        }
+        for (table in listOf(wood, cream, rgb(110, 120, 110))) assertFound("page with a banner", page, table)
+    }
+
+    /** Held too close, the page goes on beyond the photo: it ends at the photo's own rim then, and nothing of it is trimmed. */
+    @Test
+    fun aPageThatRunsOffThePhotoEndsAtItsRim() {
+        val page = Thing(520f, 1300f, 0.0) { x, y -> if (x in 50f..420f && y > 330 && y % 24 < 8 && x % 9 < 6) rgb(50, 50, 55) else rgb(248, 248, 246) }
+        // Its upper part is covered, so that it has an edge at the top.
+        for (table in listOf(wood, blue)) {
+            val (all, empty) = photo(table, page) to photo(table, Thing(1f, 1f, 0.0) { _, _ -> null })
+            val pixels = IntArray(w * h) { i -> if (i / w < 200) empty[i] else all[i] }
+            for ((how, found) in listOf("photo" to PageFinder.find(pixels, w, h), "live" to PageFinder.follow(pixels, w, h, before = null))) {
+                assertNotNull("$how: not found", found)
+                val corners = found!!.list
+                assertEquals(how, 1f, corners[2].y, 0f)
+                assertEquals(how, 1f, corners[3].y, 0f)
+                assertEquals(how, 200f, corners[0].y * h, 6f)
+                assertEquals(how, 200f, corners[1].y * h, 6f)
+                assertEquals(how, 100f, corners[3].x * w, 6f)
+                assertEquals(how, 620f, corners[2].x * w, 6f)
+            }
+        }
+    }
+
+    /** Tiles and planks have straight lines and corners as well. */
+    @Test
+    fun anEmptyTableIsNoPage() {
+        val nothing = Thing(1f, 1f, 0.0) { _, _ -> null }
+        val tables = listOf<Pair<String, (Float, Float) -> Int>>(
+            "tiles" to { x, y -> if ((x + y * .1f) % 230 < 6 || (y - x * .1f + 100) % 230 < 6) rgb(150, 145, 140) else rgb(205, 200, 192) },
+            "planks" to { x, y -> if ((x + y * .05f) % 120 < 4) rgb(90, 60, 40) else rgb(145 + (x / 120).toInt() % 3 * 8, 98, 66) },
+            "stripes" to { x, y -> if ((x + y * .3f) % 90 < 45) rgb(190, 60, 60) else rgb(235, 230, 225) },
+        )
+        for ((name, look) in tables) {
+            val pixels = photo(wood, nothing, look)
+            assertNull(name, PageFinder.find(pixels, w, h))
+            assertNull("$name, live", PageFinder.follow(pixels, w, h, before = null))
+        }
+    }
+
+    /** Whatever is in the photo, and however small or narrow it is: a shape or none, but never an error. */
+    @Test
+    fun copesWithAnyPhoto() {
+        val random = Random(11)
+        val sizes = listOf(1 to 1, 2 to 3, 9 to 9, 1 to 400, 400 to 2, 12 to 700, 960 to 31, 97 to 130, 240 to 240)
+        for ((wide, tall) in sizes) for (kind in 0..3) {
+            val pixels = IntArray(wide * tall) { i ->
+                when (kind) {
+                    0 -> random.nextInt() or (0xFF shl 24)
+                    1 -> if (i % wide > wide / 3 && i / wide > tall / 3) rgb(250, 250, 250) else rgb(20, 20, 20)
+                    2 -> if ((i % wide / 5 + i / wide / 5) % 2 == 0) rgb(255, 255, 255) else rgb(0, 0, 0)
+                    else -> rgb(128, 128, 128)
+                }
+            }
+            val before = Corners.of(listOf(Spot(0f, 0f), Spot(1f, 0f), Spot(1f, 1f), Spot(0f, 1f)))
+            for (found in listOf(PageFinder.find(pixels, wide, tall), PageFinder.follow(pixels, wide, tall, before))) {
+                found?.list?.forEach { assertTrue("$wide x $tall, $kind: $it", it.x in 0f..1f && it.y in 0f..1f) }
+            }
+        }
     }
 }

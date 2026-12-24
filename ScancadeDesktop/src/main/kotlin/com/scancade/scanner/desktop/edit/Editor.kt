@@ -32,6 +32,7 @@ import com.scancade.scanner.smart.OcrWord
 import com.scancade.scanner.smart.SensitiveDataDetector
 import com.scancade.scanner.smart.SensitiveType
 import com.scancade.scanner.smart.SensitiveWords
+import com.scancade.scanner.smart.PageText
 import com.scancade.scanner.smart.TextLayout
 import java.io.IOException
 import java.nio.file.Files
@@ -123,6 +124,8 @@ class Editor(
     val isId: Boolean = false,
     /** The name offered says nothing about the pages, so that one from their text is better. */
     val isUnnamed: Boolean = false,
+    /** What the document is, if somebody has said so already. */
+    val type: DocCategory? = null,
     /** Null where the text on pages can't be read. */
     private val reader: PageReader? = null,
 ) {
@@ -277,14 +280,17 @@ class Editor(
         }
     }.value
 
+    /** What is written on these pages, without those that can't be read. */
+    fun read(pages: List<EditPage>): List<PageText> =
+        pages.mapNotNull { page -> runCatching { TextLayout.read(textOf(page).lines) }.getOrNull() }.filter { it.text.isNotBlank() }
+
     /** What the text on the first pages says about them. */
     class FromText(val name: String?, val isId: Boolean)
 
     /** A name from what is written on the first pages, as the phone gives its scans, and whether they are an ID; null if there is nothing to go by. */
     fun readFirstPages(): FromText? {
         if (reader == null) return null
-        val first = pages.toList().take(3).filter { it.looked }
-        val texts = first.mapNotNull { page -> runCatching { TextLayout.read(textOf(page).lines) }.getOrNull() }.filter { it.text.isNotBlank() }
+        val texts = read(pages.toList().take(3).filter { it.looked })
         if (texts.isEmpty()) return null
         val found = DocAnalyzer.analyze(texts, knownType = DocCategory.ID_CARD.takeIf { isId })
         val name = found.suggestedTitle?.replace(" · ", " - ")?.replace(" / ", " ")?.trim()?.takeIf { it.isNotEmpty() }

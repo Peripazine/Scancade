@@ -5,6 +5,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Rect
+import com.scancade.scanner.data.DocCategory
 import com.scancade.scanner.data.FileStore
 import com.scancade.scanner.export.ExportFormat
 import com.scancade.scanner.export.ExportResult
@@ -43,7 +44,7 @@ class SheetMaker(private val files: FileStore) {
                             File(folder, if (sheets.size == 1) "$name.jpg" else "${name}_${i + 1}.jpg").also { writeJpg(it, sheet, pictures) }
                         }
                     }
-                    ExportResult(made, if (format == ExportFormat.PDF) format.mime else ExportFormat.JPEG.mime, 0)
+                    ExportResult(made, if (format == ExportFormat.PDF) format.mime else ExportFormat.JPEG.mime, 0, DocCategory.ID_CARD)
                 } finally {
                     head.recycle()
                 }

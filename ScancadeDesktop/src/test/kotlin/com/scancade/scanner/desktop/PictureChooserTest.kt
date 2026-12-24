@@ -103,7 +103,7 @@ class PictureChooserTest {
     @Test
     fun namesAreSortedAsPeopleDo() {
         val names = listOf("a", "A1", "a01", "a2", "a10", "b", "IMG_9", "IMG_10", "IMG_100000000000000000000", "Ñ")
-        val order = PictureFolders.byName
+        val order = com.scancade.scanner.data.byName
         assertEquals(names, names.shuffled(java.util.Random(3)).sortedWith(order).let { sorted -> if (sorted.indexOf("a01") < sorted.indexOf("A1")) sorted.map { if (it == "a01") "A1" else if (it == "A1") "a01" else it } else sorted })
         // Sorting breaks if the order contradicts itself anywhere.
         for (a in names) for (b in names) {
@@ -307,8 +307,8 @@ class PictureChooserTest {
         val model = ReceiverModel(settings, HistoryStore(root.resolve("history.json")), scope, loopbackOnly = true)
         try {
             setContent { ScancadeApp(model, null, windowsChooser = { emptyList() }, newWorkFolder = { root.resolve("work") }) }
-            waitFor("Import pictures")
-            onNodeWithText("Import pictures").performClick()
+            waitFor("Import")
+            onNodeWithText("Import").performClick()
             waitFor("Beach.jpg")
             onNodeWithText("Windows' window").performClick()
             waitForIdle()

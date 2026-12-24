@@ -1,14 +1,12 @@
 package com.scancade.scanner.ui.capture
 
 import android.annotation.SuppressLint
+import android.app.ActivityManager
 import android.graphics.Bitmap
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,20 +26,19 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.scancade.scanner.data.PageFilter
 import com.scancade.scanner.data.reason
 import com.scancade.scanner.imaging.Corners
@@ -50,6 +47,7 @@ import com.scancade.scanner.imaging.PageEdges
 import com.scancade.scanner.imaging.PageShape
 import com.scancade.scanner.imaging.Spot
 import com.scancade.scanner.ocr.TextReader
+import com.scancade.scanner.ui.appContainer
 import com.scancade.scanner.ui.pixel.ButtonKind
 import com.scancade.scanner.ui.pixel.PixelButton
 import com.scancade.scanner.ui.pixel.PixelChip
@@ -65,7 +63,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
-import kotlin.math.min
 
 internal val cornersSaver = listSaver<Corners?, Float>(
     save = { corners -> corners?.list.orEmpty().flatMap { listOf(it.x, it.y) } },
@@ -114,6 +111,9 @@ internal fun CropScreen(
     /** Where the live view saw the page, a moment before the photo was taken. */
     seen: Corners? = null,
     hideBackgroundAtFirst: Boolean = true,
+    /** Where the frame starts if no page is found; null for a little inside the photo. */
+    around: Corners? = null,
+    flattenAtFirst: Boolean = true,
 ) = key(photo) {
     var corners by rememberSaveable(stateSaver = certainCornersSaver) { mutableStateOf(if (earlier) Corners.WHOLE else Corners.DEFAULT) }
     var looked by rememberSaveable { mutableStateOf(earlier) }
@@ -123,14 +123,14 @@ internal fun CropScreen(
     var turns by rememberSaveable { mutableIntStateOf(0) }
     var upright by rememberSaveable { mutableStateOf(earlier) }
     var hideBackground by rememberSaveable { mutableStateOf(hideBackgroundAtFirst) }
-    var flattenPaper by rememberSaveable { mutableStateOf(true) }
+    var flattenPaper by rememberSaveable { mutableStateOf(flattenAtFirst) }
     /** The corners were skipped: the whole photo is the page, just as it is. */
     var whole by rememberSaveable { mutableStateOf(false) }
     fun useWhole(value: Boolean) {
         if (whole == value) return
         whole = value
         hideBackground = if (value) false else hideBackgroundAtFirst
-        flattenPaper = !value
+        flattenPaper = !value && flattenAtFirst
     }
     /** The corners as they were when the Corners button was tapped. */
     var cornersBefore by rememberSaveable(stateSaver = certainCornersSaver) { mutableStateOf(corners) }
@@ -149,7 +149,7 @@ internal fun CropScreen(
     LaunchedEffect(Unit) {
         if (!looked) {
             // If no page is found, the frame starts a little inside the photo.
-            val found = withContext(Dispatchers.IO) { runCatching { ImageProcessor.findPage(photo.path, seen) }.getOrNull() }
+            val found = withContext(Dispatchers.IO) { runCatching { ImageProcessor.findPage(photo.path, seen, around) }.getOrNull() }
             if (found != null) corners = found
             looked = true
         }
@@ -190,7 +190,7 @@ internal fun CropScreen(
         }
     }
     val leave = {
-        val changed = corners != Corners.WHOLE || turns != 0 || filter != firstFilter || hideBackground != hideBackgroundAtFirst || !flattenPaper
+        val changed = corners != Corners.WHOLE || turns != 0 || filter != firstFilter || hideBackground != hideBackgroundAtFirst || flattenPaper != flattenAtFirst
         if (earlier && changed) asking = true else onCancel()
     }
     val back = {
@@ -209,6 +209,10 @@ internal fun CropScreen(
     }
     BackHandler { if (!held) back() }
 
+    val settings = appContainer().settings
+    val zoomed by settings.zoomCorners.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val hasRoom = remember { context.getSystemService(ActivityManager::class.java)?.isLowRamDevice != true }
     Column(Modifier.fillMaxSize()) {
         PixelTopBar(title, { if (!held) back() }, busy = held) {
             if (choosingFilter) {
@@ -225,10 +229,20 @@ internal fun CropScreen(
         } else if (choosingFilter) {
             FilterPreview(photo, searched?.shape, filter, hidden, onProblem = { previewProblem = it }, onBlurry = { blurry = it }, modifier = stage.padding(16.dp))
         } else {
+            // Only as long as it is needed: it takes much more memory than what is on the screen.
+            val sharp by produceState<Bitmap?>(null, zoomed) {
+                if (zoomed && hasRoom) value = withContext(Dispatchers.IO) {
+                    runCatching { ImageProcessor.flatten(photo.path, Corners.WHOLE, SHARP_DIM).also { it.prepareToDraw() } }.getOrNull()
+                }
+            }
             CornerEditor(
-                shown, corners,
+                remember(shown) { shown.asImageBitmap() }, "Photo of the page", corners,
                 onChange = { if (!held) corners = it },
                 modifier = stage.padding(horizontal = 28.dp, vertical = 16.dp),
+                zoom = zoomed,
+                sharp = remember(sharp) { sharp?.asImageBitmap() },
+                // Corners often sit at the screen's edge, where a drag would otherwise mean "go back".
+                area = Modifier.systemGestureExclusion(),
             )
         }
         PixelDeck {
@@ -241,11 +255,19 @@ internal fun CropScreen(
                 blurry -> "A bit blurry. Filters sharpen it, but a photo from farther away is better."
                 else -> "Choose a filter"
             }
-            Text(
-                warning ?: hint,
-                style = MaterialTheme.typography.bodySmall,
-                color = if (warning != null) Px.Coral else if (choosingFilter && blurry) Px.Yellow else Px.Muted,
-            )
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    warning ?: hint,
+                    Modifier.weight(1f),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (warning != null) Px.Coral else if (choosingFilter && blurry) Px.Yellow else Px.Muted,
+                )
+                if (!choosingFilter) PixelChip(
+                    "Zoom", zoomed, { settings.setZoomCorners(!zoomed) },
+                    Modifier.semantics { contentDescription = "Show a corner larger while moving it" },
+                    icon = PixelIcons.Search, several = true,
+                )
+            }
             if (choosingFilter) {
                 val showing = searched?.edges != null
                 if (look?.isBent == true) {
@@ -393,55 +415,6 @@ private fun FilterPreview(
         } else {
             val (applied, picture) = shown
             Image(remember(picture) { picture.asImageBitmap() }, "Preview with ${applied.label}", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-        }
-    }
-}
-
-@Composable
-private fun CornerEditor(photo: Bitmap, corners: Corners, onChange: (Corners) -> Unit, modifier: Modifier) {
-    val current by rememberUpdatedState(corners)
-    val currentOnChange by rememberUpdatedState(onChange)
-    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
-        val (w, h) = photo.width to photo.height
-        val scale = min(maxWidth.value / w, maxHeight.value / h)
-        Box(Modifier.size((w * scale).dp, (h * scale).dp)) {
-            Image(remember(photo) { photo.asImageBitmap() }, "Photo of the page", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds)
-            Canvas(
-                Modifier
-                    .fillMaxSize()
-                    // On a layer of its own, so that dragging a corner does not draw the whole screen anew.
-                    .graphicsLayer()
-                    // Corners often sit at the screen's edge, where a drag would otherwise mean "go back".
-                    .systemGestureExclusion()
-                    .pointerInput(photo) {
-                        var corner = 0
-                        // Counted up here rather than read back from the screen: a finger can move several
-                        // times before the screen is drawn again, and the corner would fall behind.
-                        var at = Offset.Zero
-                        // The corner moves with the finger, not to it, so the finger needn't cover it.
-                        detectDragGestures(
-                            onDragStart = { touch ->
-                                corner = current.nearest(Spot(touch.x / size.width, touch.y / size.height), size.width.toFloat(), size.height.toFloat())
-                                val start = current.list[corner]
-                                at = Offset(start.x * size.width, start.y * size.height)
-                            },
-                        ) { change, moved ->
-                            change.consume()
-                            at += moved
-                            val to = Spot((at.x / size.width).coerceIn(0f, 1f), (at.y / size.height).coerceIn(0f, 1f))
-                            currentOnChange(current.moved(corner, to))
-                        }
-                    },
-            ) {
-                val points = corners.list.map { Offset(it.x * size.width, it.y * size.height) }
-                for (i in points.indices) drawLine(Px.Yellow, points[i], points[(i + 1) % 4], strokeWidth = 3.dp.toPx())
-                for (point in points) {
-                    val outer = 26.dp.toPx()
-                    val inner = 16.dp.toPx()
-                    drawRect(Px.Night, point - Offset(outer / 2, outer / 2), Size(outer, outer))
-                    drawRect(Px.Yellow, point - Offset(inner / 2, inner / 2), Size(inner, inner))
-                }
-            }
         }
     }
 }

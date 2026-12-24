@@ -8,7 +8,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.scancade.scanner.Pictures
 import com.scancade.scanner.TestApp
 import com.scancade.scanner.data.DocCategory
-import com.scancade.scanner.data.DocumentEntity
 import com.scancade.scanner.data.PageFilter
 import com.scancade.scanner.data.ScannedPage
 import com.scancade.scanner.imaging.ImageProcessor
@@ -55,6 +54,18 @@ class ExporterTest {
         assertTrue("an earlier export may still be uploading", full.files.single().exists())
         full.delete()
         assertFalse(full.files.single().parentFile!!.exists())
+    }
+
+    /** The computer sorts its History by it. */
+    @Test
+    fun aFileSaysWhatTheDocumentIs() {
+        assertEquals("nobody has said it", DocCategory.UNKNOWN, export(ExportOptions(), 600, 400).type)
+        runBlocking { repository.setCategory(exported, DocCategory.LETTER) }
+        val pages = runBlocking { repository.getPages(exported) }
+        for (format in ExportFormat.entries) {
+            val made = runBlocking { app.container.exporter.export(repository.getDocument(exported)!!, pages, ExportOptions(format = format)) }
+            assertEquals("$format", DocCategory.LETTER, made.type)
+        }
     }
 
     /** What is shown before sending must be what is then sent. */
@@ -207,32 +218,5 @@ class ExporterTest {
         }
         val problem = runCatching { Exporter(app.container.files, full).export(repository.getDocument(id)!!, repository.getPages(id), ExportOptions()) }.exceptionOrNull()
         assertTrue("$problem", problem is IOException && "memory" in problem.message!!)
-    }
-
-    @Test
-    fun expensesAreSafeToOpenInASpreadsheet() = runBlocking<Unit> {
-        val docs = listOf(DocumentEntity(title = "Lunch, \"big\"", category = DocCategory.RECEIPT.name, merchant = "=HYPERLINK(1)", totalAmount = 1234.5, currency = "PHP"))
-        val csv = app.container.exporter.exportExpensesCsv(docs).readText()
-        assertTrue(csv, csv.startsWith("\uFEFFDate,Merchant,Total"))
-        assertTrue(csv, "'=HYPERLINK(1),1234.50,PHP,Receipt,\"Lunch, \"\"big\"\"\"" in csv)
-    }
-
-    @Test
-    fun expensesUseTheShopAsTheUserCorrectedIt() = runBlocking<Unit> {
-        val read = DocumentEntity(title = "Receipt · Comer Shcp · 3 Dec 2026", category = DocCategory.RECEIPT.name, merchant = "Comer Shcp", totalAmount = 5.0)
-        val renamed = read.copy(title = "Receipt · Corner Shop · 3 Dec 2026", autoNamed = false)
-        val rows = app.container.exporter.exportExpensesCsv(listOf(read, renamed)).readLines()
-        assertTrue(rows[1], ",Comer Shcp,5.00" in rows[1])
-        assertTrue(rows[2], ",Corner Shop,5.00" in rows[2])
-    }
-
-    @Test
-    fun aNameIsNeverRunAsAFormula() {
-        for (start in listOf("=", "+", "-", "@", "\t=", "\r=")) {
-            val cell = Exporter.csv(start + "HYPERLINK(1)")
-            assertTrue(cell, cell.startsWith("'") || cell.startsWith("\"'"))
-        }
-        assertEquals("Corner Shop", Exporter.csv("Corner Shop"))
-        assertEquals("\"Rice, \"\"5 kg\"\"\"", Exporter.csv("Rice, \"5 kg\""))
     }
 }

@@ -79,7 +79,7 @@ class EditorFlowTest {
         val work = home.resolve("editing").resolve("flow")
         setContent { ScancadeApp(model, null, choosePictures = { listOf(photo) }, newWorkFolder = { work }) }
 
-        onNodeWithText("Import pictures").performClick()
+        onNodeWithText("Import").performClick()
         waitFor("Imported pictures")
         waitFor("Page 1 of 1")
         // The whole picture, as it was chosen.

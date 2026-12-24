@@ -42,7 +42,7 @@ class OddTextTest {
             val text = lines.joinToString("\n")
             val count = text.lines().sumOf { PageText.words(it).size }
             // Now and then the digits don't belong to the text.
-            check(PageText(text, if (random.nextInt(5) == 0) "123" else String(CharArray(count) { '0' + random.nextInt(10) })))
+            check(PageText(text, if (random.nextInt(5) == 0) "123" else String(CharArray(count) { '0' + random.nextInt(10) }), String(CharArray(text.lines().count(String::isNotBlank)) { PageText.size(random.nextFloat() * 8) })))
         }
     }
 
@@ -63,6 +63,14 @@ class OddTextTest {
         assertTrue("$slow", slow.isEmpty())
     }
 
+    @Test(timeout = 20_000)
+    fun aPageFullOfSmallPrintIsReadInTime() {
+        val random = Random(3)
+        val lines = List(900) { i -> OcrLine(List(6) { w -> OcrWord("word", Box(w * 40f + i % 3 * 300, i / 3 * 12f, w * 40f + 35 + i % 3 * 300, i / 3 * 12f + 9), 0.6f) }) }.shuffled(random)
+        val took = generateSequence { measureTimeMillis { TextLayout.read(Readings.best(lines, lines.map { line -> OcrLine(line.words.map { it.scaled(1.001f, 1f) }) })) } }.take(3).min()
+        assertTrue("took $took ms", took < 1_500)
+    }
+
     @Test
     fun aLayoutOfAnyShapeIsRead() {
         val random = Random(5)
@@ -74,6 +82,7 @@ class OddTextTest {
             }
             val page = TextLayout.read(lines)
             assertTrue("a digit for every word", page.sure!!.length == page.text.lines().sumOf { PageText.words(it).size })
+            assertTrue("and a size for every line", page.lineSizes() != null || page.text.isBlank())
         }
     }
 }

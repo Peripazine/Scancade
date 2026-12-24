@@ -49,6 +49,7 @@ private fun isPdf(name: String) = name.endsWith(".pdf", ignoreCase = true)
 fun propertiesOf(file: ReceivedFile, details: FileDetails?, zone: ZoneId = ZoneId.systemDefault()): List<Pair<String, String>> = buildList {
     val size = details?.size ?: file.size
     add("Name" to file.name)
+    add("Kind" to file.kind.label)
     add("Type" to typeOf(file))
     add("Size" to if (size < 1_000) formatSize(size) else "${formatSize(size)} (${"%,d".format(Locale.ROOT, size)} bytes)")
     details?.pages?.takeIf { it.isNotEmpty() }?.let { pages ->
@@ -75,6 +76,7 @@ private fun typeOf(file: ReceivedFile): String {
         isPdf(file.name) || file.mime == "application/pdf" -> "PDF document"
         ending == "JPG" || ending == "JPEG" -> "JPG picture"
         file.mime.startsWith("image/") -> if (ending.isEmpty()) "Picture" else "$ending picture"
+        ending == "XLSX" -> "Excel workbook"
         ending == "CSV" -> "Table (CSV, opens in Excel)"
         file.mime.startsWith("text/") -> "Text"
         ending.isEmpty() -> "File"

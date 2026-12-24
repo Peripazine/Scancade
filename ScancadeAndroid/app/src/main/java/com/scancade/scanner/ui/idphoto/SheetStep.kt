@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -35,9 +34,8 @@ import com.scancade.scanner.idphoto.PhotoPaper
 import com.scancade.scanner.idphoto.PhotoSize
 import com.scancade.scanner.idphoto.SheetPlan
 import com.scancade.scanner.transfer.PairingInfo
-import com.scancade.scanner.ui.ComputerChoice
+import com.scancade.scanner.ui.ComputerSheet
 import com.scancade.scanner.ui.DownloadDeck
-import com.scancade.scanner.ui.PixelSheet
 import com.scancade.scanner.ui.pixel.ButtonKind
 import com.scancade.scanner.ui.pixel.PixelButton
 import com.scancade.scanner.ui.pixel.PixelChip
@@ -165,23 +163,12 @@ internal fun SheetStep(
     if (sending) {
         ComputerSheet(
             paired,
+            about = "Print it from there",
             onDismiss = { sending = false },
             onSend = { sending = false; onSend(format, it) },
             onScanQr = { sending = false; onScanQr(format) },
             onForget = onForget,
         )
-    }
-}
-
-@Composable
-private fun ComputerSheet(paired: PairingInfo?, onDismiss: () -> Unit, onSend: (PairingInfo) -> Unit, onScanQr: () -> Unit, onForget: () -> Unit) {
-    PixelSheet("Send to computer", onDismiss) {
-        Box(Modifier.verticalScroll(rememberScrollState()).padding(horizontal = 20.dp).padding(bottom = 16.dp).navigationBarsPadding()) {
-            Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                Text("Print it from there", style = MaterialTheme.typography.bodySmall, color = Px.Muted)
-                ComputerChoice(paired, enabled = true, onSend, onScanQr, onForget)
-            }
-        }
     }
 }
 

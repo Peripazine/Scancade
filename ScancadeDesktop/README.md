@@ -80,17 +80,25 @@ it and prints the memory and processor time it takes: waiting, editing, and afte
 
 ## History, Delete and Clear
 
-- The History lists every file received, newest first, with when it came ("Today 14:05",
+- The History lists every file received, newest first unless it is sorted in another way, with when it came ("Today 14:05",
   "Yesterday 09:12", "18 Dec 14:05"). It stays after Scancade closes (`%USERPROFILE%\.scancade\history.json`,
-  names, sizes and times only, the newest 1000).
+  names, sizes, times and types only, the newest 1000).
 - Files that were sent together, or saved in one go, are **one entry** with their number and size together. It is
   called like their folder, or like the first file "and 3 more". **Show files** lists each of them with its own buttons;
   the × clears them all from the list, and the red bin on the entry asks, then deletes them all. Files received before 0.30.2 are together only if they have a
   folder of their own.
+- **Types** (`DocumentTypes.kt`): the buttons above the files show the documents of one type. The phone sends the type with each
+  file (`X-Scancade-Type`), and only one that this version knows counts. For files without one, the name is looked at ("Receipt -
+  Corner Shop - …"), and then the first two pages are read, one document after another in a thread of lowest priority that
+  rests as long as it works and waits while pages are edited or files arrive. The result is kept in `history.json`, so each file
+  is read only once. A click on the picture on its left changes the type; a type set by hand is never replaced.
 - **Properties** (the **i** on a file) shows its name, type, size, the pages and paper of a PDF or the pixels of a
   picture, when it arrived, which phone sent it, and its folder. The words can be selected and copied.
 - **Delete** (the red bin on a file) asks first, then moves the file to the Recycle Bin, so it can
   still be put back from there. A file that is open in another program can't be deleted; the app says so.
+- **Sort** (above the list) shows the newest or oldest first, sorts by name, or shows the user's own order, which is made by
+  dragging entries with the mouse. The choice is in the settings, and the own order beside the files in `history.json`. New
+  entries come first in it. `Moving.kt` and `ListOrder.kt`, which do the dragging and sorting, are the phone app's own files.
 - **Clear one entry** (the × on it) takes it off the list at once and says so. Its files stay in their folder, so nothing
   is asked. The second click of a double click is left out, or it would clear the entry below as well.
 - **Clear history** (above the list, or in Settings) asks first, then empties the list. The files
@@ -104,8 +112,9 @@ it and prints the memory and processor time it takes: waiting, editing, and afte
 The same page editing as the phone app, on the computer. The file you open is never changed: Save
 always makes a new file in the save folder, and it joins the History as coming from "This computer".
 
-- **Import pictures** (below the QR code) opens JPG, PNG, WEBP, BMP and GIF pictures, and PDFs
-  from the phone. Or drop them on the window. Several at once become one document, in that order.
+- **Import** (below the QR code) opens JPG, PNG, WEBP, BMP and GIF pictures, and PDFs
+  from the phone. Or drop them anywhere on the window. `LeftSide` in `ReceiveScreen.kt` gives what is below the code the room that
+  the code leaves: buttons with only their names, buttons that say more, or these and a place to drop files on. Several at once become one document, in that order.
 - The window for choosing them shows a preview of each file and starts in the folder used last. JPGs are read at a part of
   their size for that, only the few that are on the screen, and never those that are only in OneDrive's cloud. Slow or
   missing network drives hold nothing up. **Windows' window** opens the usual one instead.
@@ -117,6 +126,9 @@ always makes a new file in the save folder, and it joins the History as coming f
   filters (Magic color, No shadows, B&W, Pixel art, …), **Remove background** and **Flatten page**
   (for curved paper, off at first). **Use on every page** gives all pages the same filter. The arrows by a page
   move it earlier or later. **Add pictures** adds more pages.
+- While a corner is dragged, a small window shows that spot three times larger (**Zoom in on corners**).
+- **Large sheet** (below the QR code) joins up to 20 overlapping photos of a poster, plan or drawing into one page, which then
+  opens in the editor. The work is done by the phone's own files (`SheetPiece`, `SheetJoiner`, `SheetPainter`).
 - PDFs have the phone's layouts: full pages, with margins, two per page, or **Custom**, where every scan is dragged and
   resized on the sheet. **This is an ID** offers the ones for IDs instead; it switches itself on when the text says so.
 - **Save** makes one PDF (for A4, Letter, long bond, Legal or A5 paper, a size typed in cm or inches, or in the shape
@@ -126,6 +138,16 @@ always makes a new file in the save folder, and it joins the History as coming f
   numbers, emails and phone numbers, and new scans are named after what is on them.
 - Not on the computer: turning a page upright by its text (Rotate does it by hand), and the phone's word lists that
   correct misread names; they would make the app larger and Windows reads print well.
+
+## Expense reports
+
+**Expenses** (below the QR code) makes one report of receipts and invoices, as Excel or PDF. Each file added is one receipt.
+
+- The shop, date, total and currency are read with Windows' text recognition and shown beside the picture to be corrected. A
+  scan from the phone keeps the shop and date in its file name, because those may have been corrected there.
+- The report is laid out by the same code as on the phone (`expenses/`): `ReportPages` draws the pages for the preview and
+  the PDF, `ReportWorkbook` writes the Excel file. Its totals and charts are formulas over the list on the second sheet.
+- The list lives in memory only. Nothing but the saved report is written, and the receipts themselves are never changed.
 
 ## Camera, IDs and ID photos
 
@@ -168,8 +190,8 @@ fresh code; a phone that saw the old one can no longer send.
 | Safe file names, never overwriting | `desktop/receive/FileNames.kt` |
 | Which addresses go in the QR code | `desktop/receive/LocalNetwork.kt` |
 | Encryption (the phone's own file, unchanged) | `transfer/TransferCrypto.kt` |
-| Page editing: finding the page, flattening, filters, background (the phone's own files, unchanged) | `imaging/*` except the three below, `export/JpegPdfWriter.kt`, `export/PaperSize.kt`, `data/PageFilter.kt` |
-| The desktop's own picture handling (instead of Android's) | `imaging/ImageProcessor.kt`, `imaging/Raster.kt`, `imaging/PictureFiles.kt` |
+| Page editing: finding the page, flattening, filters, background (the phone's own files, unchanged) | `imaging/*` except the four below, `export/JpegPdfWriter.kt`, `export/PaperSize.kt`, `data/PageFilter.kt` |
+| The desktop's own picture handling (instead of Android's) | `imaging/ImageProcessor.kt`, `imaging/Raster.kt`, `imaging/PictureFiles.kt`, `imaging/SheetWork.kt` |
 | Editor and import | `desktop/edit/Editor.kt`, `Opening.kt`, `PdfPages.kt`, `desktop/ui/EditorScreen.kt` |
 | Choosing pictures: folders, previews | `desktop/edit/PictureFolders.kt`, `desktop/KnownFolders.kt`, `desktop/ui/PictureChooser.kt` |
 | The preview when saving | `desktop/ui/SavePreview.kt` |

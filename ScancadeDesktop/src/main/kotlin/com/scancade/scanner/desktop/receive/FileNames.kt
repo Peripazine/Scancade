@@ -27,6 +27,7 @@ object FileNames {
         "image/jpeg" to listOf("jpg", "jpeg"),
         "image/png" to listOf("png"),
         "text/plain" to listOf("txt"),
+        "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" to listOf("xlsx"),
     )
 
     private fun extensionsOf(mime: String?) = extensions[mime?.lowercase()?.substringBefore(';')?.trim()]

@@ -33,9 +33,12 @@ data class Prefs(
     /** Show the corners of the page, or the outline for a head, while the camera is on. */
     val showCorners: Boolean = true,
     val showGuide: Boolean = true,
+    /** Show the place around a corner larger while it is dragged. */
+    val zoomCorners: Boolean = true,
     /** The folder pictures were last chosen from, and how they were sorted there. */
     val pictures: Path? = null,
     val picturesByName: Boolean = false,
+    val historyOrder: HistoryOrder = HistoryOrder.NEWEST,
 )
 
 /**
@@ -62,8 +65,10 @@ class SettingsStore(private val file: Path) {
             camera = props.getProperty("camera"),
             showCorners = props.getProperty("showCorners") != "false",
             showGuide = props.getProperty("showGuide") != "false",
+            zoomCorners = props.getProperty("zoomCorners") != "false",
             pictures = props.getProperty("pictures")?.let { runCatching { Paths.get(it) }.getOrNull() },
             picturesByName = props.getProperty("picturesByName") == "true",
+            historyOrder = HistoryOrder.of(props.getProperty("historyOrder")),
         )
         return Saved(
             prefs,
@@ -88,8 +93,10 @@ class SettingsStore(private val file: Path) {
         prefs.camera?.let { props["camera"] = it }
         props["showCorners"] = prefs.showCorners.toString()
         props["showGuide"] = prefs.showGuide.toString()
+        props["zoomCorners"] = prefs.zoomCorners.toString()
         prefs.pictures?.let { props["pictures"] = it.toString() }
         props["picturesByName"] = prefs.picturesByName.toString()
+        props["historyOrder"] = prefs.historyOrder.name
         if (prefs.remember && pairing != null) {
             props["token"] = pairing.token
             props["key"] = pairing.keyText

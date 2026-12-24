@@ -69,7 +69,7 @@ class IdPhotoFlowTest : ScreenTest() {
         answer(Activity.RESULT_OK, Intent().setData(Uri.fromFile(photo)))
     }
 
-    private fun waitForCameraApp() = ui.waitUntil("the camera app is opened", 20_000) {
+    private fun waitForCameraApp() = waitUntil("the camera app is opened") {
         shadowOf(ui.activity).peekNextStartedActivityForResult()?.intent?.action == MediaStore.ACTION_IMAGE_CAPTURE
     }
 
@@ -81,7 +81,7 @@ class IdPhotoFlowTest : ScreenTest() {
     /** The home screen, down to the ID photos: on a small screen they start out of sight. */
     private fun home() {
         waitFor("Reminders")
-        ui.waitUntil("the list is there", 20_000) { ui.onAllNodes(hasScrollAction()).fetchSemanticsNodes().size == 1 }
+        waitUntil("the list is there") { ui.onAllNodes(hasScrollAction()).fetchSemanticsNodes().size == 1 }
         ui.onNode(hasScrollAction()).performScrollToNode(hasText("Make"))
         ui.waitForIdle()
     }
@@ -144,7 +144,7 @@ class IdPhotoFlowTest : ScreenTest() {
     private fun sharedFiles(): Pair<String?, List<String>> {
         // The gallery was opened before that.
         var chooser: Intent? = null
-        ui.waitUntil(20_000) { shadowOf(ui.activity).nextStartedActivity?.let { chooser = it }; chooser?.action == Intent.ACTION_CHOOSER }
+        waitUntil("another app is opened") { shadowOf(ui.activity).nextStartedActivity?.let { chooser = it }; chooser?.action == Intent.ACTION_CHOOSER }
         @Suppress("DEPRECATION") val intent = chooser!!.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)!!
         @Suppress("DEPRECATION") val uris = intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM) ?: listOf(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM)!!)
         return intent.type to uris.map { Uri.decode(it.toString()) }
@@ -327,7 +327,7 @@ class IdPhotoFlowTest : ScreenTest() {
         shot("p9-saved")
         assertTrue(phone.seen.getValue("Download/Scancade/ID photos A4.pdf").readText(Charsets.ISO_8859_1).startsWith("%PDF"))
         // It is in front of the choices for a moment.
-        ui.waitUntil("the message is gone", 20_000) { !shown("is now in Downloads") }
+        waitUntil("the message is gone") { !shown("is now in Downloads") }
         scrollTo("Images (JPG)")
         tap("Images (JPG)")
         tap("Download")

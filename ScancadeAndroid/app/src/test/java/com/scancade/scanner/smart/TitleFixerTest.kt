@@ -62,6 +62,7 @@ class TitleFixerTest {
     fun usesOnlyTheChosenLanguages() {
         assertEquals("Paalala", fix("Paaala", languages = setOf(NamingLanguage.FILIPINO)))
         assertFalse(fix("Paaala", languages = setOf(NamingLanguage.ENGLISH)) == "Paalala")
+        for (word in listOf("Katitikan", "Factura", "Salamat")) assertEquals("read right, in a language that wasn't chosen", word, fix(word, languages = setOf(NamingLanguage.ENGLISH)))
         assertEquals("nothing to correct with", "Birthday", fix("Birthday", languages = emptySet()))
     }
 

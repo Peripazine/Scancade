@@ -1,3 +1,16 @@
+0.40.0
+- Merry Christmas! This is a major update. Thank you for using Scancade.
+- Large sheets: choose several photos of a poster, plan or drawing that is too big for one, and Scancade joins them into one page. The button is below the code.
+- Corners are easier to place: hold one, and a small window shows that spot larger while you move it. Zoom in on corners switches it off.
+- The page is found more reliably in photos and in front of the camera.
+- Expense reports: add your receipts and invoices, check what was read, and save one neat Excel file or PDF, with totals and charts by month and by shop. The button is below the code.
+- The History by type: Receipt, Invoice, ID / Card, Contract and more, as in the phone app. Click the picture on the left of a file to change its type.
+- Sort the History by name or time, or make your own order: drag an entry to its place with the mouse.
+- Text on pages is read more reliably, so names and searchable PDFs are better.
+- The window opens taller, the buttons below the code say what they are for, and there is a place to drop pictures and PDFs.
+- Excel reports sent from the phone arrive too.
+- Dates, amounts and currencies are read more reliably, also on bills with many dates.
+
 0.31.3
 - ID photos: a Clear button on the print sheet sets all counts back to zero in one click.
 

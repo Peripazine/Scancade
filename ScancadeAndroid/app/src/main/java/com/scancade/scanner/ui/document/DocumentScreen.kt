@@ -35,6 +35,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,7 +50,13 @@ import coil.compose.AsyncImage
 import com.scancade.scanner.data.DocCategory
 import com.scancade.scanner.data.PageEntity
 import com.scancade.scanner.data.categoryEnum
+import com.scancade.scanner.data.asExpense
+import com.scancade.scanner.data.correctedBy
 import com.scancade.scanner.data.shop
+import com.scancade.scanner.expenses.Currencies
+import com.scancade.scanner.smart.DateKind
+import com.scancade.scanner.smart.DetectedDate
+import com.scancade.scanner.ui.expenses.CorrectionWindow
 import com.scancade.scanner.export.ShareUtil
 import com.scancade.scanner.reminders.Notifications
 import com.scancade.scanner.ui.HandleEvents
@@ -75,10 +82,16 @@ import com.scancade.scanner.ui.rememberDownload
 import com.scancade.scanner.ui.scanPairingQr
 import kotlinx.coroutines.launch
 import java.io.File
+import java.time.LocalDate
 
 private const val NOTIFICATIONS_OFF = "Scancade can't alert you yet. Turn on its notifications in your phone's settings."
 
-private enum class DocDialog { RENAME, CATEGORY, FILTER_ALL, DELETE, REMINDER_DATE }
+private enum class DocDialog { RENAME, CATEGORY, DETAILS, FILTER_ALL, DELETE, REMINDER_DATE, DATE }
+
+private val dateSaver = listSaver<DetectedDate?, Any>(
+    save = { date -> if (date == null) emptyList() else listOf(date.date.toEpochDay(), date.kind.name, date.context, date.unsure) },
+    restore = { if (it.isEmpty()) null else DetectedDate(LocalDate.ofEpochDay(it[0] as Long), DateKind.valueOf(it[1] as String), it[2] as String, it[3] as Boolean) },
+)
 
 @Composable
 fun DocumentScreen(documentId: Long, onBack: () -> Unit, onOpenPage: (Long) -> Unit) {
@@ -99,6 +112,8 @@ fun DocumentScreen(documentId: Long, onBack: () -> Unit, onOpenPage: (Long) -> U
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var dialog by rememberSaveable { mutableStateOf<DocDialog?>(null) }
+    /** The one that is put right; none if one is added. */
+    var date by rememberSaveable(stateSaver = dateSaver) { mutableStateOf(null) }
     var pageToDelete by remember { mutableStateOf<Long?>(null) }
     var exportTarget by rememberSaveable { mutableStateOf<ExportTarget?>(null) }
     var menuOpen by remember { mutableStateOf(false) }
@@ -177,6 +192,7 @@ fun DocumentScreen(documentId: Long, onBack: () -> Unit, onOpenPage: (Long) -> U
                         DropdownMenu(expanded = addOpen, onDismissRequest = { addOpen = false }, border = BorderStroke(2.dp, Px.Line)) {
                             MenuItem("Use camera", PixelIcons.Camera) { addOpen = false; scanner.scan() }
                             MenuItem("Import photos", PixelIcons.Photos) { addOpen = false; scanner.importPhotos() }
+                            MenuItem("Large sheet", PixelIcons.Parts) { addOpen = false; scanner.scanSheet() }
                         }
                     }
                 },
@@ -207,7 +223,7 @@ fun DocumentScreen(documentId: Long, onBack: () -> Unit, onOpenPage: (Long) -> U
             insights?.let { found ->
                 item(span = { GridItemSpan(maxLineSpan) }) {
                     InsightsCard(
-                        insights = found,
+                        insights = found.correctedBy(doc),
                         shop = doc?.shop ?: found.merchant,
                         // The type saved on the document, which the user may have changed.
                         category = doc?.categoryEnum ?: found.category,
@@ -217,6 +233,8 @@ fun DocumentScreen(documentId: Long, onBack: () -> Unit, onOpenPage: (Long) -> U
                             vm.addSuggestedReminder(date)
                         },
                         onChangeType = { dialog = DocDialog.CATEGORY },
+                        onCorrect = { dialog = DocDialog.DETAILS },
+                        onCorrectDate = { date = it; dialog = DocDialog.DATE },
                     )
                 }
             }
@@ -281,6 +299,13 @@ fun DocumentScreen(documentId: Long, onBack: () -> Unit, onOpenPage: (Long) -> U
             onSelect = { vm.setCategory(it); dialog = null },
             onDismiss = { dialog = null },
         )
+        DocDialog.DETAILS -> if (current != null) CorrectionWindow(
+            current.asExpense(usual = Currencies.usual(emptyList())),
+            pages,
+            onSave = vm::correct,
+            onDismiss = { dialog = null },
+        )
+        DocDialog.DATE -> DateWindow(date, pages, onSave = { day, kind -> vm.correctDate(date, day, kind) }, onDismiss = { dialog = null })
         DocDialog.FILTER_ALL -> FilterAllDialog(
             onSelect = { vm.applyFilterToAll(it); dialog = null },
             onDismiss = { dialog = null },

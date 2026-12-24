@@ -1,35 +1,28 @@
 package com.scancade.scanner.ui.document
 
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.DatePicker
-import androidx.compose.material3.DatePickerDialog
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import com.scancade.scanner.data.DocCategory
 import com.scancade.scanner.data.PageFilter
 import com.scancade.scanner.ui.TransferState
 import com.scancade.scanner.ui.pixel.ButtonKind
 import com.scancade.scanner.ui.pixel.PixelButton
 import com.scancade.scanner.ui.pixel.PixelChip
+import com.scancade.scanner.ui.pixel.PixelDateDialog
 import com.scancade.scanner.ui.pixel.PixelDialog
 import com.scancade.scanner.ui.pixel.PixelIcons
 import com.scancade.scanner.ui.pixel.PixelProgress
 import com.scancade.scanner.ui.pixel.Px
 import com.scancade.scanner.ui.pixel.Sprite
-import java.time.Instant
 import java.time.LocalDate
-import java.time.ZoneOffset
 
 @Composable
 private fun CancelButton(onClick: () -> Unit) = PixelButton("Cancel", onClick, kind = ButtonKind.SECONDARY)
@@ -49,8 +42,9 @@ fun RenameDialog(initial: String, onConfirm: (String) -> Unit, onDismiss: () -> 
     }
 }
 
+/** [selected] is null for several scans of different types. */
 @Composable
-fun CategoryDialog(selected: DocCategory, onSelect: (DocCategory) -> Unit, onDismiss: () -> Unit) {
+fun CategoryDialog(selected: DocCategory?, onSelect: (DocCategory) -> Unit, onDismiss: () -> Unit) {
     ChoiceDialog(
         title = "Document type",
         options = DocCategory.toChoose,
@@ -114,28 +108,9 @@ fun ConfirmDialog(title: String, message: String, confirmLabel: String, onConfir
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ReminderDateDialog(onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) {
-    val state = rememberDatePickerState(initialSelectedDateMillis = System.currentTimeMillis() + 7L * 24 * 3600 * 1000)
-    DatePickerDialog(
-        onDismissRequest = onDismiss,
-        confirmButton = {
-            PixelButton(
-                "Set reminder",
-                onClick = {
-                    // DatePicker reports midnight UTC of the chosen day.
-                    state.selectedDateMillis?.let { onPick(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
-                },
-                modifier = Modifier.padding(end = 8.dp, bottom = 8.dp),
-                enabled = state.selectedDateMillis != null,
-            )
-        },
-        dismissButton = { PixelButton("Cancel", onDismiss, Modifier.padding(bottom = 8.dp), kind = ButtonKind.SECONDARY) },
-    ) {
-        DatePicker(state = state)
-    }
-}
+fun ReminderDateDialog(onPick: (LocalDate) -> Unit, onDismiss: () -> Unit) =
+    PixelDateDialog(start = LocalDate.now().plusDays(7), confirm = "Set reminder", onPick = onPick, onDismiss = onDismiss)
 
 @Composable
 fun TransferDialog(state: TransferState, onCancel: () -> Unit, onDismiss: () -> Unit) {

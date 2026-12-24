@@ -36,6 +36,10 @@ class Settings(context: Context) {
     private val _liveCorners = MutableStateFlow(prefs.getBoolean(KEY_LIVE_CORNERS, true))
     val liveCorners: StateFlow<Boolean> = _liveCorners.asStateFlow()
 
+    /** Whether the place around a corner is shown larger while it is moved. */
+    private val _zoomCorners = MutableStateFlow(prefs.getBoolean(KEY_ZOOM_CORNERS, true))
+    val zoomCorners: StateFlow<Boolean> = _zoomCorners.asStateFlow()
+
     /** How large the photos taken in the live view are, as far as the phone's camera allows. */
     private val _photoQuality = MutableStateFlow(PhotoQuality.of(prefs.getString(KEY_PHOTO_QUALITY, null)))
     val photoQuality: StateFlow<PhotoQuality> = _photoQuality.asStateFlow()
@@ -81,6 +85,14 @@ class Settings(context: Context) {
         get() = prefs.getInt(KEY_READING, 1)
         set(value) = prefs.edit().putInt(KEY_READING, value).apply()
 
+    /** Whether the home screen lists the scans below each other, or else shows them as large pictures. */
+    private val _scansAsList = MutableStateFlow(prefs.getBoolean(KEY_SCANS_AS_LIST, false))
+    val scansAsList: StateFlow<Boolean> = _scansAsList.asStateFlow()
+
+    /** How the home screen sorts the scans. */
+    private val _scanSorting = MutableStateFlow(ScanSorting.of(prefs.getString(KEY_SCAN_ORDER, null), prefs.getString(KEY_OWN_ORDER, null)))
+    val scanSorting: StateFlow<ScanSorting> = _scanSorting.asStateFlow()
+
     /** What the update check remembers. */
     val updates = object : UpdateNotes {
         override var automatic: Boolean
@@ -103,6 +115,16 @@ class Settings(context: Context) {
             set(value) = prefs.edit().putLong(KEY_UPDATE_QUIET, value).apply()
     }
 
+    fun setScansAsList(value: Boolean) {
+        prefs.edit().putBoolean(KEY_SCANS_AS_LIST, value).apply()
+        _scansAsList.value = value
+    }
+
+    fun setScanSorting(value: ScanSorting) {
+        prefs.edit().putString(KEY_SCAN_ORDER, value.order.name).putString(KEY_OWN_ORDER, value.own.joinToString(",")).apply()
+        _scanSorting.value = value
+    }
+
     fun setAutoName(value: Boolean) {
         prefs.edit().putBoolean(KEY_AUTO_NAME, value).apply()
         _autoName.value = value
@@ -114,7 +136,7 @@ class Settings(context: Context) {
     }
 
     private fun languagesFrom(names: Set<String>?): Set<NamingLanguage> =
-        if (names == null) NamingLanguage.entries.toSet() else NamingLanguage.entries.filter { it.name in names }.toSet()
+        if (names == null) setOf(NamingLanguage.ENGLISH) else NamingLanguage.entries.filter { it.name in names }.toSet()
 
     fun setAutoCapture(value: Boolean) {
         prefs.edit().putBoolean(KEY_AUTO_CAPTURE, value).apply()
@@ -129,6 +151,11 @@ class Settings(context: Context) {
     fun setLiveCorners(value: Boolean) {
         prefs.edit().putBoolean(KEY_LIVE_CORNERS, value).apply()
         _liveCorners.value = value
+    }
+
+    fun setZoomCorners(value: Boolean) {
+        prefs.edit().putBoolean(KEY_ZOOM_CORNERS, value).apply()
+        _zoomCorners.value = value
     }
 
     fun setPhotoQuality(value: PhotoQuality) {
@@ -189,6 +216,7 @@ class Settings(context: Context) {
         const val KEY_AUTO_CAPTURE = "auto_capture"
         const val KEY_LIVE_CAMERA = "live_camera"
         const val KEY_LIVE_CORNERS = "live_corners"
+        const val KEY_ZOOM_CORNERS = "zoom_corners"
         const val KEY_PHOTO_QUALITY = "photo_quality"
         const val KEY_ID_PHOTO_FRONT = "id_photo_front"
         const val KEY_ID_PHOTO_GUIDE = "id_photo_guide"
@@ -200,6 +228,9 @@ class Settings(context: Context) {
         const val KEY_ID_PLACEMENT = "id_placement"
         const val KEY_SHEET = "id_photo_sheet"
         const val KEY_PAIRED = "paired_computer"
+        const val KEY_SCANS_AS_LIST = "scans_as_list"
+        const val KEY_SCAN_ORDER = "scan_order"
+        const val KEY_OWN_ORDER = "own_order"
         const val KEY_READING = "reading_version"
         const val KEY_UPDATE_AUTOMATIC = "update_automatic"
         const val KEY_UPDATE_LOOKED = "update_looked_at"

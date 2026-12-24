@@ -23,7 +23,8 @@ object PdfPages {
     /** How large a page is as it is shown, in points, 72 to an inch. */
     data class Sheet(val width: Double, val height: Double)
 
-    fun read(bytes: ByteArray): List<Page> = carefully { pagesOf(bytes) }
+    /** Its first pages, at [most] that many. */
+    fun read(bytes: ByteArray, most: Int = Int.MAX_VALUE): List<Page> = carefully { pagesOf(bytes, most) }
 
     /** The size of every page, also in a PDF that isn't made of pictures. */
     fun sheets(bytes: ByteArray): List<Sheet> = carefully {
@@ -41,9 +42,9 @@ object PdfPages {
         throw notMadeOfPictures()
     }
 
-    private fun pagesOf(bytes: ByteArray): List<Page> {
+    private fun pagesOf(bytes: ByteArray, most: Int): List<Page> {
         val pages = mutableListOf<Page>()
-        eachPage(bytes) { pdf, page, contents -> pages += pdf.page(page, contents) }
+        eachPage(bytes) { pdf, page, contents -> if (pages.size < most) pages += pdf.page(page, contents) }
         if (pages.isEmpty()) throw NotEditable("This PDF has no pages.")
         return pages
     }

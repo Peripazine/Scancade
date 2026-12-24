@@ -11,7 +11,12 @@ import com.scancade.scanner.imaging.Corners
 import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.imaging.PageShape
 import com.scancade.scanner.imaging.Spot
+import com.scancade.scanner.smart.DateEdits
+import com.scancade.scanner.smart.DateKind
+import com.scancade.scanner.smart.DetectedDate
+import com.scancade.scanner.smart.DocAnalyzer
 import com.scancade.scanner.smart.NamingLanguage
+import com.scancade.scanner.smart.PageText
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -25,6 +30,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
+import java.math.BigDecimal
+import java.time.LocalDate
 import kotlin.math.abs
 
 /** The real database and files, with a stand-in for text recognition and alarms. */
@@ -384,6 +391,194 @@ class DocumentRepositoryTest {
         assertEquals(PageEntity(3, 1, 0, "/a.jpg", "/b.jpg", "MAGIC", "TOTAL 12.50", edges = "0,1,2"), database.dao().getPages(1).single())
         assertEquals(ReminderEntity(4, 1, "Pay", "Due", 99), database.dao().getRemindersAfter(0).single())
         database.close()
+    }
+
+    @Test
+    fun scansFromTheVersionWithoutCorrectionsAreKept() = runBlocking<Unit> {
+        app.openOrCreateDatabase("third.db", 0, null).use { db ->
+            db.execSQL("CREATE TABLE `documents` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `category` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `autoNamed` INTEGER NOT NULL, `docDate` INTEGER, `totalAmount` REAL, `currency` TEXT, `merchant` TEXT, `typeChosen` INTEGER NOT NULL DEFAULT 0)")
+            db.execSQL("CREATE TABLE `pages` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `documentId` INTEGER NOT NULL, `position` INTEGER NOT NULL, `originalPath` TEXT NOT NULL, `imagePath` TEXT NOT NULL, `filter` TEXT NOT NULL, `ocrText` TEXT, `edges` TEXT, `ocrSure` TEXT, FOREIGN KEY(`documentId`) REFERENCES `documents`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+            db.execSQL("CREATE INDEX `index_pages_documentId` ON `pages` (`documentId`)")
+            db.execSQL("CREATE TABLE `reminders` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `documentId` INTEGER NOT NULL, `title` TEXT NOT NULL, `message` TEXT NOT NULL, `triggerAt` INTEGER NOT NULL, FOREIGN KEY(`documentId`) REFERENCES `documents`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+            db.execSQL("CREATE INDEX `index_reminders_documentId` ON `reminders` (`documentId`)")
+            db.execSQL("INSERT INTO documents VALUES (1, 'Lunch', 'RECEIPT', 5, 6, 0, 7, 12.5, 'PHP', 'Cafe', 1)")
+            db.execSQL("INSERT INTO pages VALUES (3, 1, 0, '/a.jpg', '/b.jpg', 'MAGIC', 'TOTAL 12.50', '0,1,2', '99')")
+            db.execSQL("INSERT INTO reminders VALUES (4, 1, 'Pay', 'Due', 99)")
+            db.version = 3
+        }
+        val database = ScancadeDatabase.create(app, "third.db")
+        assertEquals(DocumentEntity(1, "Lunch", "RECEIPT", 5, 6, false, 7, 12.5, "PHP", "Cafe", typeChosen = true, corrected = false), database.dao().getDocument(1))
+        assertEquals(PageEntity(3, 1, 0, "/a.jpg", "/b.jpg", "MAGIC", "TOTAL 12.50", ocrSure = "99", edges = "0,1,2"), database.dao().getPages(1).single())
+        assertEquals(ReminderEntity(4, 1, "Pay", "Due", 99), database.dao().getRemindersAfter(0).single())
+        database.close()
+    }
+
+    @Test
+    fun scansFromTheVersionWithoutDateCorrectionsAreKept() = runBlocking<Unit> {
+        app.openOrCreateDatabase("fourth.db", 0, null).use { db ->
+            db.execSQL("CREATE TABLE `documents` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `category` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `autoNamed` INTEGER NOT NULL, `docDate` INTEGER, `totalAmount` REAL, `currency` TEXT, `merchant` TEXT, `typeChosen` INTEGER NOT NULL DEFAULT 0, `corrected` INTEGER NOT NULL DEFAULT 0)")
+            db.execSQL("CREATE TABLE `pages` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `documentId` INTEGER NOT NULL, `position` INTEGER NOT NULL, `originalPath` TEXT NOT NULL, `imagePath` TEXT NOT NULL, `filter` TEXT NOT NULL, `ocrText` TEXT, `edges` TEXT, `ocrSure` TEXT, FOREIGN KEY(`documentId`) REFERENCES `documents`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+            db.execSQL("CREATE INDEX `index_pages_documentId` ON `pages` (`documentId`)")
+            db.execSQL("CREATE TABLE `reminders` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `documentId` INTEGER NOT NULL, `title` TEXT NOT NULL, `message` TEXT NOT NULL, `triggerAt` INTEGER NOT NULL, FOREIGN KEY(`documentId`) REFERENCES `documents`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+            db.execSQL("CREATE INDEX `index_reminders_documentId` ON `reminders` (`documentId`)")
+            db.execSQL("INSERT INTO documents VALUES (1, 'Lunch', 'RECEIPT', 5, 6, 0, 7, 12.5, 'PHP', 'Cafe', 1, 1)")
+            db.execSQL("INSERT INTO pages VALUES (3, 1, 0, '/a.jpg', '/b.jpg', 'MAGIC', 'TOTAL 12.50', '0,1,2', '99')")
+            db.execSQL("INSERT INTO reminders VALUES (4, 1, 'Pay', 'Due', 99)")
+            db.version = 4
+        }
+        val database = ScancadeDatabase.create(app, "fourth.db")
+        assertEquals(DocumentEntity(1, "Lunch", "RECEIPT", 5, 6, false, 7, 12.5, "PHP", "Cafe", typeChosen = true, corrected = true), database.dao().getDocument(1))
+        assertEquals(PageEntity(3, 1, 0, "/a.jpg", "/b.jpg", "MAGIC", "TOTAL 12.50", ocrSure = "99", edges = "0,1,2"), database.dao().getPages(1).single())
+        assertEquals(ReminderEntity(4, 1, "Pay", "Due", 99), database.dao().getRemindersAfter(0).single())
+        database.close()
+    }
+
+    @Test
+    fun scansFromTheVersionWithoutLetterSizesAreKept() = runBlocking<Unit> {
+        app.openOrCreateDatabase("fifth.db", 0, null).use { db ->
+            db.execSQL("CREATE TABLE `documents` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `category` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `autoNamed` INTEGER NOT NULL, `docDate` INTEGER, `totalAmount` REAL, `currency` TEXT, `merchant` TEXT, `typeChosen` INTEGER NOT NULL DEFAULT 0, `corrected` INTEGER NOT NULL DEFAULT 0, `dateEdits` TEXT)")
+            db.execSQL("CREATE TABLE `pages` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `documentId` INTEGER NOT NULL, `position` INTEGER NOT NULL, `originalPath` TEXT NOT NULL, `imagePath` TEXT NOT NULL, `filter` TEXT NOT NULL, `ocrText` TEXT, `edges` TEXT, `ocrSure` TEXT, FOREIGN KEY(`documentId`) REFERENCES `documents`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+            db.execSQL("CREATE INDEX `index_pages_documentId` ON `pages` (`documentId`)")
+            db.execSQL("CREATE TABLE `reminders` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `documentId` INTEGER NOT NULL, `title` TEXT NOT NULL, `message` TEXT NOT NULL, `triggerAt` INTEGER NOT NULL, FOREIGN KEY(`documentId`) REFERENCES `documents`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+            db.execSQL("CREATE INDEX `index_reminders_documentId` ON `reminders` (`documentId`)")
+            db.execSQL("INSERT INTO documents VALUES (1, 'Lunch', 'RECEIPT', 5, 6, 0, 7, 12.5, 'PHP', 'Cafe', 1, 1, NULL)")
+            db.execSQL("INSERT INTO pages VALUES (3, 1, 0, '/a.jpg', '/b.jpg', 'MAGIC', 'TOTAL 12.50', '0,1,2', '99')")
+            db.execSQL("INSERT INTO reminders VALUES (4, 1, 'Pay', 'Due', 99)")
+            db.version = 5
+        }
+        val database = ScancadeDatabase.create(app, "fifth.db")
+        assertEquals(DocumentEntity(1, "Lunch", "RECEIPT", 5, 6, false, 7, 12.5, "PHP", "Cafe", typeChosen = true, corrected = true), database.dao().getDocument(1))
+        assertEquals(PageEntity(3, 1, 0, "/a.jpg", "/b.jpg", "MAGIC", "TOTAL 12.50", ocrSure = "99", edges = "0,1,2"), database.dao().getPages(1).single())
+        assertEquals(ReminderEntity(4, 1, "Pay", "Due", 99), database.dao().getRemindersAfter(0).single())
+        database.close()
+    }
+
+    private suspend fun datesOf(id: Long): List<DetectedDate> =
+        DocAnalyzer.analyze(repository.getPages(id).map { PageText(it.ocrText.orEmpty()) }, edits = DateEdits.read(repository.getDocument(id)!!.dateEdits)).dates
+
+    /** The name and the date of the scan follow a corrected date, and reading the page again doesn't undo it. */
+    @Test
+    fun correctedDatesStay() = runBlocking<Unit> {
+        app.reader.lines = listOf("SAMPLE POWER CO.", "STATEMENT OF ACCOUNT", "Bill date 01/12/2026", "Due date 12/19/2026", "TOTAL AMOUNT DUE 654.32")
+        val id = repository.createFromScan(listOf(scanned()))
+        textRead()
+        val issued = datesOf(id).single { it.kind == DateKind.ISSUED }
+        assertEquals("Invoice · Sample Power Co. · 12 Jan 2026", repository.getDocument(id)!!.title)
+        val right = LocalDate.of(2026, 11, 12)
+        repository.correctDate(id, issued, right, DateKind.ISSUED)
+        suspend fun check(why: String) {
+            val doc = repository.getDocument(id)!!
+            assertEquals(why, right, doc.day)
+            assertEquals(why, "Invoice · Sample Power Co. · 12 Nov 2026", doc.title)
+            assertEquals(why, listOf(right, LocalDate.of(2026, 12, 19)), datesOf(id).map { it.date })
+        }
+        check("saved")
+        app.container.settings.readingVersion = 1
+        repository.resume().join()
+        check("read again after an update")
+        repository.addPages(id, listOf(scanned()))
+        textRead()
+        check("another page")
+
+        repository.correctDate(id, datesOf(id).first { it.kind == DateKind.DUE }, null, DateKind.DUE)
+        repository.correctDate(id, null, LocalDate.of(2027, 1, 11), DateKind.CUT_OFF)
+        assertEquals(listOf(DateKind.ISSUED, DateKind.CUT_OFF), datesOf(id).map { it.kind })
+        assertEquals("the total and the shop weren't touched", 654.32 to "Sample Power Co.", repository.getDocument(id)!!.let { it.totalAmount to it.shop })
+    }
+
+    /** Both ways of correcting the date of a bill say the same afterwards. */
+    @Test
+    fun theReportAndTheListOfDatesAgree() = runBlocking<Unit> {
+        app.reader.lines = listOf("SAMPLE POWER CO.", "STATEMENT OF ACCOUNT", "Bill date 01/12/2026", "Due date 12/19/2026", "TOTAL AMOUNT DUE 654.32")
+        val id = repository.createFromScan(listOf(scanned()))
+        textRead()
+        val expense = repository.getDocument(id)!!.asExpense("PHP")
+        repository.correct(expense.copy(date = LocalDate.of(2026, 11, 12)))
+        assertEquals("corrected in the report", LocalDate.of(2026, 11, 12), datesOf(id).single { it.kind == DateKind.ISSUED }.date)
+
+        repository.correctDate(id, datesOf(id).single { it.kind == DateKind.ISSUED }, LocalDate.of(2026, 11, 13), DateKind.ISSUED)
+        assertEquals("corrected in the list", LocalDate.of(2026, 11, 13), repository.getDocument(id)!!.day)
+        assertEquals("Invoice · Sample Power Co. · 13 Nov 2026", repository.getDocument(id)!!.title)
+
+        repository.correct(repository.getDocument(id)!!.asExpense("PHP").copy(date = LocalDate.of(2026, 12, 19)))
+        assertEquals("the due date was chosen for the report; the bill is still from the same day", LocalDate.of(2026, 11, 13), datesOf(id).single { it.kind == DateKind.ISSUED }.date)
+        assertEquals(LocalDate.of(2026, 12, 19), repository.getDocument(id)!!.day)
+        repository.correctDate(id, datesOf(id).single { it.kind == DateKind.ISSUED }, LocalDate.of(2026, 11, 14), DateKind.ISSUED)
+        assertEquals("what was chosen stays", LocalDate.of(2026, 12, 19), repository.getDocument(id)!!.day)
+    }
+
+    /** What the user says is on a receipt stays, whatever is read from it later. */
+    @Test
+    fun correctionsAreNeverOverwritten() = runBlocking<Unit> {
+        app.reader.lines = listOf("G0LDEN BAKERV", "OFFICIAL RECEIPT", "Date: 12/18/2026", "TOTAL 790.40", "CASH 500.00")
+        val id = repository.createFromScan(listOf(scanned()))
+        textRead()
+        val read = repository.getDocument(id)!!
+        assertEquals(790.40, read.totalAmount!!, 0.001)
+        val expense = read.asExpense("PHP")
+        assertEquals(LocalDate.of(2026, 12, 18) to "790.40", expense.date to expense.amount!!.toPlainString())
+
+        val right = expense.copy(shop = "Golden Bakery", date = LocalDate.of(2026, 12, 16), amount = BigDecimal("190.40"), currency = "USD")
+        repository.correct(right)
+        fun check(why: String) = runBlocking {
+            val doc = repository.getDocument(id)!!
+            assertEquals(why, right.copy(scan = doc.title), doc.asExpense("PHP"))
+            assertEquals(why, "Receipt · Golden Bakery · 16 Dec 2026", doc.title)
+            assertEquals(why, DocCategory.RECEIPT, doc.categoryEnum)
+        }
+        check("saved, and the name says the same")
+        repository.addPages(id, listOf(scanned()))
+        textRead()
+        check("another page was added")
+        repository.nameAgain().join()
+        check("named again")
+        app.container.settings.readingVersion = 1
+        repository.resume().join()
+        check("read again after an update")
+        val shown = DocAnalyzer.analyze(app.reader.lines.joinToString("\n")).correctedBy(repository.getDocument(id))
+        assertEquals("Golden Bakery" to 190.40, shown.merchant to shown.total!!.amount)
+
+        repository.correct(right.copy(amount = null, shop = "", isInvoice = true))
+        val doc = repository.getDocument(id)!!
+        assertEquals("Invoice · 16 Dec 2026", doc.title)
+        assertNull(doc.totalAmount)
+        assertNull(doc.shop)
+        assertEquals(DocCategory.INVOICE, doc.categoryEnum)
+        assertNull("nothing is made up for it", doc.asExpense("PHP").amount)
+    }
+
+    @Test
+    fun severalScansAreSortedAndDeletedTogether() = runBlocking<Unit> {
+        app.reader.lines = receipt
+        val ids = List(4) { repository.createFromScan(listOf(scanned())) }
+        textRead()
+        suspend fun listed() = repository.observeLibrary("").first().map { it.document.id }
+        val chosen = listed().filter { it != ids[1] }
+        repository.setCategory(chosen, DocCategory.INVOICE)
+        assertEquals("they come first and stay in their order", chosen + ids[1], listed())
+        assertEquals(listOf(DocCategory.INVOICE, DocCategory.RECEIPT, DocCategory.INVOICE, DocCategory.INVOICE), ids.map { repository.getDocument(it)!!.categoryEnum })
+        repository.addReminder(ids[0], "Title", "Message", System.currentTimeMillis() + 86_400_000)
+        repository.deleteDocuments(listOf(ids[0], ids[3], 999_999))
+        assertEquals(setOf(ids[1], ids[2]), listed().toSet())
+        assertEquals(setOf("${ids[1]}", "${ids[2]}"), File(app.filesDir, "docs").list().orEmpty().toSet())
+        assertTrue(repository.observeAllReminders().first().isEmpty())
+    }
+
+    @Test
+    fun correctingLeavesANameTheUserGaveAlone() = runBlocking<Unit> {
+        app.reader.lines = receipt
+        val id = repository.createFromScan(listOf(scanned()))
+        textRead()
+        repository.rename(id, "Lunch with the team")
+        repository.correct(repository.getDocument(id)!!.asExpense("PHP").copy(shop = "Golden Bakery 2"))
+        repository.getDocument(id)!!.let { assertEquals("Lunch with the team" to "Golden Bakery 2", it.title to it.shop) }
+        app.container.settings.setAutoName(false)
+        val other = repository.createFromScan(listOf(scanned()))
+        textRead()
+        val before = repository.getDocument(other)!!.title
+        repository.setCategory(other, DocCategory.RECEIPT)
+        repository.correct(repository.getDocument(other)!!.asExpense("PHP").copy(shop = "Golden Bakery 3"))
+        assertEquals("naming is switched off", before, repository.getDocument(other)!!.title)
     }
 
     @Test

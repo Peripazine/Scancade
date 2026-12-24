@@ -76,12 +76,12 @@ class HistoryTest {
     }
 
     /** Made-up files that the phone sends in one go, as the server reports them. Newest last. */
-    private fun together(vararg names: String, mime: String = "application/pdf", folder: Path = inbox): List<ReceivedFile> {
+    private fun together(vararg names: String, mime: String = "application/pdf", folder: Path = inbox, at: Instant? = null): List<ReceivedFile> {
         model.onHello("Sample Test Phone")
         return names.map { name ->
             Files.write(Files.createDirectories(folder).resolve(name), ByteArray(1_000))
             model.onFileStarted("Sample Test Phone", name, 1_000)
-            model.onFileSaved(ReceivedFile(name, folder.resolve(name), 1_000, mime, "Sample Test Phone", Instant.now()))
+            model.onFileSaved(ReceivedFile(name, folder.resolve(name), 1_000, mime, "Sample Test Phone", at ?: Instant.now()))
             model.received.value.first()
         }.also { model.onBatchDone("Sample Test Phone", names.size) }
     }
@@ -148,8 +148,34 @@ class HistoryTest {
     }
 
     @Test
+    fun theUsersOrderIsKeptAndForgetsWhatIsGone() {
+        val a = arrive("A.pdf")
+        together("Page 1.jpg", "Page 2.jpg", mime = "image/jpeg")
+        arrive("B.pdf")
+        val ids = entriesOf(model.received.value).map { it.id }
+        val own = listOf(ids[2], ids[0], ids[1])
+        model.arrange(own)
+        fun sorted() = HistoryOrder.OWN.sort(entriesOf(model.received.value), model.ownOrder.value, inbox).map { it.files.first().name }
+        assertEquals(listOf("A.pdf", "B.pdf", "Page 1.jpg"), sorted())
+        restart()
+        assertEquals(own, model.ownOrder.value)
+        assertEquals(listOf("A.pdf", "B.pdf", "Page 1.jpg"), sorted())
+        // One of two is gone: the other keeps their place.
+        model.forget(listOf(model.received.value.first { it.name == "Page 1.jpg" }))
+        arrive("C.pdf")
+        assertEquals(listOf("C.pdf", "A.pdf", "B.pdf", "Page 2.jpg"), sorted())
+        model.forget(listOf(model.received.value.first { it.path == a.path }))
+        assertEquals(own.drop(1), model.ownOrder.value)
+        restart()
+        assertEquals(own.drop(1), model.ownOrder.value)
+        model.clearHistory()
+        assertEquals(emptyList<String>(), HistoryStore(home.resolve("history.json")).loadOrder())
+    }
+
+    @Test
     fun aScanInItsOwnFolderIsCalledLikeItAlsoIfItCameBeforeThisWasKept() {
-        together("Plan_1.jpg", "Plan_2.jpg", mime = "image/jpeg", folder = inbox.resolve("Plan"))
+        // Small pictures can arrive in the same moment.
+        together("Plan_1.jpg", "Plan_2.jpg", mime = "image/jpeg", folder = inbox.resolve("Plan"), at = Instant.now())
         assertEquals("Plan", entriesOf(model.received.value).single().title(inbox))
         arrive("Alone.pdf")
         arrive("Also alone.pdf")

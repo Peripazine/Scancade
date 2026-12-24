@@ -147,7 +147,7 @@ class AppScreensTest : ScreenTest() {
         waitFor("Preview with ${PageFilter.NO_SHADOWS.label}")
         tap("Save")
         waitFor("Page 1 of 1")
-        ui.waitUntil(20_000) { runBlocking { repository.getPages(id).single().filterEnum == PageFilter.NO_SHADOWS } }
+        waitUntil("it is stored") { runBlocking { repository.getPages(id).single().filterEnum == PageFilter.NO_SHADOWS } }
         waitFor("850 x 600")
         tap("Text")
         waitFor("Text on this page")
@@ -232,7 +232,7 @@ class AppScreensTest : ScreenTest() {
 
     /** What was handed to Android's installer, read the way the installer reads it. */
     private fun handedOver(): ByteArray {
-        ui.waitUntil(20_000) { shadowOf(ui.activity).peekNextStartedActivity() != null }
+        waitUntil("another app is opened") { shadowOf(ui.activity).peekNextStartedActivity() != null }
         val opened = shadowOf(ui.activity).nextStartedActivity
         assertEquals(Intent.ACTION_VIEW, opened.action)
         assertEquals(installer, opened.type)
@@ -299,9 +299,10 @@ class AppScreensTest : ScreenTest() {
         app.updateMayArrive = CountDownLatch(1)
         tap("Update")
         waitFor("Downloading")
+        scrollTo("Invoice · City Power Co. · 10 Dec 2026")
         openBill()
         app.updateMayArrive.countDown()
-        ui.waitUntil(20_000) { app.container.updateDownload.state.value is DownloadState.Ready }
+        waitUntil("the update is downloaded") { app.container.updateDownload.state.value is DownloadState.Ready }
         ui.waitForIdle()
         assertEquals(null, shadowOf(ui.activity).peekNextStartedActivity())
         phoneBack()
@@ -422,9 +423,62 @@ class AppScreensTest : ScreenTest() {
         waitFor(question)
         tap("Save")
         waitFor("Page 1 of 1")
-        ui.waitUntil("the trim is saved", 20_000) { savedPage(id).originalPath != before.originalPath }
+        waitUntil("the trim is saved") { savedPage(id).originalPath != before.originalPath }
         val (w, h) = ImageProcessor.sizeOf(savedPage(id).imagePath)!!
         assertTrue("trimmed to its upper half: $w x $h", w in 560..600 && h in 380..480)
+    }
+
+    private val larger = "The corner, larger"
+
+    private fun isLarger() = ui.onAllNodes(hasContentDescription(larger)).fetchSemanticsNodes().isNotEmpty()
+
+    /** Puts a finger on the photo and moves it a little, without letting go. */
+    private fun holdCorner(at: Offset, moved: Offset) {
+        val photo = ui.onAllNodes(hasContentDescription("Photo of the page")).onFirst()
+        photo.performTouchInput { down(percentOffset(at.x, at.y)) }
+        photo.performTouchInput { repeat(4) { moveBy(Offset(moved.x * width / 4, moved.y * height / 4)) } }
+        ui.waitForIdle()
+    }
+
+    private fun letGo() {
+        ui.onAllNodes(hasContentDescription("Photo of the page")).onFirst().performTouchInput { up() }
+        ui.waitForIdle()
+    }
+
+    /** On every kind of screen, and only if it is wanted. */
+    @Test
+    fun aCornerIsSeenLargerWhileItIsHeld() {
+        save(1)
+        openBill()
+        tap("Page 1")
+        openEditor()
+        tap("Corners")
+        for ((screen, letters) in listOf("w411dp-h891dp-port" to 1f, "w320dp-h480dp-port" to 1f, "w360dp-h640dp-port" to 2f, "w640dp-h360dp-land" to 1f, "w800dp-h1280dp-port" to 1f)) {
+            RuntimeEnvironment.setQualifiers("+$screen")
+            RuntimeEnvironment.setFontScale(letters)
+            ui.activityRule.scenario.recreate()
+            waitFor("Photo of the page")
+            assertFalse(isLarger())
+            for ((n, corner) in listOf(Offset(0.02f, 0.02f) to Offset(0.05f, 0.08f), Offset(0.98f, 0.98f) to Offset(-0.05f, -0.08f)).withIndex()) {
+                holdCorner(corner.first, corner.second)
+                assertTrue(screen, isLarger())
+                shot("z-$screen-$letters-$n")
+                letGo()
+                assertFalse(screen, isLarger())
+            }
+            val zoom = ui.onNode(hasContentDescription("Show a corner larger while moving it")).assertIsDisplayed().fetchSemanticsNode()
+            assertEquals("the whole button on $screen", zoom.size.height.toFloat(), zoom.boundsInRoot.height, 1f)
+            ui.onNode(hasText("Next")).assertIsDisplayed()
+        }
+
+        // Without it corners can be moved just the same, also after the app was closed.
+        tap("Show a corner larger while moving it")
+        ui.activityRule.scenario.recreate()
+        waitFor("Photo of the page")
+        holdCorner(Offset(0.02f, 0.98f), Offset(0.05f, -0.05f))
+        assertFalse(isLarger())
+        letGo()
+        assertFalse(app.container.settings.zoomCorners.value)
     }
 
     @Test
@@ -442,7 +496,7 @@ class AppScreensTest : ScreenTest() {
         hold()
         tap("Delete page")
         tap("Delete")
-        ui.waitUntil(20_000) { runBlocking { repository.getPages(id).size == 1 } }
+        waitUntil("it is stored") { runBlocking { repository.getPages(id).size == 1 } }
         waitFor("1 page")
     }
 
@@ -514,7 +568,7 @@ class AppScreensTest : ScreenTest() {
 
     /** What Google Drive was opened with: straight away, without Android's menu of apps. */
     private fun sentToDrive(): Pair<String?, List<File>> {
-        ui.waitUntil(20_000) { shadowOf(ui.activity).peekNextStartedActivity() != null }
+        waitUntil("another app is opened") { shadowOf(ui.activity).peekNextStartedActivity() != null }
         val intent = shadowOf(ui.activity).nextStartedActivity
         assertEquals("the window that uploads", driveUploads, intent.component)
         assertTrue("Drive may read the files", intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
@@ -574,7 +628,7 @@ class AppScreensTest : ScreenTest() {
         tap("Hide personal info")
         tap("Download")
         waitFor("of personal info w")
-        ui.waitUntil("the PDF is saved", 20_000) { phone.seen.size == 1 }
+        waitUntil("the PDF is saved") { phone.seen.size == 1 }
         val pdf = phone.seen.getValue("Download/Scancade/Invoice - City Power Co. - 10 Dec 2026.pdf").readText(Charsets.ISO_8859_1)
         assertTrue(pdf.startsWith("%PDF") && "juan" !in pdf)
         waitFor("\"Invoice - City Power Co. - 10 Dec 2026.pdf\" is now in Downloads › Scancade.")
@@ -587,7 +641,7 @@ class AppScreensTest : ScreenTest() {
         waitFor("Save on your phone")
         tap("Images (JPG)")
         tap("Download")
-        ui.waitUntil("both pictures are saved", 20_000) { phone.seen.size == 3 }
+        waitUntil("both pictures are saved") { phone.seen.size == 3 }
         val folder = "Download/Scancade/Invoice - City Power Co. - 10 Dec 2026"
         assertEquals(setOf("$folder/Invoice - City Power Co. - 10 Dec 2026_1.jpg", "$folder/Invoice - City Power Co. - 10 Dec 2026_2.jpg"), phone.seen.keys.filter { it.endsWith(".jpg") }.toSet())
         assertTrue(phone.seen.values.all { it.length() > 0 })
@@ -604,7 +658,7 @@ class AppScreensTest : ScreenTest() {
         openBill()
         tap("Share")
         tap("Download")
-        ui.waitUntil("Android asks", 20_000) { shadowOf(ui.activity).lastRequestedPermission != null }
+        waitUntil("Android asks") { shadowOf(ui.activity).lastRequestedPermission != null }
         val asked = shadowOf(ui.activity).lastRequestedPermission
         assertEquals(listOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), asked.requestedPermissions.toList())
         assertFalse("not before it is allowed", folder.exists())
@@ -826,7 +880,7 @@ class AppScreensTest : ScreenTest() {
         tap("Hide personal info")
         waitUntilGone("No preview")
         tap("Share…")
-        ui.waitUntil(20_000) { shadowOf(ui.activity).peekNextStartedActivity() != null }
+        waitUntil("another app is opened") { shadowOf(ui.activity).peekNextStartedActivity() != null }
     }
 
     @Test
@@ -842,7 +896,7 @@ class AppScreensTest : ScreenTest() {
         waitFor("8.5 × 13 inches, also called folio.")
         shot("g-share-paper")
         tap("Share…")
-        ui.waitUntil(20_000) { shadowOf(ui.activity).peekNextStartedActivity() != null }
+        waitUntil("another app is opened") { shadowOf(ui.activity).peekNextStartedActivity() != null }
         val sent = shadowOf(ui.activity).nextStartedActivity.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
         val pdf = File(sent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)!!.path!!).readText(Charsets.ISO_8859_1)
         assertTrue("/MediaBox [0 0 612.00 936.00]" in pdf)
@@ -881,7 +935,7 @@ class AppScreensTest : ScreenTest() {
         ui.onNodeWithText("10 × 15.24 cm").performScrollTo().assertIsSelected()
         shot("g-share-paper-own")
         tap("Share…")
-        ui.waitUntil(20_000) { shadowOf(ui.activity).peekNextStartedActivity() != null }
+        waitUntil("another app is opened") { shadowOf(ui.activity).peekNextStartedActivity() != null }
         val sent = shadowOf(ui.activity).nextStartedActivity.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
         val pdf = File(sent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)!!.path!!).readText(Charsets.ISO_8859_1)
         assertTrue("/MediaBox [0 0 283.46 432.00]" in pdf)
@@ -908,7 +962,7 @@ class AppScreensTest : ScreenTest() {
         waitUntilGone("Start over")
         waitFor("Your own size, the same as 4.72 × 7.87 inches.")
         tap("Share…")
-        ui.waitUntil(20_000) { shadowOf(ui.activity).peekNextStartedActivity() != null }
+        waitUntil("another app is opened") { shadowOf(ui.activity).peekNextStartedActivity() != null }
         val again = shadowOf(ui.activity).nextStartedActivity.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
         val wide = File(again.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)!!.path!!).readText(Charsets.ISO_8859_1)
         assertTrue("on its side", "/MediaBox [0 0 566.93 340.16]" in wide)
@@ -938,7 +992,7 @@ class AppScreensTest : ScreenTest() {
         shot("g-share-id")
         tap("Large ID")
         tap("Share…")
-        ui.waitUntil(20_000) { shadowOf(ui.activity).peekNextStartedActivity() != null }
+        waitUntil("another app is opened") { shadowOf(ui.activity).peekNextStartedActivity() != null }
         val sent = shadowOf(ui.activity).nextStartedActivity.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
         val pdf = File(sent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)!!.path!!).readText(Charsets.ISO_8859_1)
         assertTrue("a line to cut along", "0.6 G 0.5 w" in pdf)
@@ -981,7 +1035,7 @@ class AppScreensTest : ScreenTest() {
         assertEquals("the back stays", before.find(1)!!.y, placed.find(1)!!.y, 0.5f)
         assertTrue("still its real size", placed.pages.single().scans.all { it.hasRealSize(CardSize.CARD) })
         tap("Share…")
-        ui.waitUntil(20_000) { shadowOf(ui.activity).peekNextStartedActivity() != null }
+        waitUntil("another app is opened") { shadowOf(ui.activity).peekNextStartedActivity() != null }
         val sent = shadowOf(ui.activity).nextStartedActivity.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
         val pdf = File(sent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)!!.path!!).readText(Charsets.ISO_8859_1)
         val at = placed.find(0)!!
@@ -1070,35 +1124,27 @@ class AppScreensTest : ScreenTest() {
     }
 
     @Test
-    fun expensesAreWithTheInvoices() {
+    fun expensesAreWithTheReceiptsAndInvoices() {
         save(1)
         save(1, listOf("SAMPLE MART", "OFFICIAL RECEIPT", "Date: December 18, 2026", "TOTAL PHP 24.80", "Thank you, come again!"))
         waitFor("Receipt · Sample Mart · 18 Dec 2026")
         fun shown(text: String) = ui.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
-        assertFalse("not among all scans", shown("Expenses") || shown("Download"))
+        assertFalse("not among all scans", shown("Expenses") || shown("Make a report"))
         // The chips come before the cards, which say what they are as well.
         fun choose(type: String) = ui.onAllNodes(button(type)).onFirst().performClick()
         choose("Receipt")
         waitUntilGone("Invoice · City Power Co. · 10 Dec 2026")
-        assertFalse("not among the receipts", shown("Expenses"))
+        waitFor("Make a report")
         choose("Invoice")
         waitFor("Expenses")
         waitUntilGone("Receipt · Sample Mart · 18 Dec 2026")
         shot("t-expenses")
-        tap("Share")
-        ui.waitUntil("the share menu opens", 20_000) { shadowOf(ui.activity).peekNextStartedActivity() != null }
-        val sent = shadowOf(ui.activity).nextStartedActivity.getParcelableExtra(Intent.EXTRA_INTENT, Intent::class.java)!!
-        assertEquals("text/csv", sent.type)
-        val csv = File(sent.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java)!!.path!!).readText()
-        assertTrue("receipts are in it too: $csv", "2345.67" in csv && "24.80" in csv)
-
-        val phone = PretendDownloads.install()
-        tap("Download")
-        waitFor("is now in Downloads › Scancade.")
-        shot("t-expenses-saved")
-        val (place, sheet) = phone.seen.entries.single()
-        assertTrue(place, Regex("Download/Scancade/scancade-expenses-[0-9-]+\\.csv").matches(place))
-        assertEquals(csv, sheet.readText())
+        tap("Make a report")
+        waitFor("2 documents")
+        waitFor("Sample Mart")
+        waitFor("City Power Co.")
+        tap("Back")
+        waitFor("Make a report")
     }
 
     @Test
@@ -1149,7 +1195,7 @@ class AppScreensTest : ScreenTest() {
         tap("Document type")
         shot("n-type")
         tap(DocCategory.CONTRACT.label)
-        ui.waitUntil(20_000) { runBlocking { repository.getDocument(id)!!.categoryEnum == DocCategory.CONTRACT } }
+        waitUntil("it is stored") { runBlocking { repository.getDocument(id)!!.categoryEnum == DocCategory.CONTRACT } }
         tap("More")
         tap("Filter all pages")
         shot("o-filter-all")
@@ -1162,7 +1208,7 @@ class AppScreensTest : ScreenTest() {
         shot("p-page-menu")
         val before = runBlocking { repository.getPages(id) }.map { it.id }
         tap("Move later")
-        ui.waitUntil(20_000) { runBlocking { repository.getPages(id) }.map { it.id } == before.reversed() }
+        waitUntil("it is stored") { runBlocking { repository.getPages(id) }.map { it.id } == before.reversed() }
 
         tap("More")
         tap("Delete")
@@ -1194,7 +1240,7 @@ class AppScreensTest : ScreenTest() {
         tap("Delete")
         waitFor("No scans yet")
         // It leaves the list first, and its files go right after.
-        ui.waitUntil("its files are gone", 20_000) { !File(app.filesDir, "docs/$id").exists() }
+        waitUntil("its files are gone") { !File(app.filesDir, "docs/$id").exists() }
     }
 
     @Test
@@ -1206,10 +1252,9 @@ class AppScreensTest : ScreenTest() {
         tap("Auto capture")
         scrollTo(PageFilter.NO_SHADOWS.label)
         tap(PageFilter.NO_SHADOWS.label)
-        assertEquals("all languages to start with", NamingLanguage.entries.toSet(), app.container.settings.namingLanguages.value)
-        scrollTo(NamingLanguage.SPANISH.label)
-        tap(NamingLanguage.SPANISH.label)
-        tap(NamingLanguage.CEBUANO.label)
+        assertEquals("English to start with", setOf(NamingLanguage.ENGLISH), app.container.settings.namingLanguages.value)
+        scrollTo(NamingLanguage.FILIPINO.label)
+        tap(NamingLanguage.FILIPINO.label)
         val fresh = com.scancade.scanner.data.Settings(app)
         assertTrue(fresh.autoCapture.value)
         assertEquals(setOf(NamingLanguage.ENGLISH, NamingLanguage.FILIPINO), fresh.namingLanguages.value)

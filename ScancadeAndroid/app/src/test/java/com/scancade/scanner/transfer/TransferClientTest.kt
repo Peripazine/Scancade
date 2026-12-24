@@ -1,5 +1,6 @@
 package com.scancade.scanner.transfer
 
+import com.scancade.scanner.expenses.ReportFormat
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
@@ -99,6 +100,9 @@ class TransferClientTest {
         // Before 0.6.0 the desktop doesn't say what it takes, and PNG isn't part of it.
         val old = runCatching { client.sendFile(client.connect(pairing()), pairing(), file, "image/png") { _, _ -> } }.exceptionOrNull()
         assertTrue("$old", old is TransferException && "Test PC is too old for PNG files" in old.message!!)
+        val report = File(folder, "report.xlsx").apply { writeBytes(byteArrayOf(1)) }
+        val none = runCatching { client.sendFile(client.connect(pairing()), pairing(), report, ReportFormat.EXCEL.mime) { _, _ -> } }.exceptionOrNull()
+        assertTrue("$none", none is TransferException && "Test PC is too old for Excel files. Update it, or choose PDF." in none.message!!)
         assertTrue(received.isEmpty())
         accepts = ""","accepts":["application/pdf","image/jpeg","image/png","text/plain"]"""
         client.sendFile(client.connect(pairing()), pairing(), file, "image/png") { _, _ -> }

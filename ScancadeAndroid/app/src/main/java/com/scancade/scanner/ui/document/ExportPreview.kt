@@ -49,7 +49,9 @@ import com.scancade.scanner.ui.pixel.PixelLoading
 import com.scancade.scanner.ui.pixel.PixelTopBar
 import com.scancade.scanner.ui.pixel.Px
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 import kotlin.math.min
 
 /** Where the preview gets its pictures and texts from; each may take a moment. */
@@ -165,9 +167,9 @@ private fun rememberText(source: PreviewSource, options: ExportOptions): String?
     return text
 }
 
-/** A preview is only an extra: whatever goes wrong with it, the file itself can still be made. */
+/** A preview is only an extra: whatever goes wrong with it, the file itself can still be made. Always answers in the main thread. */
 private suspend fun <T> quietly(work: suspend () -> T): T? = try {
-    work()
+    withContext(Dispatchers.Main) { work() }
 } catch (e: CancellationException) {
     throw e
 } catch (e: Exception) {

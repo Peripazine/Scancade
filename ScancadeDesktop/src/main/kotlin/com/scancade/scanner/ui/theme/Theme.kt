@@ -24,16 +24,22 @@ import androidx.compose.ui.text.platform.Font
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.scancade.scanner.expenses.PixelType
+import com.scancade.scanner.expenses.ReportType
 import com.scancade.scanner.ui.pixel.PixelBackground
 import com.scancade.scanner.ui.pixel.PixelCorners
 import com.scancade.scanner.ui.pixel.Px
 import kotlin.math.roundToInt
 
 /** The phone app's two pixel fonts, the very same files. */
-private fun font(path: String, identity: String) = Font(
-    identity = identity,
-    data = Thread.currentThread().contextClassLoader.getResourceAsStream(path)!!.use { it.readBytes() },
-)
+private fun font(path: String, identity: String) = Font(identity = identity, data = fileOf(path))
+
+private fun fileOf(path: String): ByteArray = Thread.currentThread().contextClassLoader.getResourceAsStream(path)!!.use { it.readBytes() }
+
+/** The same letters for the expense report, which are put into its PDF as well. */
+val ReportLetters: ReportType by lazy {
+    ReportType(PixelType("ScancadePixel", fileOf("font/scancade_pixel.ttf")), PixelType("ScancadeTitle", fileOf("font/scancade_title.ttf")))
+}
 
 private val PixelText = FontFamily(font("font/scancade_pixel.ttf", "ScancadePixel"))
 private val PixelTitle = FontFamily(font("font/scancade_title.ttf", "ScancadeTitle"))

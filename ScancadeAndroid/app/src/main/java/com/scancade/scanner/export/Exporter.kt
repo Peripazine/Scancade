@@ -4,11 +4,11 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import com.scancade.scanner.data.DocCategory
 import com.scancade.scanner.data.DocumentEntity
 import com.scancade.scanner.data.FileStore
 import com.scancade.scanner.data.PageEntity
 import com.scancade.scanner.data.categoryEnum
-import com.scancade.scanner.data.shop
 import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.ocr.TextReader
 import com.scancade.scanner.smart.OcrLine
@@ -21,11 +21,6 @@ import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.IOException
-import java.time.Instant
-import java.time.LocalDate
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.util.Locale
 import kotlin.math.min
 
 enum class ExportFormat(val label: String, val mime: String, val extension: String) {
@@ -62,7 +57,13 @@ data class ExportOptions(
     val redact: Set<SensitiveType> = emptySet(),
 )
 
-data class ExportResult(val files: List<File>, val mime: String, val redactedCount: Int) {
+data class ExportResult(
+    val files: List<File>,
+    val mime: String,
+    val redactedCount: Int,
+    /** What the document is. */
+    val type: DocCategory = DocCategory.OTHER,
+) {
     /** What the pictures of one document are called together ("Letter" for "Letter_1.jpg", "Letter_2.jpg"), or null for one file. */
     val folder: String? get() = if (files.size > 1) files.first().nameWithoutExtension.removeSuffix("_1") else null
 
@@ -87,7 +88,7 @@ class Exporter(private val files: FileStore, private val ocr: TextReader) {
                     ExportFormat.PDF -> exportPdf(File(folder, "$base.pdf"), pages, options)
                     ExportFormat.JPEG, ExportFormat.PNG -> exportImages(folder, base, pages, options)
                     ExportFormat.TEXT -> exportText(File(folder, "$base.txt"), pages, options.redact)
-                }
+                }.copy(type = document.categoryEnum)
             } catch (e: Throwable) {
                 folder.deleteRecursively()
                 ImageProcessor.withMemory { throw e }
@@ -152,32 +153,6 @@ class Exporter(private val files: FileStore, private val ocr: TextReader) {
         text to redacted
     }
 
-    /** Receipts and invoices as a spreadsheet-ready CSV. */
-    suspend fun exportExpensesCsv(documents: List<DocumentEntity>): File = withContext(Dispatchers.IO) {
-        val file = File(files.newExportFolder(), "scancade-expenses-${LocalDate.now()}.csv")
-        val iso = DateTimeFormatter.ISO_LOCAL_DATE
-        val rows = buildString {
-            append("Date,Merchant,Total,Currency,Type,Document\n")
-            for (d in documents) {
-                val date = Instant.ofEpochMilli(d.docDate ?: d.createdAt).atZone(ZoneId.systemDefault()).toLocalDate()
-                append(
-                    listOf(
-                        date.format(iso),
-                        d.shop.orEmpty(),
-                        d.totalAmount?.let { String.format(Locale.US, "%.2f", it) }.orEmpty(),
-                        d.currency.orEmpty(),
-                        d.categoryEnum.label,
-                        d.title,
-                    ).joinToString(",") { csv(it) }
-                )
-                append('\n')
-            }
-        }
-        // BOM so Excel opens UTF-8 (₱, €) correctly.
-        file.writeText("\uFEFF" + rows)
-        file
-    }
-
     // ------------------------------------------------------------------ helpers
 
     /** Loads the page image; blacks out sensitive words; collects word boxes for the text layer. */
@@ -202,7 +177,7 @@ class Exporter(private val files: FileStore, private val ocr: TextReader) {
     suspend fun read(page: PageEntity): ReadPage = withContext(Dispatchers.IO) {
         val source = ImageProcessor.decode(page.originalPath, TextReader.READ_DIM)
         try {
-            ReadPage(source.width, source.height, ocr.recognize(source))
+            ReadPage(source.width, source.height, ocr.readWell(source))
         } finally {
             source.recycle()
         }
@@ -246,11 +221,5 @@ class Exporter(private val files: FileStore, private val ocr: TextReader) {
 
         fun safeFileName(title: String): String =
             title.replace(Regex("""[\\/:*?"<>|\n\r\t]"""), "_").replace(" · ", " - ").trim().take(80).ifBlank { "Scancade scan" }
-
-        internal fun csv(value: String): String {
-            // A name that starts like a formula would be run by Excel; the apostrophe makes it plain text.
-            val safe = if (value.firstOrNull() in listOf('=', '+', '-', '@', '\t', '\r')) "'$value" else value
-            return if (safe.any { it in ",\"\r\n" }) "\"" + safe.replace("\"", "\"\"") + "\"" else safe
-        }
     }
 }

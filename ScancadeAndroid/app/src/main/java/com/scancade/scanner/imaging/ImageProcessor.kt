@@ -26,7 +26,7 @@ import kotlin.math.roundToInt
 
 object ImageProcessor {
 
-    /** Pages keep the size the scanner delivered. This is only a limit for enormous gallery pictures. */
+    /** Asks for a picture at full size. Only enormous ones are opened smaller than that, see [longestSideOpened]. */
     const val MAX_DIM = 6000
 
     /** Width and height of a picture without loading it, or null if it isn't a readable picture. */
@@ -39,8 +39,9 @@ object ImageProcessor {
     /** Loads a picture at full size, or scaled so its longer side is exactly [maxDim] if it is bigger. */
     fun decode(path: String, maxDim: Int = MAX_DIM): Bitmap = withMemory {
         val (w, h) = sizeOf(path) ?: throw IOException("The picture could not be read.")
+        val most = if (maxDim >= MAX_DIM) longestSideOpened(w, h) else maxDim
         var sample = 1
-        while (max(w, h) / (sample * 2) >= maxDim) sample *= 2
+        while (max(w, h) / (sample * 2) >= most) sample *= 2
         fun load(sampleSize: Int): Bitmap? = BitmapFactory.decodeFile(
             path,
             BitmapFactory.Options().apply {
@@ -62,8 +63,8 @@ object ImageProcessor {
             bitmap.setHasAlpha(false)
         }
         val longest = max(bitmap.width, bitmap.height)
-        if (longest <= maxDim) return@withMemory bitmap
-        val k = maxDim.toFloat() / longest
+        if (longest <= most) return@withMemory bitmap
+        val k = most.toFloat() / longest
         val scaled = Bitmap.createScaledBitmap(
             bitmap,
             (bitmap.width * k).roundToInt().coerceAtLeast(1),
@@ -106,6 +107,11 @@ object ImageProcessor {
         if (steps.isEmpty()) src else inStrips(src, steps)
     }
 
+    /** [src] this many times as large, or [src] itself. */
+    fun enlarged(src: Bitmap, times: Float): Bitmap = withMemory {
+        if (times <= 1f) src else Bitmap.createScaledBitmap(src, (src.width * times).roundToInt(), (src.height * times).roundToInt(), true)
+    }
+
     /** Whether a page is so far out of focus that it shows. Filters reduce that, but a better photo helps more. */
     fun isBlurry(page: Bitmap): Boolean {
         val (w, h) = page.width to page.height
@@ -114,7 +120,7 @@ object ImageProcessor {
 
     // ------------------------------------------------------------------ photos from the phone's camera
 
-    private fun orientationOf(path: String): Int = runCatching {
+    internal fun orientationOf(path: String): Int = runCatching {
         ExifInterface(path).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)
     }.getOrDefault(ExifInterface.ORIENTATION_NORMAL)
 
@@ -131,11 +137,11 @@ object ImageProcessor {
         return hypot(w.toFloat(), h.toFloat()) * if (film in 10..300) film / 43.27f else 0.58f
     }
 
-    /** The pixels of a photo the right way up, at most 960 a side. */
-    private class Small(val pixels: IntArray, val w: Int, val h: Int)
+    /** The pixels of a photo the right way up, at most [maxDim] a side. */
+    internal class Small(val pixels: IntArray, val w: Int, val h: Int)
 
-    private fun small(path: String): Small {
-        val small = decode(path, maxDim = 960)
+    internal fun small(path: String, maxDim: Int = 960): Small {
+        val small = decode(path, maxDim)
         val stored = IntArray(small.width * small.height)
         small.getPixels(stored, 0, small.width, 0, 0, small.width, small.height)
         val orientation = orientationOf(path)
@@ -153,11 +159,11 @@ object ImageProcessor {
 
     /**
      * A first guess at where the page is in a photo, perhaps where it was [before]. If it can't be seen, a frame that
-     * leans as much as the text does.
+     * leans as much as the text does, or the one [around] it.
      */
-    fun findPage(path: String, before: Corners? = null): Corners = withMemory {
+    fun findPage(path: String, before: Corners? = null, around: Corners? = null): Corners = withMemory {
         val photo = small(path)
-        PageFinder.find(photo.pixels, photo.w, photo.h, before) ?: run {
+        PageFinder.find(photo.pixels, photo.w, photo.h, before) ?: around ?: run {
             val slopes = textLines(path, Corners.WHOLE).map { line ->
                 Math.toDegrees(atan2((line.last().y - line.first().y) * photo.h, (line.last().x - line.first().x) * photo.w).toDouble()).toFloat()
             }.sorted()

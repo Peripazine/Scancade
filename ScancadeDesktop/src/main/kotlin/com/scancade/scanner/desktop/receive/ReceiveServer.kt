@@ -1,5 +1,6 @@
 package com.scancade.scanner.desktop.receive
 
+import com.scancade.scanner.data.DocCategory
 import com.scancade.scanner.transfer.TransferCrypto
 import org.json.JSONArray
 import org.json.JSONObject
@@ -46,6 +47,8 @@ data class ReceivedFile(
     val receivedAt: Instant,
     /** The same for all files that were sent, or saved, in one go. Null if nothing is known about that. */
     val batch: String? = null,
+    /** What kind of document it is; null until somebody has said, or found out. */
+    val type: DocCategory? = null,
 )
 
 /** Why a file did not arrive, in a form the screen turns into plain words. */
@@ -247,6 +250,8 @@ class ReceiveServer(
         val prefix = request.header("X-Scancade-Nonce")?.let { runCatching { decoder.decode(it) }.getOrNull() }
         val chunk = request.header("X-Scancade-Chunk")?.toIntOrNull() ?: TransferCrypto.CHUNK_SIZE
         val mime = request.header("X-Scancade-Mime") ?: "application/octet-stream"
+        // Phones up to 0.42 don't say.
+        val type = request.header("X-Scancade-Type")?.let { said -> DocCategory.entries.firstOrNull { it.name == said } }
 
         fun refuse(status: Int, problem: Problem, why: String): Pair<Int, JSONObject> {
             listener.onFileFailed(shownName, size ?: 0, problem)
@@ -292,7 +297,7 @@ class ReceiveServer(
                 FileNames.setHidden(partial, false)
                 val saved = writing { putAway(partial, folder, name, device, FileNames.folderOf(sentName)) }
                 received += nonce
-                listener.onFileSaved(ReceivedFile(saved.fileName.toString(), saved, size, mime, device, Instant.now()))
+                listener.onFileSaved(ReceivedFile(saved.fileName.toString(), saved, size, mime, device, Instant.now(), type = type))
                 return 200 to JSONObject().put("ok", true).put("savedAs", saved.fileName.toString())
             } catch (e: AEADBadTagException) {
                 return refuse(400, Problem.NOT_UNLOCKED, "decryption failed")

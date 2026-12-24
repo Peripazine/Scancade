@@ -1,5 +1,6 @@
 package com.scancade.scanner.desktop
 
+import com.scancade.scanner.data.DocCategory
 import com.scancade.scanner.desktop.receive.FileNames
 import com.scancade.scanner.desktop.receive.LocalNetwork
 import com.scancade.scanner.desktop.receive.Problem
@@ -7,19 +8,27 @@ import com.scancade.scanner.desktop.receive.ReceiveListener
 import com.scancade.scanner.desktop.receive.ReceiveServer
 import com.scancade.scanner.desktop.receive.ReceivedFile
 import com.scancade.scanner.desktop.receive.ServerConfig
+import com.scancade.scanner.imaging.ImageProcessor
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.nio.file.Files
 import java.nio.file.Path
+import java.time.Instant
 import java.util.UUID
+import java.util.concurrent.Executors
 
 /** Whether the computer can be reached, and the QR code that says how. */
 sealed interface Status {
@@ -57,6 +66,8 @@ class ReceiverModel(
     private val recycle: (Path) -> Unit = Platform::moveToRecycleBin,
     /** How often to look for files that were deleted or moved away in Explorer. */
     private val checkMs: Long = 1_500,
+    /** Finds out what kind of document these files are, which are its pages. Null if that can't be told now. */
+    private val typeOf: ((List<Path>) -> DocCategory?)? = null,
 ) : ReceiveListener {
 
     private val _prefs = MutableStateFlow(store.load().prefs)
@@ -71,7 +82,17 @@ class ReceiverModel(
     private val _received = MutableStateFlow<List<ReceivedFile>>(emptyList())
     /** The history: every file received and still in its place, newest first, kept across restarts. */
     val received: StateFlow<List<ReceivedFile>> = _received.asStateFlow()
+    /** The order the user gave the entries of the history, by their ids. */
+    private val _ownOrder = MutableStateFlow<List<String>>(emptyList())
+    val ownOrder: StateFlow<List<String>> = _ownOrder.asStateFlow()
     private val historyLock = Any()
+
+    /** How many documents are still to be read, to find out what they are. */
+    private val _toRead = MutableStateFlow(0)
+    val toRead: StateFlow<Int> = _toRead.asStateFlow()
+
+    /** Pages are being edited: that needs the computer more. */
+    private val busy = MutableStateFlow(false)
 
     @Volatile private var pairing: Pairing = Pairing.random()
     @Volatile private var preferredPort = ReceiveServer.DEFAULT_PORT
@@ -83,6 +104,12 @@ class ReceiverModel(
     private var quietJob: Job? = null
     private var watchJob: Job? = null
     private var historyJob: Job? = null
+    private var typeJob: Job? = null
+
+    /** Whatever else the computer does comes before this. */
+    private val inTheBackground by lazy {
+        Executors.newSingleThreadExecutor { job -> Thread(job, "scancade-types").apply { isDaemon = true; priority = Thread.MIN_PRIORITY } }.asCoroutineDispatcher()
+    }
 
     val port: Int get() = server.port
 
@@ -95,7 +122,10 @@ class ReceiverModel(
             Pairing.restore(saved.token, saved.key)?.let { pairing = it }
             saved.port?.let { preferredPort = it }
         }
-        synchronized(historyLock) { _received.value = history.load().map { withItsScan(it, saved.prefs.folder) } }
+        synchronized(historyLock) {
+            _received.value = history.load().map { withItsType(withItsScan(it, saved.prefs.folder)) }
+            _ownOrder.value = history.loadOrder()
+        }
         pruneGone()
         listen()
         persist()
@@ -121,11 +151,14 @@ class ReceiverModel(
                 from += part.size - prune(part)
             }
         }
+        typeJob?.cancel()
+        if (typeOf != null) typeJob = scope.launch(inTheBackground) { findTypes(typeOf) }
     }
 
     fun stop() {
         watchJob?.cancel()
         historyJob?.cancel()
+        typeJob?.cancel()
         quietJob?.cancel()
         server.stop()
     }
@@ -153,7 +186,7 @@ class ReceiverModel(
                     continue
                 }
                 removeIfEmpty(file.path.parent)
-                changeHistory { list -> list.filterNot { it == file } }
+                changeHistory { list -> list.filterNot { it.id == file.id } }
             }
             when (problems.size) {
                 0 -> onDeleted()
@@ -169,18 +202,89 @@ class ReceiverModel(
     }
 
     /** Files made on this computer (edited or imported pages) join the history like received ones, in their order. */
-    fun addSaved(paths: List<Path>, device: String = THIS_COMPUTER) {
-        val now = java.time.Instant.now()
+    fun addSaved(paths: List<Path>, device: String = THIS_COMPUTER, type: DocCategory? = null) {
+        val now = Instant.now()
         val together = if (paths.size > 1) newBatchId() else null
         val files = paths.map { path ->
             val mime = FileNames.kindOf(path.fileName.toString()) ?: "application/octet-stream"
-            ReceivedFile(path.fileName.toString(), path, runCatching { Files.size(path) }.getOrDefault(0L), mime, device, now, together)
+            ReceivedFile(path.fileName.toString(), path, runCatching { Files.size(path) }.getOrDefault(0L), mime, device, now, together, type).let(::withItsType)
         }
         changeHistory { files + it }
     }
 
     /** Takes files off the list; the files themselves stay where they are. */
-    fun forget(files: List<ReceivedFile>) = files.toSet().let { those -> changeHistory { list -> list.filterNot { it in those } } }
+    fun forget(files: List<ReceivedFile>) = files.mapTo(HashSet()) { it.id }.let { those -> changeHistory { list -> list.filterNot { it.id in those } } }
+
+    /** The user says what these files are. */
+    fun setType(files: List<ReceivedFile>, type: DocCategory) = files.mapTo(HashSet()) { it.id }.let { those ->
+        changeHistory { list -> list.map { if (it.id in those) it.copy(type = type) else it } }
+    }
+
+    /** What a scan is stands in the name that the phone gave it. */
+    private fun withItsType(file: ReceivedFile): ReceivedFile = if (file.type != null) file else file.copy(type = DocumentTypes.fromName(file.name))
+
+    /** While pages are being edited, no others are read to find out what they are. */
+    fun setBusy(on: Boolean) {
+        busy.value = on
+    }
+
+    /**
+     * Finds out what the files are that nobody has said it of, such as those of phones up to 0.42: one after another,
+     * the newest first, and only while the computer isn't needed for something else.
+     */
+    private suspend fun findTypes(typeOf: (List<Path>) -> DocCategory?) {
+        val tried = HashSet<String>()
+        // Written down a few at a time: each time, the whole History is saved.
+        val found = HashMap<String, DocCategory>()
+        var hasRead = false
+        var keptAt = System.nanoTime()
+        // Not in this slow thread: the window may be waiting for the History, too.
+        suspend fun keep() = withContext(Dispatchers.IO) {
+            keptAt = System.nanoTime()
+            // Only where the user hasn't said it meanwhile.
+            changeHistory { list -> list.map { if (it.type == null) it.copy(type = found[it.id]) else it } }
+            found.clear()
+        }
+        fun documents(files: List<ReceivedFile>): List<Map.Entry<String, List<ReceivedFile>>> {
+            val folder = _prefs.value.folder
+            return if (files.none { it.type == null }) emptyList()
+            else files.groupBy { DocumentTypes.documentOf(it, folder) }.entries.filter { (id, pages) ->
+                // A page that comes after its document was read is the same as the others.
+                pages.any { it.type == null && it.id !in found } && (id !in tried || pages.any { it.type != null || it.id in found })
+            }
+        }
+        while (true) {
+            var left = documents(_received.value)
+            _toRead.value = left.size
+            if (left.isEmpty()) {
+                keep()
+                if (hasRead) {
+                    hasRead = false
+                    if (!busy.value) ImageProcessor.forget()
+                    Memory.freeSoon(deep = true)
+                }
+                _received.first { documents(it).isNotEmpty() }
+            }
+            combine(busy, _activity) { editing, now -> editing || now is Activity.Receiving }.first { !it }
+            left = documents(_received.value)
+            _toRead.value = left.size
+            val (id, pages) = left.firstOrNull() ?: continue
+            tried += id
+            val start = System.nanoTime()
+            val type = pages.firstNotNullOfOrNull { it.type ?: found[it.id] } ?: try {
+                hasRead = true
+                typeOf(pages.sortedBy { it.receivedAt }.map { it.path })
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                null // Too little memory, say. It is tried again when Scancade starts the next time.
+            }
+            if (type != null) pages.forEach { found[it.id] = type }
+            if (System.nanoTime() - keptAt > KEEP_AFTER_NS) keep()
+            // It rests as long as it has worked.
+            delay((System.nanoTime() - start) / 1_000_000)
+        }
+    }
 
     /** Empties the list; the files themselves stay where they are. */
     fun clearHistory() = changeHistory { emptyList() }
@@ -209,8 +313,16 @@ class ReceiverModel(
             val after = change(before).take(HistoryStore.LIMIT)
             if (after == before) return
             _received.value = after
-            history.save(after)
+            val left = after.mapTo(HashSet()) { it.entryId }
+            _ownOrder.update { order -> order.filter { it in left } }
+            history.save(after, _ownOrder.value)
         }
+    }
+
+    /** Remembers the order the user gave the entries. */
+    fun arrange(ids: List<String>) = synchronized(historyLock) {
+        _ownOrder.value = ids
+        history.save(_received.value, ids)
     }
 
     /** "Try again" after the receiver could not start. */
@@ -321,7 +433,9 @@ class ReceiverModel(
 
     @Synchronized
     override fun onFileSaved(file: ReceivedFile) {
-        val kept = file.copy(batch = batchId)
+        // The history keeps thousandths of a second, and small files can come faster than that: their order must not get lost.
+        val next = batch.lastOrNull()?.receivedAt?.toEpochMilli()?.plus(1)?.let(Instant::ofEpochMilli)
+        val kept = withItsType(file.copy(batch = batchId, receivedAt = if (next != null && file.receivedAt < next) next else file.receivedAt))
         batch += kept
         changeHistory { listOf(kept) + it }
         _activity.update { if (it is Activity.Receiving) it.copy(received = it.size) else it }
@@ -365,6 +479,7 @@ class ReceiverModel(
         /** Shown in the history for files saved by the editor. */
         const val THIS_COMPUTER = "This computer"
         private const val CHECK_AT_ONCE = 100
+        private const val KEEP_AFTER_NS = 3_000_000_000L
 
         fun explain(problem: Problem, name: String, size: Long, folder: Path): String = when (problem) {
             Problem.NOT_UNLOCKED ->

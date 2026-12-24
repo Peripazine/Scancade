@@ -291,7 +291,7 @@ private fun SheetStep(view: PhotoView, frame: PhotoFrame, plan: SheetPlan, folde
                         "Print it on ${plan.paper.label} paper at \"Actual size\" or 100%, or the photos come out too small.",
                     enabled,
                 ) { format = it }
-                Text("Saved in $folder.", style = MaterialTheme.typography.bodySmall, color = Px.Teal)
+                Text("Saves to $folder.", style = MaterialTheme.typography.bodySmall, color = Px.Teal)
             }
             if (problem != null) Text(problem, style = MaterialTheme.typography.bodyMedium, color = Px.Coral)
             PixelButton("Save", { actions.save(frame, format) }, Modifier.fillMaxWidth(), icon = PixelIcons.Check, enabled = enabled && sheets.isNotEmpty())

@@ -48,6 +48,8 @@ class DocumentScanner(
     val scan: () -> Unit,
     /** Takes both sides of an ID, one after the other. */
     val scanCard: () -> Unit,
+    /** Joins several photos of a sheet that is too large for one. */
+    val scanSheet: () -> Unit,
     val importPhotos: () -> Unit,
     /** While photos are being turned into pages, the screen to show instead of the caller's own. */
     val screen: (@Composable () -> Unit)?,
@@ -59,7 +61,7 @@ fun rememberDocumentScanner(onScanned: (List<ScannedPage>) -> Unit, onError: (St
     val google = rememberGoogleScanner(onScanned, onError)
     val photos = rememberPhotoScanner(onScanned, onError, onCard)
     // Google's scanner can't say which side is next, so IDs are always scanned here.
-    return DocumentScanner(if (auto) google else photos.takePhoto, photos.takeCard, photos.importPhotos, photos.screen)
+    return DocumentScanner(if (auto) google else photos.takePhoto, photos.takeCard, photos.takeSheet, photos.importPhotos, photos.screen)
 }
 
 /**

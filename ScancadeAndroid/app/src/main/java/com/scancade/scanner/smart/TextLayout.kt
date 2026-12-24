@@ -30,8 +30,11 @@ class OcrLine(val words: List<OcrWord>) {
     )
 }
 
-/** The text of a page, and a digit for each of its words: how sure the reader was, from 0 to 9. */
-data class PageText(val text: String, val sure: String? = null) {
+/**
+ * The text of a page, and a digit for each of its words: how sure the reader was, from 0 to 9. [sizes] has a sign for
+ * each line that isn't empty: how large its letters are beside those of most of the page ([size]).
+ */
+data class PageText(val text: String, val sure: String? = null, val sizes: String? = null) {
 
     /** The words of every line that has any. */
     fun lines(): List<List<ReadWord>> {
@@ -41,10 +44,16 @@ data class PageText(val text: String, val sure: String? = null) {
         return lines.map { line -> line.map { ReadWord(it, (sure[at++] - '0' + 0.5f) / 10) } }
     }
 
+    /** How large the letters of each line that isn't empty are beside those of most of the page, or null if that isn't known. */
+    fun lineSizes(): List<Float>? = sizes?.mapNotNull { it.digitToIntOrNull(36)?.div(5f) }?.takeIf { it.size == text.lines().count(String::isNotBlank) }
+
     companion object {
         fun words(line: String): List<String> = line.map { if (it.isWhitespace()) ' ' else it }.joinToString("").split(' ').filter { it.isNotEmpty() }
 
         internal fun digit(sure: Float): Char = '0' + (sure * 10).toInt().coerceIn(0, 9)
+
+        /** Fifths of the usual size, from 1 to 35, as a digit or letter: '5' is the usual size and 'a' twice that. */
+        internal fun size(ratio: Float): Char = (ratio * 5).roundToInt().coerceIn(1, 35).digitToChar(36)
     }
 }
 
@@ -66,10 +75,11 @@ object TextLayout {
         val beside = HashMap<OcrLine, MutableList<OcrLine>>()
         val moved = HashSet<OcrLine>()
         for (value in values) {
-            val label = texts
-                .filter { it.box.left < value.box.left && it.box.sameRowAs(value.box) }
-                .filter { amountsOnly.matches(value.text) || DocAnalyzer.labelsADate(it.text) }
-                .maxByOrNull { it.box.left } ?: continue
+            val left = texts.filter { it.box.left < value.box.left && it.box.sameRowAs(value.box) }
+            val label = when {
+                amountsOnly.matches(value.text) -> left.maxByOrNull { it.box.left }
+                else -> dateLabel(value, left) ?: columnLabel(value, values, texts)
+            } ?: continue
             beside.getOrPut(label) { mutableListOf() } += value
             moved += value
         }
@@ -77,22 +87,75 @@ object TextLayout {
         return PageText(
             text = rows.joinToString("\n") { row -> row.joinToString("  ") { it.text } },
             sure = rows.flatten().flatMap { it.words }.joinToString("") { word -> PageText.digit(word.sure).toString().repeat(PageText.words(word.text).size) },
+            sizes = sizes(rows.map { it.first() }.filter { it.text.isNotBlank() }),
         )
+    }
+
+    private fun sizes(lines: List<OcrLine>): String {
+        val each = lines.map(::letterSize)
+        // The size of most of the letters, not of most of the lines.
+        val sorted = lines.indices.sortedBy { each[it] }
+        val letters = lines.sumOf { it.text.length }
+        var passed = 0
+        val usual = sorted.firstOrNull { passed += lines[it].text.length; passed * 2 >= letters }?.let { each[it] }?.takeIf { it > 0 } ?: 1f
+        return String(CharArray(lines.size) { PageText.size(each[it] / usual) })
+    }
+
+    /**
+     * The size of a line's letters, whichever letters they are: "no" is lower than "By", though both are as large.
+     * One reader gives each word its own height, and another the height of the whole line.
+     */
+    internal fun letterSize(line: OcrLine): Float {
+        val heights = line.words.map { it.box.height }.sorted()
+        val same = heights.last() < heights.first() * 1.12f
+        if (same) return heights[heights.size / 2] / reach(line.text)
+        val sizes = line.words.map { it.box.height / reach(it.text) to it.text.length }.sortedBy { it.first }
+        val half = sizes.sumOf { it.second } / 2f
+        var passed = 0
+        return sizes.first { passed += it.second; passed >= half }.first
+    }
+
+    /** How much of the height of a line these letters take up. */
+    private fun reach(text: String): Float =
+        0.5f + (if (text.any { it.isUpperCase() || it.isDigit() || it in "bdfhklit" }) 0.22f else 0f) + (if (text.any { it in "gjpqy,;()" }) 0.2f else 0f)
+
+    /** Whatever stands to the [left] of a date with a colon between them says what it is, as in "Period to  : 12/12/2026". */
+    private fun dateLabel(date: OcrLine, left: List<OcrLine>): OcrLine? {
+        val nearest = left.maxByOrNull { it.box.left } ?: return null
+        return if (date.text.startsWith(':') || nearest.text.endsWith(':')) nearest
+        else left.filter { DocAnalyzer.labelsADate(it.text) }.maxByOrNull { it.box.left }
+    }
+
+    /** Where several dates stand side by side, as on many invoices, what each of them is stands right above it. */
+    private fun columnLabel(date: OcrLine, values: List<OcrLine>, texts: List<OcrLine>): OcrLine? {
+        if (values.none { it !== date && it.box.sameRowAs(date.box) && isDate(it.text) }) return null
+        return texts.filter { text ->
+            val gap = date.box.top - text.box.bottom
+            val shared = min(text.box.right, date.box.right) - max(text.box.left, date.box.left)
+            text.box.centerY < date.box.top && gap < date.box.height * 1.5f && shared > min(text.box.right - text.box.left, date.box.right - date.box.left) * 0.4f
+        }.maxByOrNull { it.box.bottom }?.takeIf { DocAnalyzer.labelsADate(it.text) }
     }
 
     /**
      * Text recognition returns blocks of text in no reliable order. Here a line never comes before one
-     * that is printed above it; where that leaves a choice, as between two columns, its order is kept.
+     * that is printed above it; where that leaves a choice, as between two columns, its order is kept. What stands
+     * above everything else, such as the name of a shop in the middle of its receipt, comes first.
      */
     private fun topToBottom(lines: List<OcrLine>): List<OcrLine> {
         fun isAbove(a: Box, b: Box): Boolean {
             val shared = min(a.right, b.right) - max(a.left, b.left)
             return a.centerY < b.centerY && !a.sameRowAs(b) && shared > min(a.right - a.left, b.right - b.left) * 0.2f
         }
+        /** With some room between them, unless one is right below the other: the lines of two columns are hardly ever level. */
+        fun standsOver(a: Box, b: Box): Boolean =
+            a.centerY < b.centerY && !a.sameRowAs(b) && (min(a.right, b.right) > max(a.left, b.left) || b.top - a.bottom > a.height * 0.3f)
         val above = lines.map { line -> lines.count { it !== line && isAbove(it.box, line.box) } }.toIntArray()
         val done = BooleanArray(lines.size)
+        // With nothing beside it: every other line is either over or under it.
+        val alone = lines.indices.filter { i -> lines.indices.all { it == i || standsOver(lines[i].box, lines[it].box) || standsOver(lines[it].box, lines[i].box) } }
         return List(lines.size) {
-            val next = lines.indices.first { !done[it] && above[it] == 0 }
+            val next = alone.firstOrNull { i -> !done[i] && above[i] == 0 && lines.indices.all { it == i || done[it] || standsOver(lines[i].box, lines[it].box) } }
+                ?: lines.indices.first { !done[it] && above[it] == 0 }
             done[next] = true
             for (i in lines.indices) if (!done[i] && isAbove(lines[next].box, lines[i].box)) above[i]--
             lines[next]

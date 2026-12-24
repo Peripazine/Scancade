@@ -1,20 +1,49 @@
 package com.scancade.scanner.desktop.windows
 
+import com.scancade.scanner.data.PageFilter
 import com.scancade.scanner.idphoto.Eyes
+import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.imaging.Raster
 import com.scancade.scanner.imaging.Spot
 import com.scancade.scanner.imaging.fitting
+import com.scancade.scanner.imaging.scaled
 import com.scancade.scanner.smart.Box
 import com.scancade.scanner.smart.OcrLine
 import com.scancade.scanner.smart.OcrWord
+import com.scancade.scanner.smart.Readings
 import com.sun.jna.Memory
 import java.util.concurrent.Callable
 import java.util.concurrent.ExecutionException
 import java.util.concurrent.Executors
+import kotlin.math.roundToInt
 
 /** Reads the text in a picture. */
 fun interface PageReader {
     fun read(picture: Raster): List<OcrLine>
+}
+
+/**
+ * Reads a picture twice: as it is, and with even light and letters large enough to be read well. Windows doesn't say
+ * how sure it is of a word, so what the clean picture shows counts, and the first reading only adds what is missing there.
+ */
+class CarefulReader(private val reader: PageReader) : PageReader {
+    override fun read(picture: Raster): List<OcrLine> {
+        val plain = reader.read(picture)
+        // Whatever goes wrong with the second look, there is the first.
+        return try {
+            Readings.joined(readCleaner(picture, Readings.enlargement(plain, picture.width, picture.height)), plain)
+        } catch (e: Exception) {
+            plain
+        } catch (e: OutOfMemoryError) {
+            plain
+        }
+    }
+
+    private fun readCleaner(picture: Raster, larger: Float): List<OcrLine> {
+        val shown = if (larger <= 1f) picture else ImageProcessor.withMemory { picture.scaled((picture.width * larger).roundToInt(), (picture.height * larger).roundToInt()) }
+        val (sx, sy) = picture.width.toFloat() / shown.width to picture.height.toFloat() / shown.height
+        return reader.read(ImageProcessor.applyFilter(shown, PageFilter.MAGIC)).map { line -> OcrLine(line.words.map { it.scaled(sx, sy) }) }
+    }
 }
 
 /** The eyes of the person in an upright photo, or null if no face is seen. */
@@ -39,7 +68,7 @@ object WindowsRecognition {
     // ------------------------------------------------------------------ text
 
     /** Null where Windows can't read text: before Windows 10, or without a language that it can read. */
-    val text: PageReader? by lazy { if (isWindows && runCatching { there(::reader).close() }.isSuccess) PageReader(::readText) else null }
+    val text: PageReader? by lazy { if (isWindows && runCatching { there(::reader).close() }.isSuccess) CarefulReader(::readText) else null }
 
     /** The languages of the user first; without one of those, any that is installed. */
     private fun reader(): Com = WinRt.factory("Windows.Media.Ocr.OcrEngine", "5bffa85a-3384-3540-9940-699120d428a8").use { engines ->
@@ -70,8 +99,30 @@ object WindowsRecognition {
                     }
                 }
             }
-        }.filter { it.isNotEmpty() }.map(::OcrLine)
+        }.filter { it.isNotEmpty() }.map { OcrLine(joined(it)) }
     }
+
+    /**
+     * There is so much room after a "1" that Windows often sees a space there, and then takes it for an "I":
+     * "1 2/18/2026" and "I ,245.50" are one number each. A real space is wider than that.
+     */
+    internal fun joined(words: List<OcrWord>): List<OcrWord> {
+        val made = mutableListOf<OcrWord>()
+        for (word in words) {
+            val before = made.lastOrNull()
+            val gap = if (before == null) Float.MAX_VALUE else (word.box.left - before.box.right) / minOf(word.box.height, before.box.height).coerceAtLeast(1f)
+            val most = if (word.text[0] in ".,") 0.75f else 0.4f
+            if (before != null && gap < most && numberStart.matches(before.text) && numberRest.matches(word.text)) {
+                val (a, b) = before.box to word.box
+                made[made.lastIndex] = OcrWord(before.text + word.text, Box(minOf(a.left, b.left), minOf(a.top, b.top), maxOf(a.right, b.right), maxOf(a.bottom, b.bottom)), minOf(before.sure, word.sure))
+            } else made += word
+        }
+        return made.map { if (oneAsLetter.matches(it.text)) OcrWord("1" + it.text.drop(1), it.box, it.sure) else it }
+    }
+
+    private val numberStart = Regex("""[\dIl|]|\d[\d.,/-]*""")
+    private val numberRest = Regex("""[\d.,/-]*\d[\d.,/-]*""")
+    private val oneAsLetter = Regex("""[Il|]\d*[.,/]\d[\d.,/-]*""")
 
     // ------------------------------------------------------------------ faces
 

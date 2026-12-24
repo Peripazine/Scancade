@@ -1,5 +1,8 @@
 package com.scancade.scanner.desktop
 
+import com.scancade.scanner.data.DocCategory
+import com.scancade.scanner.data.arranged
+import com.scancade.scanner.data.byName
 import com.scancade.scanner.desktop.receive.ReceivedFile
 import java.nio.file.Path
 import java.time.Instant
@@ -11,6 +14,9 @@ class HistoryEntry(val id: String, val files: List<ReceivedFile>) {
     val size: Long = files.sumOf { it.size }
     val arrived: Instant = files.maxOf { it.receivedAt }
     val device: String get() = files.first().device
+
+    /** What its files are, or null if they aren't all the same. */
+    val kind: DocCategory? get() = files.map { it.kind }.distinct().singleOrNull()
 
     /** The scan's name, if its pictures have a folder of their own in the [saveFolder], or else its first file's. */
     fun title(saveFolder: Path): String {
@@ -30,10 +36,36 @@ class HistoryEntry(val id: String, val files: List<ReceivedFile>) {
 
 /** The History as it is shown: [files], newest first, with those that came together in one place. */
 fun entriesOf(files: List<ReceivedFile>): List<HistoryEntry> =
-    files.groupBy { it.batch ?: it.id }.map { (id, together) ->
-        // The files saved by one press of Save have the same time, and are in their order already.
-        HistoryEntry(if (together.size > 1) id else together.single().id, together.sortedBy { it.receivedAt })
+    // The files saved by one press of Save have the same time, and are in their order already.
+    files.groupBy { it.entryId }.map { (id, together) -> HistoryEntry(id, together.sortedBy { it.receivedAt }) }
+
+/** How the History is sorted; [says] is that in the middle of a sentence. */
+enum class HistoryOrder(val label: String, val says: String) {
+    NEWEST("Newest first", "newest first"),
+    OLDEST("Oldest first", "oldest first"),
+    NAME("Name, A to Z", "by name"),
+
+    /** Where the user put them. */
+    OWN("Your own order", "in your own order");
+
+    /** [entries] are given with the newest first, and [own] is the user's own order, by their ids. */
+    fun sort(entries: List<HistoryEntry>, own: List<String>, saveFolder: Path): List<HistoryEntry> = when (this) {
+        NEWEST -> entries
+        OLDEST -> entries.asReversed()
+        NAME -> entries.sortedWith(compareBy(byName) { if (it.isGroup) it.title(saveFolder) else it.files.single().name })
+        OWN -> entries.arranged(own) { it.id }
     }
+
+    companion object {
+        fun of(name: String?): HistoryOrder = entries.firstOrNull { it.name == name } ?: NEWEST
+    }
+}
+
+/** What kind of document it is, as far as that is known. */
+val ReceivedFile.kind: DocCategory get() = type ?: DocCategory.UNKNOWN
 
 /** Tells the files of the History apart: the same place can have been used twice. */
 val ReceivedFile.id: String get() = path.toString() + receivedAt
+
+/** The line of the History that a file belongs to. It stays the same when others of that line are gone. */
+val ReceivedFile.entryId: String get() = batch ?: id

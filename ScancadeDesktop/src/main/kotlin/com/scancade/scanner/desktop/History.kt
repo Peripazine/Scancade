@@ -1,5 +1,6 @@
 package com.scancade.scanner.desktop
 
+import com.scancade.scanner.data.DocCategory
 import com.scancade.scanner.desktop.receive.ReceivedFile
 import org.json.JSONArray
 import org.json.JSONObject
@@ -12,7 +13,7 @@ import java.time.Instant
 
 /**
  * The list of received files, kept in %USERPROFILE%\.scancade\history.json so it survives a
- * restart. Only names, places, sizes and times are kept here, never the files' contents.
+ * restart. Only names, places, sizes, times and kinds are kept here, never the files' contents.
  */
 class HistoryStore(private val file: Path) {
 
@@ -31,13 +32,20 @@ class HistoryStore(private val file: Path) {
                     device = item.optString("device", "Phone"),
                     receivedAt = Instant.ofEpochMilli(item.getLong("at")),
                     batch = item.optString("batch").ifEmpty { null },
+                    type = item.optString("type").let { name -> DocCategory.entries.firstOrNull { it.name == name } },
                 )
             }.getOrNull()
             // The list on screen tells its rows apart by these two, so none may stand there twice.
         }.distinctBy { it.path to it.receivedAt }.take(LIMIT)
     }
 
-    fun save(files: List<ReceivedFile>) {
+    /** The order the user gave the entries, by their ids. */
+    fun loadOrder(): List<String> = runCatching {
+        val ids = JSONObject(String(Files.readAllBytes(file), Charsets.UTF_8)).getJSONArray("order")
+        List(ids.length()) { ids.getString(it) }
+    }.getOrDefault(emptyList())
+
+    fun save(files: List<ReceivedFile>, order: List<String> = emptyList()) {
         val items = JSONArray()
         files.take(LIMIT).forEach { f ->
             items.put(
@@ -48,10 +56,11 @@ class HistoryStore(private val file: Path) {
                     .put("mime", f.mime)
                     .put("device", f.device)
                     .put("at", f.receivedAt.toEpochMilli())
-                    .put("batch", f.batch),
+                    .put("batch", f.batch)
+                    .put("type", f.type?.name),
             )
         }
-        val text = JSONObject().put("v", 1).put("files", items).toString(1)
+        val text = JSONObject().put("v", 1).put("files", items).put("order", JSONArray(order)).toString(1)
         try {
             Files.createDirectories(file.parent)
             val temp = file.resolveSibling(file.fileName.toString() + ".new")

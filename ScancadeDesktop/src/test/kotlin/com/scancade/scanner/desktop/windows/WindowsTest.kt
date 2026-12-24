@@ -4,6 +4,8 @@ import com.scancade.scanner.desktop.MadeUpPerson
 import com.scancade.scanner.desktop.camera.CameraInfo
 import com.scancade.scanner.desktop.camera.CameraProblem
 import com.scancade.scanner.imaging.Raster
+import com.scancade.scanner.smart.Box
+import com.scancade.scanner.smart.OcrWord
 import org.junit.Assume.assumeTrue
 import org.junit.Test
 import java.awt.Color
@@ -53,6 +55,25 @@ class WindowsTest {
         // Larger than what Windows takes: the places still belong to the picture given.
         val large = picture(6000, 3000) { color = Color.BLACK; font = Font("Arial", Font.PLAIN, 200); drawString("LARGE", 3000, 2000) }.raster()
         assertTrue(abs(reader.read(large).single().box.left - 3000) < 60)
+    }
+
+    @Test
+    fun aNumberSplitAfterItsOneIsPutTogether() {
+        /** Each text with how far it is from the one before, in heights of a letter. */
+        fun read(vararg words: Pair<Float, String>): String {
+            var x = 0f
+            return WindowsRecognition.joined(words.map { (gap, text) ->
+                val left = x + gap * 30
+                x = left + text.length * 20
+                OcrWord(text, Box(left, 0f, x, 30f))
+            }).joinToString(" ") { it.text }
+        }
+        assertEquals("12/18/2026", read(0f to "1", 0.3f to "2/18/2026"))
+        assertEquals("PHP 1,245.50", read(0f to "PHP", 0.6f to "I", 0.4f to ",245.50"))
+        assertEquals("1,245.50 12.50", read(0f to "l,245.50", 0.6f to "|2.50"))
+        // Real spaces, and letters that are letters.
+        assertEquals("1 2 3 5678", read(0f to "1", 0.6f to "2", 0.6f to "3", 0.5f to "5678"))
+        assertEquals("I 5 Il I5 A1 2", read(0f to "I", 0.6f to "5", 0.6f to "Il", 0.6f to "I5", 0.6f to "A1", 0.3f to "2"))
     }
 
     @Test

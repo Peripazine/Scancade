@@ -47,18 +47,18 @@ Everything happens on your own devices, in a navy and yellow pixel-art style.
 
 | Device | File | Install |
 |---|---|---|
-| **Android** 8.0 or newer | [**Scancade-Android-0.42.1.apk**](https://github.com/Peripazine/Scancade/releases/download/v0.42.1/Scancade-Android-0.42.1.apk) | Open it on the phone, allow installing when asked, tap **Install**. |
-| **Windows** 10 or 11 | [**Scancade-Windows-Setup-0.31.3.exe**](https://github.com/Peripazine/Scancade/releases/download/v0.42.1/Scancade-Windows-Setup-0.31.3.exe) | Open it. If Windows warns, choose **More info › Run anyway**. Click through to **Finish**. On first start, allow **Private networks**. |
-| **Windows**, no install | [**Scancade-Windows-Portable-0.31.3.zip**](https://github.com/Peripazine/Scancade/releases/download/v0.42.1/Scancade-Windows-Portable-0.31.3.zip) | Extract it and open `Scancade.exe`. |
+| **Android** 8.0 or newer | [**Scancade-Android-0.50.0.apk**](https://github.com/Peripazine/Scancade/releases/download/v0.50.0/Scancade-Android-0.50.0.apk) | Open it on the phone, allow installing when asked, tap **Install**. |
+| **Windows** 10 or 11 | [**Scancade-Windows-Setup-0.40.0.exe**](https://github.com/Peripazine/Scancade/releases/download/v0.50.0/Scancade-Windows-Setup-0.40.0.exe) | Open it. If Windows warns, choose **More info › Run anyway**. Click through to **Finish**. On first start, allow **Private networks**. |
+| **Windows**, no install | [**Scancade-Windows-Portable-0.40.0.zip**](https://github.com/Peripazine/Scancade/releases/download/v0.50.0/Scancade-Windows-Portable-0.40.0.zip) | Extract it and open `Scancade.exe`. |
 
 > [!NOTE]
-> **Version 0.41 is a major update** (0.31 on the computer). It adds IDs front and back, your own layouts and paper
-> sizes, and the preview on the phone, and the camera, ID photos, IDs, text reading and new windows for choosing and
-> saving pictures on the computer. If your Scancade is older than that, install the new file over it (its
-> **Update** button can't get it), and your scans stay.
-> [Everything that is new in 0.41.0](https://github.com/Peripazine/Scancade/releases/tag/v0.41.0)
+> **Version 0.50 is a major update** (0.40 on the computer). It adds **expense reports** in Excel or PDF, **large
+> sheets** joined from several photos, a zoomed view for placing corners, a much better search for the page, your own
+> order for scans, and document types in the computer's History.
+> [Everything that is new in 0.50.0](https://github.com/Peripazine/Scancade/releases/tag/v0.50.0)
 >
-> **New in 0.42:** a **Download** button saves scans on your phone, and you can save them to your own **Google Drive**.
+> Is your Scancade older than 0.41 (0.31 on the computer)? Its **Update** button can't get this version: install the new
+> file over it, and your scans stay.
 
 **Send your first scan:** put both devices on the same Wi-Fi, open a scan on the phone, tap the computer icon,
 then **Scan QR code on computer**. It arrives in `Downloads\Scancade`.
@@ -86,6 +86,12 @@ versions and changes are on the [Releases page](https://github.com/Peripazine/Sc
 |:---:|:---:|
 | <img src="docs/images/desktop-receive.png" alt="The desktop app with three received files" width="430"> | <img src="docs/images/desktop-edit.png" alt="The desktop editor with a receipt, its pages and the filters" width="430"> |
 
+### Expense report
+
+Made on the phone or on the computer, as PDF or as an Excel file with the same look:
+
+<p align="center"><img src="docs/images/expense-report.png" alt="An expense report with the robot, the total, charts by month and by shop, and nine receipts" width="560"></p>
+
 <sub>All documents, shops, people and devices in these pictures are made up.</sub>
 
 ## Features
@@ -96,12 +102,14 @@ versions and changes are on the [Releases page](https://github.com/Peripazine/Sc
   own camera app? Switch the live view off.
 - **Sharp photos:** focuses on the page before it takes the photo, or on any spot you tap.
 - **Photo quality** to choose from, such as HD, FHD, 4K or more, as far as your phone's camera allows.
-- **Finds the page for you**, including the round corners of IDs and cards. Drag any corner to adjust it.
+- **Finds the page for you**, including the round corners of IDs and cards. Drag any corner to adjust it: a
+  small window shows that spot larger while you do.
 - **Flat, true-to-size pages.** Straightens photos taken at an angle and flattens curved paper.
 - **Ten filters** with a live preview: Original, Magic color, No shadows, Lighten, Sharpen, Grayscale, B&W,
   Warm paper, Invert and Pixel art. IDs and cards keep their real colors.
 - **Remove background** hides the table around the page and the fingers that hold it, and keeps headings printed up to the edge.
 - **Blur check** warns you before you save a photo that is out of focus, and sharpens slight blur.
+- **Large sheets:** take several photos of a poster, plan or drawing, and Scancade joins them into one page.
 - **Import photos** you already have, or let the optional auto capture take the picture.
 - **ID photos, ready to print:** turn one photo into a sheet of **1×1**, **2×2**, passport or wallet photos. Scancade
   frames the face, you choose how many of each, and it prints in the real size on photo paper, A4 or bond paper.
@@ -114,11 +122,15 @@ versions and changes are on the [Releases page](https://github.com/Peripazine/Sc
 
 - **Smart names** from what's on the page, such as *Receipt · Golden Bakery · 18 Dec 2026*.
 - **Corrects bad handwriting in names:** *Pidkke Bal keomp* becomes *Pickle Ball Accomplishments*. It knows
-  English, Filipino, Cebuano and Spanish words, you choose which to use, and it works offline.
+  English, Filipino, Cebuano and Spanish words, you choose which to use, and it works offline. It starts with English.
 - **Search inside every scan**, not only in the names.
-- **Reminders** for expiry and due dates that Scancade spots on IDs, bills and warranties.
-- **Expenses, right with your invoices:** choose the **Invoice** filter and download or share the shop, date, total and
-  currency of all your invoices and receipts as a spreadsheet (CSV).
+- **Large pictures or a list:** switch the view with one tap. Hold a scan to select several, then set their type or delete them together.
+- **Sorted your way:** by name, by date, or in your own order: hold a scan and drag it to its place.
+- **Reminders** for expiry and due dates that Scancade spots on IDs, bills and warranties. If one was misread, tap it to
+  correct it beside the scan.
+- **Expense reports:** your receipts and invoices become one neat **Excel** file or **PDF**, with totals, charts by month and
+  by shop, and a list of everything. Scancade reads the shop, date and total, and you can correct each of them first. On the
+  phone and on the computer.
 - **Read aloud, copy or share** the text on any page.
 
 ### Share
@@ -140,15 +152,18 @@ versions and changes are on the [Releases page](https://github.com/Peripazine/Sc
 
 - **Send by QR code**, straight over your Wi-Fi. The phone can remember the computer for next time.
 - **Sorted for you:** a scan sent as several pictures gets a folder of its own, named after the scan.
-- **History** of received files, to open, find in File Explorer or delete, with the properties of each one. Files sent
-  together are one entry, and you can clear one entry without deleting its files.
+- **History** of received files, sorted by time, by name or by dragging them into your own order, to open, find in File
+  Explorer or delete, with the properties of each one. Files sent together are one entry, and you can clear one entry
+  without deleting its files.
+- **One type at a time:** receipts, invoices, IDs, contracts, letters and notes each have a button above the History, as in
+  the phone app.
 - **Choose pictures by looking at them:** large previews, your usual folders at the side, and numbers that show the order
   of the pages.
 - **See it before you save it:** a preview shows every page as it will be in the file.
 - **Full page editor** with the same filters, corners, flattening and background removal, for received scans
   and for pictures already on the computer.
 - **Scan with a webcam:** the one built into your computer, or any USB camera, with the page's corners shown live.
-- **ID photos and IDs, front and back**, made on the computer too.
+- **ID photos, IDs, front and back, and large sheets**, made on the computer too.
 - **Reads the pages** with the text recognition of Windows: searchable PDFs, names from what's on the page, plain text,
   and personal info blacked out in the copy you save.
 - **Light in the background:** keeps receiving while minimized and uses little memory.
@@ -182,8 +197,8 @@ Planned for later versions, and the order may change. What is ticked is in the a
 
 ### Scanning
 
-- [ ] **Large sheets:** scan posters, plans and drawings that are too big for one photo. You take them piece by piece,
-  and Scancade joins the pieces into one picture in which small print stays sharp.
+- [x] **Large sheets:** scan posters, plans and drawings that are too big for one photo. You take them piece by piece,
+  and Scancade joins the pieces into one page.
 - [ ] **Books, hands-free:** leaf through a book with the phone above it. Scancade takes a picture of each new pair of
   pages without a tap, and saves the left and the right page separately.
 
@@ -202,7 +217,7 @@ Planned for later versions, and the order may change. What is ticked is in the a
 
 ### Expenses
 
-- [ ] **A better expenses spreadsheet:** a neatly laid out Excel file with totals, instead of today's plain CSV list.
+- [x] **A better expenses spreadsheet:** a neatly laid out Excel file or PDF with totals and charts, instead of a plain list.
 - [x] **Save it straight to the phone**, without going through the share menu.
 
 ### Saving

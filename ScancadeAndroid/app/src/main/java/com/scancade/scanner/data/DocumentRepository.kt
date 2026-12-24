@@ -2,12 +2,17 @@ package com.scancade.scanner.data
 
 import android.net.Uri
 import android.util.Log
+import com.scancade.scanner.expenses.Expense
 import com.scancade.scanner.imaging.Corners
 import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.imaging.PageEdges
 import com.scancade.scanner.imaging.PageShape
 import com.scancade.scanner.ocr.TextReader
 import com.scancade.scanner.reminders.ReminderAlarms
+import com.scancade.scanner.smart.DateEdit
+import com.scancade.scanner.smart.DateEdits
+import com.scancade.scanner.smart.DateKind
+import com.scancade.scanner.smart.DetectedDate
 import com.scancade.scanner.smart.DocAnalyzer
 import com.scancade.scanner.smart.PageText
 import com.scancade.scanner.smart.TitleFixer
@@ -33,6 +38,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -115,11 +121,13 @@ class DocumentRepository(
     fun observeDocument(id: Long): Flow<DocumentEntity?> = dao.observeDocument(id)
     fun observePages(documentId: Long): Flow<List<PageEntity>> = dao.observePages(documentId)
     fun observeReminders(documentId: Long): Flow<List<ReminderEntity>> = dao.observeRemindersOf(documentId)
+    suspend fun getReminders(documentId: Long): List<ReminderEntity> = dao.getRemindersOf(documentId)
     fun observeAllReminders(): Flow<List<ReminderWithDoc>> = dao.observeAllReminders()
 
     suspend fun getDocument(id: Long): DocumentEntity? = dao.getDocument(id)
     suspend fun getPages(documentId: Long): List<PageEntity> = dao.getPages(documentId)
-    suspend fun getExpenseDocuments(): List<DocumentEntity> = dao.getExpenseDocuments()
+    /** All receipts and invoices, the newest first. */
+    fun observeExpenseDocuments(): Flow<List<DocumentEntity>> = dao.observeExpenseDocuments()
 
     // ------------------------------------------------------------------ scanning
 
@@ -189,7 +197,7 @@ class DocumentRepository(
                             .onFailure { Log.w(TAG, "OCR failed for page $pageId", it) }
                             .getOrNull()
                         // Text read earlier is better than none.
-                        if (read != null || page.ocrText == null) dao.setPageText(pageId, read?.text.orEmpty(), read?.sure)
+                        if (read != null || page.ocrText == null) dao.setPageText(pageId, read?.text.orEmpty(), read?.sure, read?.sizes)
                     }
                 }
                 analyze(documentId)
@@ -215,24 +223,31 @@ class DocumentRepository(
 
     private suspend fun analyzeNow(documentId: Long, guessType: Boolean) {
         val doc = dao.getDocument(documentId) ?: return
-        val pages = dao.getPages(documentId).map { PageText(it.ocrText.orEmpty(), it.ocrSure) }
+        val pages = textOf(documentId)
         if (pages.all { it.text.isBlank() }) {
             dao.setDetails(documentId, null, null, null, null)
             return
         }
         // Once a type is set (by the user or a first scan) adding pages doesn't change it.
         val known = doc.categoryEnum.takeIf { it != DocCategory.UNKNOWN || !guessType }
-        val insights = DocAnalyzer.analyze(pages, knownType = known, fixer = if (doc.autoNamed) titleFixer() else null)
+        val insights = DocAnalyzer.analyze(pages, knownType = known, fixer = if (doc.autoNamed) titleFixer() else null, edits = DateEdits.read(doc.dateEdits))
         if (insights.category != DocCategory.UNKNOWN) dao.setCategoryIfUnset(documentId, insights.category.name)
         dao.setDetails(
             documentId,
-            docDate = insights.mainDate?.atStartOfDay(ZoneId.systemDefault())?.toInstant()?.toEpochMilli(),
+            docDate = insights.mainDate?.let(::millisOf),
             total = insights.total?.amount,
             currency = insights.total?.currency,
             merchant = insights.merchant,
         )
-        if (settings.autoName.value) dao.setAutoTitle(documentId, insights.suggestedTitle ?: plainTitle(doc.createdAt))
+        if (settings.autoName.value) dao.setAutoTitle(documentId, titleOf(documentId) ?: insights.suggestedTitle ?: plainTitle(doc.createdAt))
     }
+
+    private suspend fun textOf(documentId: Long): List<PageText> = dao.getPages(documentId).map { PageText(it.ocrText.orEmpty(), it.ocrSure, it.ocrSizes) }
+
+    /** The name of a receipt or invoice whose details were corrected: it says the same as they do. */
+    private suspend fun titleOf(documentId: Long): String? =
+        dao.getDocument(documentId)?.takeIf { it.corrected && (it.categoryEnum == DocCategory.RECEIPT || it.categoryEnum == DocCategory.INVOICE) }
+            ?.let { DocAnalyzer.expenseTitle(it.categoryEnum, it.merchant, it.docDate?.let { _ -> it.day }) }
 
     private suspend fun titleFixer(): TitleFixer? {
         val languages = settings.namingLanguages.value
@@ -372,10 +387,62 @@ class DocumentRepository(
         dao.rename(documentId, title.trim(), System.currentTimeMillis())
     }
 
-    suspend fun setCategory(documentId: Long, category: DocCategory): Unit = toTheEnd {
-        dao.setCategory(documentId, category.name, System.currentTimeMillis())
+    suspend fun setCategory(documentId: Long, category: DocCategory) = setCategory(listOf(documentId), category)
+
+    /** The scans that change come to the top of the list, and among themselves stay in the order given here. */
+    suspend fun setCategory(documentIds: List<Long>, category: DocCategory): Unit = toTheEnd {
+        val now = System.currentTimeMillis()
+        documentIds.forEachIndexed { place, id -> dao.setCategory(id, category.name, now - place) }
         // A document marked as a receipt should now have its total and shop read.
-        analyze(documentId, guessType = false)
+        documentIds.forEach { analyze(it, guessType = false) }
+    }
+
+    /** Saves what the user says is on a receipt or invoice, in place of what was read. */
+    suspend fun correct(expense: Expense): Unit = toTheEnd {
+        analyzeLock.withLock {
+            keepInStep(expense)
+            dao.correct(
+                expense.id,
+                docDate = millisOf(expense.date),
+                total = expense.amount?.toDouble(),
+                currency = expense.currency,
+                merchant = expense.shop.ifBlank { null },
+                category = (if (expense.isInvoice) DocCategory.INVOICE else DocCategory.RECEIPT).name,
+                now = System.currentTimeMillis(),
+            )
+            if (settings.autoName.value) titleOf(expense.id)?.let { dao.setAutoTitle(expense.id, it) }
+        }
+    }
+
+    /** A date that was misread is then right in the list of dates too. One that is on the scan as well was only chosen instead. */
+    private suspend fun keepInStep(expense: Expense) {
+        val doc = dao.getDocument(expense.id) ?: return
+        if (doc.docDate == null || doc.day == expense.date) return
+        val read = DocAnalyzer.analyze(textOf(expense.id), knownType = doc.categoryEnum).dates
+        val edits = DateEdits.read(doc.dateEdits)
+        val shown = DateEdits.apply(read, edits)
+        if (shown.any { it.date == expense.date }) return
+        val main = shown.firstOrNull { it.date == doc.day && !it.kind.matters && it.kind != DateKind.BIRTH } ?: return
+        dao.setDateEdits(expense.id, DateEdits.write(DateEdits.with(edits, read, main, expense.date, main.kind)), System.currentTimeMillis())
+    }
+
+    /**
+     * Saves what the user says about a date: the one [shown] is really [date], a [kind], or doesn't belong there if that
+     * is null. Without one that is shown, it is added. The name of the scan and its own date follow.
+     */
+    suspend fun correctDate(documentId: Long, shown: DetectedDate?, date: LocalDate?, kind: DateKind): Unit = toTheEnd {
+        analyzeLock.withLock {
+            val doc = dao.getDocument(documentId) ?: return@toTheEnd
+            val text = textOf(documentId)
+            val before = DateEdits.read(doc.dateEdits)
+            val edits = DateEdits.with(before, DocAnalyzer.analyze(text, knownType = doc.categoryEnum).dates, shown, date, kind)
+            dao.setDateEdits(documentId, DateEdits.write(edits), System.currentTimeMillis())
+            if (doc.corrected && doc.docDate != null) {
+                fun mainDate(edits: List<DateEdit>) = DocAnalyzer.analyze(text, knownType = doc.categoryEnum, edits = edits).mainDate
+                if (doc.day == mainDate(before)) mainDate(edits)?.let { dao.setDocDate(documentId, millisOf(it)) }
+            }
+            analyzeNow(documentId, guessType = true)
+        }
     }
 
     suspend fun deleteDocument(documentId: Long): Unit = toTheEnd {
@@ -386,6 +453,9 @@ class DocumentRepository(
             files.deleteDocument(documentId)
         }
     }
+
+    /** To the last one, even if the app's screen is closed meanwhile. */
+    suspend fun deleteDocuments(documentIds: List<Long>): Unit = toTheEnd { documentIds.forEach { deleteDocument(it) } }
 
     // ------------------------------------------------------------------ reminders
 
@@ -415,6 +485,8 @@ class DocumentRepository(
         return out.path
     }
 
+    private fun millisOf(day: LocalDate): Long = day.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
     /** Removes a file that was just written if the step that needed it fails. */
     private inline fun <T> orDelete(path: String?, step: () -> T): T = try {
         step()
@@ -427,6 +499,6 @@ class DocumentRepository(
         const val TAG = "DocumentRepository"
 
         /** Goes up whenever reading a page, or understanding its text, gets better. */
-        const val READING_VERSION = 3
+        const val READING_VERSION = 5
     }
 }

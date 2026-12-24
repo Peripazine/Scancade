@@ -20,8 +20,8 @@ import javax.imageio.ImageIO
 object ScreenRender {
 
     /** The room inside the window when Scancade opens, in dp: [OpeningSize] without the frame. */
-    const val WIDTH_DP = 1177
-    const val HEIGHT_DP = 773
+    const val WIDTH_DP = 1181
+    const val HEIGHT_DP = 900
 
     @OptIn(ExperimentalComposeUiApi::class)
     fun render(

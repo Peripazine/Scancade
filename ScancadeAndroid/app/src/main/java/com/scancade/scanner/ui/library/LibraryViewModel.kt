@@ -6,22 +6,26 @@ import com.scancade.scanner.AppContainer
 import com.scancade.scanner.data.DocCategory
 import com.scancade.scanner.data.DocumentSummary
 import com.scancade.scanner.data.ScannedPage
+import com.scancade.scanner.data.ScanOrder
+import com.scancade.scanner.data.ScanSorting
 import com.scancade.scanner.data.categoryEnum
+import com.scancade.scanner.data.rearranged
 import com.scancade.scanner.data.reason
-import com.scancade.scanner.export.ExportResult
 import com.scancade.scanner.ui.Events
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** Totals for the home banner. */
 data class LibraryStats(val scans: Int = 0, val pages: Int = 0, val reminders: Int = 0)
@@ -42,14 +46,23 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
 
     val messages = Events<String>()
     val openDocument = Events<Long>()
-    val share = Events<ExportResult>()
 
     val processing: StateFlow<Set<Long>> = repository.processing
 
+    val asList: StateFlow<Boolean> = container.settings.scansAsList
+
+    fun setAsList(value: Boolean) = container.settings.setScansAsList(value)
+
+    val sorting: StateFlow<ScanSorting> = container.settings.scanSorting
+
+    /** The scans were sorted by hand, which took the place of another way to sort them: [undo] brings that one back. */
+    val sortedByHand = Events<Unit>()
+    private var before: ScanSorting? = null
+
     @OptIn(ExperimentalCoroutinesApi::class)
     val documents: StateFlow<List<DocumentSummary>?> =
-        combine(_query.flatMapLatest { repository.observeLibrary(it) }, _category) { docs, category ->
-            if (category == null) docs else docs.filter { it.document.categoryEnum == category }
+        combine(_query.flatMapLatest { repository.observeLibrary(it) }, _category, sorting) { docs, category, sorting ->
+            sorting.sort(if (category == null) docs else docs.filter { it.document.categoryEnum == category })
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Counts everything, whatever is being searched for or filtered. Null until the first count. */
@@ -65,6 +78,29 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
 
     fun setCategory(value: DocCategory?) {
         _category.value = value
+    }
+
+    /** The user's own order begins as the one that is there. */
+    fun setOrder(value: ScanOrder) = sort { now, all -> now.copy(order = value, own = if (value == ScanOrder.OWN) now.own.ifEmpty { all } else now.own) }
+
+    /** The user moved a scan: [shown] are those in the list in their new order. All others keep their places. */
+    fun moved(shown: List<Long>) = sort { now, all ->
+        if (now.order != ScanOrder.OWN) {
+            before = now
+            sortedByHand.send(Unit)
+        }
+        ScanSorting(ScanOrder.OWN, rearranged(all, shown))
+    }
+
+    fun undo() {
+        before?.let(container.settings::setScanSorting)
+        before = null
+    }
+
+    /** [change] gets every scan there is as well, in the order they have now. */
+    private fun sort(change: (ScanSorting, List<Long>) -> ScanSorting) = act("Could not sort them.") {
+        val docs = withContext(Dispatchers.Main) { repository.observeLibrary("").first() }
+        container.settings.setScanSorting(change(sorting.value, sorting.value.sort(docs).map { it.document.id }))
     }
 
     fun createFromScan(pages: List<ScannedPage>, type: DocCategory? = null) {
@@ -84,16 +120,19 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
 
     fun rename(documentId: Long, title: String) = act("Could not rename it.") { repository.rename(documentId, title) }
 
-    fun setCategory(documentId: Long, category: DocCategory) = act("Could not change the type.") { repository.setCategory(documentId, category) }
-
-    fun delete(documentId: Long, title: String) = act("Could not delete it.") {
-        repository.deleteDocument(documentId)
-        messages.send("Deleted \"$title\".")
+    fun setCategory(scans: List<DocumentSummary>, category: DocCategory) = act("Could not change the type.") {
+        repository.setCategory(scans.map { it.document.id }, category)
+        if (scans.size > 1) messages.send("${scans.size} scans now have the type ${category.label}.")
     }
 
-    /** How much room a document takes on this phone, in bytes; null if that can't be found out. */
+    fun delete(scans: List<DocumentSummary>) = act(if (scans.size == 1) "Could not delete it." else "Could not delete all of them.") {
+        repository.deleteDocuments(scans.map { it.document.id })
+        messages.send(scans.singleOrNull()?.let { "Deleted \"${it.document.title}\"." } ?: "Deleted ${scans.size} scans.")
+    }
+
+    /** How much room a document takes on this phone, in bytes; null if that can't be found out. Always answers in the main thread. */
     suspend fun sizeOf(documentId: Long): Long? = try {
-        repository.sizeOf(documentId)
+        withContext(Dispatchers.Main) { repository.sizeOf(documentId) }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -108,32 +147,6 @@ class LibraryViewModel(private val container: AppContainer) : ViewModel() {
                 throw e
             } catch (e: Exception) {
                 messages.send("$failure ${e.reason()}")
-            }
-        }
-    }
-
-    fun shareExpenses() = expenses("Export failed.") { share.send(it) }
-
-    /** Saves the spreadsheet in the phone's Downloads. */
-    fun downloadExpenses() = expenses("The spreadsheet could not be saved.") { sheet -> messages.send(container.downloads.finish { sheet }) }
-
-    private var expenses: Job? = null
-
-    private fun expenses(whenItFails: String, use: suspend (ExportResult) -> Unit) {
-        // A second tap right after the first would only make a second copy.
-        if (expenses?.isActive == true) return
-        expenses = viewModelScope.launch {
-            try {
-                val docs = repository.getExpenseDocuments()
-                if (docs.isEmpty()) {
-                    messages.send("No receipts or invoices yet. Scan one and Scancade reads the total for you.")
-                } else {
-                    use(ExportResult(listOf(container.exporter.exportExpensesCsv(docs)), "text/csv", 0))
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                messages.send("$whenItFails ${e.reason()}")
             }
         }
     }

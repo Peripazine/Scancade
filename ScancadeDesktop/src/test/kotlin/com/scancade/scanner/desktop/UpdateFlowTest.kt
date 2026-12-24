@@ -224,7 +224,7 @@ class UpdateFlowTest {
         waitFor("Scancade Desktop 99.1.0 is here")
         onNodeWithText("Update").performClick()
         waitFor("Downloading")
-        onNodeWithText("Import pictures").performClick()
+        onNodeWithText("Import").performClick()
         waitFor("Imported pictures")
         mayArrive.countDown()
         waitUntil("it has arrived", 10_000) { download.state.value is DownloadState.Ready }

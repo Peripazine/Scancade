@@ -196,7 +196,7 @@ class EditorScreensTest {
         }
         shoot("19-drop") {
             ReceiveScreen(status, Activity.Waiting, files, prefs, ReceiveActions(canEdit = { Opening.isEditable(it.path) }), now, exists = { true })
-            DropHint(adding = false)
+            DropHint("Drop to edit these pictures")
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.scancade.scanner.ui.pixel
 
+import com.scancade.scanner.data.DocCategory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -73,6 +74,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -103,6 +105,17 @@ object Px {
     val CoralDark = Color(0xFF9C2B45)
     val Violet = Color(0xFFC3A1FF)
     val Orange = Color(0xFFFFA94D)
+
+    fun of(category: DocCategory): Color = when (category) {
+        DocCategory.RECEIPT -> Yellow
+        DocCategory.INVOICE -> Cyan
+        DocCategory.ID_CARD -> Coral
+        DocCategory.CONTRACT -> Violet
+        DocCategory.LETTER -> Teal
+        DocCategory.NOTES -> Orange
+        DocCategory.OTHER -> Muted
+        DocCategory.UNKNOWN -> Color.White
+    }
 }
 
 /** Corners cut in two square steps instead of a curve. */
@@ -237,6 +250,8 @@ fun PixelButton(
     kind: ButtonKind = ButtonKind.PRIMARY,
     enabled: Boolean = true,
     large: Boolean = false,
+    /** What it is for, in small letters below its name (desktop only). */
+    hint: String? = null,
 ) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -265,18 +280,24 @@ fun PixelButton(
             .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp + depth),
         contentAlignment = Alignment.Center,
     ) {
-        Row(
+        Column(
             Modifier.offset { IntOffset(0, if (pressed) 3.dp.roundToPx() else 0) },
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically,
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            if (icon != null) PixelIcon(icon, contentDescription = null, tint = kind.content, size = if (large) 28.dp else 20.dp)
-            Text(
-                text,
-                color = kind.content,
-                style = if (large) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.labelLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (icon != null) PixelIcon(icon, contentDescription = null, tint = kind.content, size = if (large) 28.dp else 20.dp)
+                Text(
+                    text,
+                    color = kind.content,
+                    style = if (large) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.labelLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (hint != null) Text(
+                hint, color = kind.content.copy(alpha = 0.75f), style = MaterialTheme.typography.bodySmall,
+                textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis,
             )
         }
     }

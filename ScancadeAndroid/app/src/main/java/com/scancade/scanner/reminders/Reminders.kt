@@ -73,7 +73,7 @@ class ReminderScheduler(private val context: Context) : ReminderAlarms {
             val morning = LocalTime.of(9, 0)
             val candidates: List<LocalDate> = when (date.kind) {
                 DateKind.EXPIRY -> listOf(date.date.minusDays(30), date.date.minusDays(7), date.date.minusDays(1), date.date)
-                DateKind.DUE -> listOf(date.date.minusDays(3), date.date.minusDays(1), date.date)
+                DateKind.DUE, DateKind.CUT_OFF -> listOf(date.date.minusDays(3), date.date.minusDays(1), date.date)
                 else -> listOf(date.date)
             }
             return candidates.map { it.atTime(morning) }.firstOrNull { it.isAfter(now) }

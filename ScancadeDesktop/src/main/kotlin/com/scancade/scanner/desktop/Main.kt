@@ -48,6 +48,7 @@ fun main() {
         if (System.getProperty("scancade.deleteForGood") == "true") { path -> java.nio.file.Files.deleteIfExists(path) } else Platform::moveToRecycleBin
     val model = ReceiverModel(
         SettingsStore(SettingsStore.defaultFile()), HistoryStore(HistoryStore.defaultFile()), scope, loopbackOnly, recycle = recycle,
+        typeOf = TypeReader({ WindowsRecognition.text })::typeOf,
     )
     model.start()
     val updates = Updates("desktop", VERSION, UpdateFile(UpdateFile.defaultFile()), ownNews = UpdateFile::ownNews)

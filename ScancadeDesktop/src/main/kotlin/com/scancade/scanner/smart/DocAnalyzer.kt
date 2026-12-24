@@ -6,16 +6,6 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.max
 
-enum class DateKind(val label: String) {
-    EXPIRY("Expires"),
-    DUE("Due"),
-    ISSUED("Issued"),
-    BIRTH("Birth date"),
-    OTHER("Date"),
-}
-
-data class DetectedDate(val date: LocalDate, val kind: DateKind, val context: String)
-
 data class Money(val amount: Double, val currency: String?) {
     fun format(): String = (currency?.let { "$it " } ?: "") + String.format(Locale.US, "%,.2f", amount)
 }
@@ -39,52 +29,70 @@ object DocAnalyzer {
 
     val displayDate: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH)
 
-    /**
-     * Matches any of the phrases as whole words (a plural "s" is fine), in lower-case text.
-     * Plain substring checks are wrong too often: "exp" is in "express", "vat" is in "private".
-     */
-    private fun wholeWords(vararg phrases: String): Regex =
-        Regex("(?<![a-z])(?:" + phrases.joinToString("|") { Regex.escape(it) } + ")s?(?![a-z])")
+    /** Something that is written on papers of one type, and how much it says. */
+    private class Cue(val pattern: Regex, val weight: Float)
 
-    private val keywords: Map<DocCategory, List<Regex>> = mapOf(
-        DocCategory.RECEIPT to listOf(
-            "receipt", "subtotal", "sub total", "total", "cash", "change", "vat", "qty",
-            "cashier", "tender", "thank you", "official receipt", "sales invoice", "item",
+    private fun cues(weight: Float, vararg words: String) = words.map { Cue(wholeWords(it), weight) }
+
+    /** Words that only say something beside an amount: "Change 17.75", but not "Change the pan if needed". */
+    private fun beside(weight: Float, vararg words: String) = words.map { Cue(Regex("(?<![a-z])$it(?![a-z])[^\\n]{0,40}?\\d[.,]\\s?\\d{2}(?!\\d)"), weight) }
+
+    private val cues: Map<DocCategory, List<Cue>> = mapOf(
+        DocCategory.RECEIPT to cues(1f, "receipt", "official receipt", "sales invoice", "cash invoice", "subtotal", "sub total", "vat", "cashier", "tender", "tendered") +
+            beside(1f, "total", "cash", "change") + cues(0.5f, "total", "qty", "item", "thank you"),
+        DocCategory.INVOICE to cues(
+            1f, "invoice", "bill to", "amount due", "due date", "payment terms", "invoice no", "invoice number", "invoice date",
+            "balance due", "statement of account", "billing period", "billing statement", "account number", "previous balance",
+            "billing month", "kwh", "meter no", "meter number", "disconnection", "current bill",
         ),
-        DocCategory.INVOICE to listOf(
-            "invoice", "bill to", "amount due", "due date", "payment terms", "invoice no",
-            "balance due", "statement of account", "billing period", "account number",
-        ),
-        DocCategory.ID_CARD to listOf(
-            "date of birth", "birthdate", "birth date", "nationality", "passport", "driver",
+        DocCategory.ID_CARD to cues(
+            1f, "date of birth", "birthdate", "birth date", "nationality", "passport", "driver",
             "license", "licence", "identification", "id no", "expiry", "valid until", "sex",
             "blood type", "republic of", "card no", "holder",
         ),
-        DocCategory.CONTRACT to listOf(
-            "agreement", "hereby", "parties", "terms and conditions", "witness", "whereas",
-            "signature", "clause", "lessor", "lessee", "in witness whereof", "effective date",
-        ),
-        DocCategory.LETTER to listOf(
-            "dear", "sincerely", "regards", "yours truly", "to whom it may concern", "respectfully",
-        ),
-    ).mapValues { (_, words) -> words.map { wholeWords(it) } }
+        DocCategory.CONTRACT to cues(
+            1f, "agreement", "hereby", "parties", "terms and conditions", "witness", "whereas", "contract",
+            "clause", "lessor", "lessee", "in witness whereof", "effective date", "now therefore",
+        ) + cues(0.5f, "signature"),
+        DocCategory.LETTER to cues(1f, "sincerely", "regards", "yours truly", "yours faithfully", "respectfully", "i am writing", "we are writing") +
+            cues(1f, "to whom it may concern") + Cue(Regex("""(?m)^[^\w\n]{0,10}dear [^\n]{2,45}$"""), 2f),
+    )
+
+    /** The longer words of the cues, to know them with a letter misread. */
+    private val cueWords = listOf(
+        "receipt", "official", "invoice", "subtotal", "cashier", "tendered", "statement", "account", "billing", "balance", "disconnection",
+        "nationality", "passport", "license", "identification", "agreement", "parties", "conditions", "whereas", "signature", "effective",
+        "sincerely", "regards", "respectfully", "faithfully", "contract",
+    )
+    /** Real words that are only a letter away from one of those. */
+    private val notCueWords = setOf("nationally", "licensed", "licenses", "accounts", "contracts", "contacts", "contact", "statements", "balanced", "balances", "affective", "condition", "signatures", "receipts", "invoices", "invoiced", "officials", "officially", "cashiers", "agreements", "passports", "accounted", "respectful", "partied")
+    private val word = Regex("[a-z]{7,}")
+
+    /** "Offlcial Recelpt" is an official receipt. */
+    private fun familiar(lower: String): String = word.replace(lower) { m ->
+        val read = m.value
+        if (read in cueWords || read in notCueWords) read
+        else cueWords.firstOrNull { it[0] == read[0] && kotlin.math.abs(it.length - read.length) <= 1 && lettersApart(it, read) <= if (it.length >= 10) 2 else 1 } ?: read
+    }
 
     /** [knownType] is the type the user (or an earlier scan) already gave the document, if any. */
     fun analyze(text: String, today: LocalDate = LocalDate.now(), knownType: DocCategory? = null): DocInsights =
         analyze(listOf(PageText(text)), today, knownType)
 
-    /** The same for the text of all [pages]. With a [fixer], words that were hard to read are put right in the title. */
-    fun analyze(pages: List<PageText>, today: LocalDate = LocalDate.now(), knownType: DocCategory? = null, fixer: TitleFixer? = null): DocInsights {
+    /**
+     * The same for the text of all [pages]. With a [fixer], words that were hard to read are put right in the title.
+     * The [edits] are what the user said about its dates.
+     */
+    fun analyze(pages: List<PageText>, today: LocalDate = LocalDate.now(), knownType: DocCategory? = null, fixer: TitleFixer? = null, edits: List<DateEdit> = emptyList()): DocInsights {
         val text = pages.joinToString("\n\n") { it.text }
         val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }
-        val titles = Titles(lines, pages.flatMap { it.lines() }, fixer)
+        val titles = Titles(lines, pages, fixer)
         val category = knownType ?: classify(text)
-        val dates = findDates(lines)
-        val mainDate = dates.firstOrNull { it.kind == DateKind.ISSUED }?.date
-            ?: dates.firstOrNull { it.kind == DateKind.OTHER && !it.date.isAfter(today.plusDays(1)) }?.date
+        val dates = DateEdits.apply(findDates(lines), edits)
+        val mainDate = mainDate(dates, today)
         val isExpense = category == DocCategory.RECEIPT || category == DocCategory.INVOICE
         val total = if (isExpense) findTotal(lines, text) else null
-        val merchant = if (isExpense) merchantLine(lines)?.let { niceCase(titles.name(it)) } else null
+        val merchant = if (isExpense) merchantLine(lines, titles.sizes)?.let { niceCase(titles.name(it)) } else null
         return DocInsights(
             category = category,
             suggestedTitle = suggestTitle(category, titles, mainDate, merchant, dates),
@@ -96,124 +104,40 @@ object DocAnalyzer {
         )
     }
 
-    private val wordWithDigits = Regex("[a-z01]{3,}")
-
-    /** Lower case, with the digits put right that text recognition sees in words: "T0TAL", "Tota1". */
-    private fun plain(text: String): String = wordWithDigits.replace(text.lowercase(Locale.ROOT)) { m ->
-        if (m.value.count(Char::isLetter) >= 3) m.value.replace('0', 'o').replace('1', 'l') else m.value
-    }
-
     fun classify(text: String): DocCategory {
-        val lower = plain(text)
-        val scores = keywords.mapValues { (_, words) -> words.count { it.containsMatchIn(lower) } }
+        val lower = familiar(plain(text))
+        val scores = cues.mapValues { (_, those) -> those.sumOf { if (it.pattern.containsMatchIn(lower)) it.weight.toDouble() else 0.0 } }.toMutableMap()
+        // A card has room for few words. A form or résumé asks for the same things, but is longer or has blanks.
+        if (text.length > MOST_ON_A_CARD || blanks.containsMatchIn(text)) scores.computeIfPresent(DocCategory.ID_CARD) { _, score -> score / 2 }
         val best = scores.maxByOrNull { it.value } ?: return DocCategory.UNKNOWN
         return if (best.value >= 2) best.key else DocCategory.UNKNOWN
     }
 
+    private const val MOST_ON_A_CARD = 900
+    private val blanks = Regex("_{4,}")
+
     // ---------------------------------------------------------------- dates
 
-    private val months = listOf(
-        "january", "february", "march", "april", "may", "june", "july", "august", "september", "october", "november", "december",
-    )
-    private const val WORD = "([a-z]{3,9})(?![a-z])\\.?"
-    private val isoRegex = Regex("""\b(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})\b""")
-    private val numericRegex = Regex("""\b(\d{1,2})[-/.](\d{1,2})[-/.](\d{4}|\d{2})\b""")
-    private val dayMonthRegex = Regex("""\b(\d{1,2})(?:st|nd|rd|th)?[ -]$WORD[ ,.-]+(\d{4})\b""", RegexOption.IGNORE_CASE)
-    private val monthDayRegex = Regex("""\b$WORD ?(\d{1,2})(?:st|nd|rd|th)?(?:[,.] ?| +)(\d{4})\b""", RegexOption.IGNORE_CASE)
+    fun findDates(lines: List<String>): List<DetectedDate> = DateFinder.find(lines)
 
-    fun findDates(lines: List<String>): List<DetectedDate> {
-        val result = mutableListOf<DetectedDate>()
-        lines.forEachIndexed { index, line ->
-            val found = parseDates(line)
-            if (found.isEmpty()) return@forEachIndexed
-            // IDs often print the label above the date. A line with its own date is not a label.
-            val label = lines.getOrNull(index - 1)?.takeIf { parseDates(it).isEmpty() }.orEmpty()
-            val kind = kindFor(line) ?: kindFor(label) ?: DateKind.OTHER
-            for (date in found) {
-                if (result.none { it.date == date && it.kind == kind }) {
-                    result += DetectedDate(date, kind, line.take(80))
-                }
-            }
-        }
-        return result
-    }
-
-    fun parseDates(line: String): List<LocalDate> {
-        val out = mutableListOf<LocalDate>()
-        isoRegex.findAll(line).forEach { m ->
-            val (y, mo, d) = m.destructured
-            date(y.toInt(), mo.toInt(), d.toInt())?.let(out::add)
-        }
-        numericRegex.findAll(line).forEach { m ->
-            val (a, b, yRaw) = m.destructured
-            val y = yRaw.toInt().let { if (yRaw.length == 2) 2000 + it else it }
-            val first = a.toInt()
-            val second = b.toInt()
-            // Month-first unless the first number cannot be a month (13/02/2026).
-            val parsed = if (first > 12) date(y, second, first) else date(y, first, second) ?: date(y, second, first)
-            parsed?.let(out::add)
-        }
-        dayMonthRegex.findAll(line).forEach { m ->
-            val day = m.groupValues[1].toInt()
-            val month = monthIndex(m.groupValues[2])
-            val year = m.groupValues[3].toInt()
-            date(year, month, day)?.let(out::add)
-        }
-        monthDayRegex.findAll(line).forEach { m ->
-            val month = monthIndex(m.groupValues[1])
-            val day = m.groupValues[2].toInt()
-            val year = m.groupValues[3].toInt()
-            date(year, month, day)?.let(out::add)
-        }
-        return out.distinct()
-    }
-
-    /**
-     * 1 to 12, or 0 if it isn't a month. Whole names or their short forms only, so "12 Market 2026" is not a
-     * day in March. In a long name one letter may be misread: "Novenber".
-     */
-    private fun monthIndex(token: String): Int {
-        val word = token.lowercase(Locale.ROOT)
-        val exact = months.indexOfFirst { it == word || it.take(3) == word || (word == "sept" && it == "september") }
-        if (exact >= 0) return exact + 1
-        return months.indexOfFirst { it.length >= 6 && it.length == word.length && it.indices.count { i -> it[i] != word[i] } == 1 } + 1
-    }
-
-    private fun date(year: Int, month: Int, day: Int): LocalDate? =
-        if (year !in 1900..2100) null else runCatching { LocalDate.of(year, month, day) }.getOrNull()
-
-    private val expiryWords = wholeWords(
-        "exp", "expiry", "expire", "expired", "expiration", "expdate", "valid until", "valid thru",
-        "valid through", "valid till", "renew", "renewal",
-    )
-    private val dueWords = wholeWords("due", "duedate", "pay by", "pay before", "deadline", "payable on")
-    private val birthWords = wholeWords("birth", "birthdate", "birthday", "dob", "born")
-    private val issuedWords = wholeWords(
-        "issued", "date of issue", "issue date", "invoice date", "bill date", "billing date", "statement date",
-        "receipt date", "order date", "purchase date", "transaction date",
-    )
-    private val dateLabel = Regex("""(?<![a-z])date\s*:""")
-
-    private val anyDate = Regex("""(?<![a-z])date(?![a-z])""")
+    fun parseDates(line: String): List<LocalDate> = DateFinder.parseDates(line)
 
     /** Whether the date printed beside this text belongs to it: "Due date", "Valid until", "Delivery date". */
-    internal fun labelsADate(text: String): Boolean = kindFor(text) != null || anyDate.containsMatchIn(text.lowercase(Locale.ROOT))
+    internal fun labelsADate(text: String): Boolean = DateFinder.labelsADate(text)
 
-    private fun kindFor(line: String): DateKind? {
-        val l = plain(line)
-        return when {
-            expiryWords.containsMatchIn(l) -> DateKind.EXPIRY
-            dueWords.containsMatchIn(l) -> DateKind.DUE
-            birthWords.containsMatchIn(l) -> DateKind.BIRTH
-            issuedWords.containsMatchIn(l) || dateLabel.containsMatchIn(l) -> DateKind.ISSUED
-            else -> null
-        }
+    /** The date a document goes by: when it was issued, or else the best guess of what is on it. */
+    private fun mainDate(dates: List<DetectedDate>, today: LocalDate): LocalDate? {
+        val past = dates.filter { !it.date.isAfter(today.plusDays(1)) }
+        return (past.firstOrNull { it.kind == DateKind.ISSUED }
+            ?: dates.firstOrNull { it.kind == DateKind.ISSUED }
+            ?: past.filter { it.kind == DateKind.OTHER }.let { others -> others.firstOrNull { !it.unsure } ?: others.firstOrNull() }
+            ?: past.firstOrNull { it.kind == DateKind.TO })?.date
     }
 
     // ---------------------------------------------------------------- money
 
     private val amountRegex = Regex(
-        """(₱|PHP|Php|USD|US\$|\$|€|EUR|£|GBP|¥|JPY|₹|INR|RM|S\$|A\$|C\$)?\s?(?<![\d.,])(\d{1,3}(?:,\d{3})+(?:\.\d{2})?(?!\d)|\d+\.\d{2}(?!\d)|\d+,\d{2}(?![\d.,]))"""
+        """((?<![A-Za-z\d])(?:₱|PHP|Php|USD|US\$|\$|€|EUR|£|GBP|¥|JPY|₹|INR|RM|S\$|A\$|C\$))?\s?(?<![\d.,])(\d{1,3}(?:,\d{3})+(?:\.\d{2})?(?!\d)|\d+\.\d{2}(?!\d)|\d+,\d{2}(?![\d.,]))"""
     )
 
     private val decimalComma = Regex("""\d+,\d{2}""")
@@ -271,21 +195,26 @@ object DocAnalyzer {
         else -> null
     }
 
-    private fun detectCurrency(text: String): String? = when {
-        text.contains("₱") || text.contains("PHP") || text.contains("Php") -> "PHP"
-        text.contains("€") || text.contains("EUR") -> "EUR"
-        text.contains("£") || text.contains("GBP") -> "GBP"
-        text.contains("₹") || text.contains("INR") -> "INR"
-        text.contains("¥") || text.contains("JPY") -> "JPY"
-        text.contains("$") || text.contains("USD") -> "USD"
-        else -> null
-    }
+    /** A sign or name of a currency right before or after a number, or its name on its own. */
+    private val signBefore = Regex("""(?<![A-Za-z\d])(₱|€|£|¥|₹|US\$|\$)\s?\d{1,6}(?!\d)""")
+    private val signAfter = Regex("""\d[.,]\d{2}\s?(₱|€|£|¥|₹)""")
+    private val currencyName = Regex("""(?<![A-Za-z])(PHP|Php|EUR|GBP|INR|JPY|USD)(?![A-Za-z])""")
+
+    /**
+     * What most amounts are in. A sign that stands anywhere else doesn't count: the text reader also sees them in
+     * words and numbers, such as "£" for an E.
+     */
+    private fun detectCurrency(text: String): String? =
+        amounts(text).mapNotNull { it.currency }.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+            ?: listOf(currencyName, signBefore, signAfter).firstNotNullOfOrNull { it.find(text) }?.let { normalizeCurrency(it.groupValues[1]) }
+            ?: "PHP".takeIf { '₱' in text }
 
     // ---------------------------------------------------------------- naming
 
     private val notAName = wholeWords(
         "receipt", "invoice", "official", "tel", "telephone", "phone", "vat", "tin", "reg",
         "date", "time", "cashier", "branch", "address", "street", "ave", "avenue",
+        "welcome to", "thank you", "customer copy", "merchant copy", "statement of account", "bill",
     )
     /** Web addresses, "No. 12", "#12", and "Example St." (but not a name like "St. Sample's"). */
     private val notANamePattern = Regex("""www\.|https?:|#|(?<![a-z])no\.|[a-z0-9] st\b""")
@@ -293,48 +222,59 @@ object DocAnalyzer {
     /** Blanks to fill in, like "Name:" and "Address", and the heading above them. */
     private val formLabel = Regex("""(?:name|add?ress|tin\w?|buyer.{0,3}\s(?:information|name)|customer(?:\sname)?|sold to|bill to|ship to)\W*""")
 
-    fun findMerchant(lines: List<String>): String? = merchantLine(lines)?.let { niceCase(lines[it]) }
+    fun findMerchant(lines: List<String>): String? = merchantLine(lines, null)?.let { niceCase(lines[it]) }
 
-    private fun merchantLine(lines: List<String>): Int? = lines.take(6).indexOfFirst { line ->
-        val l = plain(line)
-        line.length in 3..40 &&
-            !line.endsWith(':') && !formLabel.matches(l) &&
-            line.count(Char::isLetter) >= 3 &&
-            line.count(Char::isDigit) <= 2 &&
-            !notAName.containsMatchIn(l) && !notANamePattern.containsMatchIn(l)
-    }.takeIf { it >= 0 }
-
-    private val datePatterns = listOf(isoRegex, numericRegex, dayMonthRegex, monthDayRegex)
-    /** Whole lines that sit above a title without being one: "2026 Edition", "Page 1 of 3", "Draft". */
-    private val notAHeading = Regex(
-        """(?:[\w.]+ ){0,2}edition|(?:vol|volume|issue|version|revision|rev|page|no)\.? ?[\d.]+(?: of \d+)?|date|draft|copy|confidential"""
-    )
-
-    private fun isHeading(line: String): Boolean {
-        val rest = datePatterns.fold(line.lowercase(Locale.ROOT)) { text, date ->
-            date.replace(text) { if (parseDates(it.value).isEmpty()) it.value else "" }
-        }.trim(' ', ':', '-', ',', '.')
-        return line.length <= 48 && rest.count(Char::isLetter) >= 4 && !notAHeading.matches(rest)
+    /** The first of the top lines that can be a name, unless a later one is in clearly larger letters. */
+    private fun merchantLine(lines: List<String>, sizes: List<Float>?): Int? {
+        val names = lines.take(6).indices.filter { i ->
+            val line = lines[i]
+            val l = plain(line)
+            line.length in 3..40 &&
+                !line.endsWith(':') && !formLabel.matches(l) &&
+                line.count(Char::isLetter) >= 3 &&
+                line.count(Char::isDigit) <= 2 &&
+                !notAName.containsMatchIn(l) && !notANamePattern.containsMatchIn(l)
+        }
+        val first = names.firstOrNull() ?: return null
+        if (sizes == null) return first
+        return names.maxBy { sizes[it] }.takeIf { sizes[it] > sizes[first] * 1.3f } ?: first
     }
 
-    /** The lines a title is taken from, with the words as they were [read] beside them. */
-    private class Titles(val lines: List<String>, private val read: List<List<ReadWord>>, private val fixer: TitleFixer?) {
+    /** The lines a title is taken from, with the words as they were read beside them. */
+    private class Titles(val lines: List<String>, pages: List<PageText>, private val fixer: TitleFixer?) {
+        private val read = pages.flatMap { it.lines() }
+        /** How large the letters of each line are, if that is known of every page. */
+        val sizes: List<Float>? = pages.map { it.lineSizes() }.takeIf { null !in it }?.flatMap { it!! }?.takeIf { it.size == lines.size }
         private val page by lazy { fixer?.page(read.flatten()) }
+        /** The lines of the first page, which is where a title stands. */
+        private val top: List<PageLine> = lines.take(pages.firstOrNull { it.text.isNotBlank() }?.lines()?.size ?: 0).mapIndexed { i, line ->
+            PageLine(line, sizes?.get(i), if (read.size == lines.size) read[i].mapNotNull { it.sure }.takeIf { it.isNotEmpty() }?.average()?.toFloat() else null)
+        }
 
         private fun fixed(line: Int, asName: Boolean): TitleFixer.Fixed? =
             page?.takeIf { read.size == lines.size }?.let { fixer?.fix(read[line], it, asName) }
 
         fun name(line: Int): String = fixed(line, asName = true)?.text ?: lines[line]
 
-        /** The first line that looks like a title and can be read; if none is clear, the clearest of the first few. */
-        fun heading(): String? {
-            var best: TitleFixer.Fixed? = null
-            for (line in lines.indices.asSequence().filter { isHeading(lines[it]) }.take(4)) {
-                val fixed = fixed(line, asName = false) ?: return lines[line]
-                if (fixed.readable >= 0.5f) return fixed.text
-                if (fixed.readable > (best?.readable ?: 0.3f) && isHeading(fixed.text)) best = fixed
+        /** The best title that can be read; if none is clear, the clearest of the few best. */
+        fun heading(isLetter: Boolean): String? {
+            var best: Pair<String, Float>? = null
+            for (whole in Headings.find(top, isLetter)) {
+                val parts = whole.map { fixed(it, asName = false) ?: TitleFixer.Fixed(lines[it], 1f) }
+                val text = parts.joinToString(" ") { it.text }
+                val readable = parts.map { it.readable }.average().toFloat()
+                if (readable >= 0.5f && text.isNotBlank()) return text
+                if (readable > (best?.second ?: 0.3f) && Headings.canBeTitle(text)) best = text to readable
             }
-            return best?.text
+            return best?.first
+        }
+
+        /** What a letter or memo is about, as it says itself. */
+        fun subject(): String? = Headings.subject(top)?.let { line ->
+            val about = Headings.subjectOf(lines[line]) ?: return null
+            val words = PageText.words(about).size
+            val put = page?.takeIf { read.size == lines.size }?.let { fixer?.fix(read[line].takeLast(words), it) }
+            (if (put != null && put.readable >= 0.5f) put.text else about).takeIf { it.length <= 60 }
         }
     }
 
@@ -348,22 +288,41 @@ object DocAnalyzer {
         if (titles.lines.isEmpty()) return null
         val dateText = mainDate?.format(displayDate)
         return when (category) {
-            DocCategory.RECEIPT, DocCategory.INVOICE ->
-                listOfNotNull(category.label, merchant, dateText).joinToString(" · ")
+            DocCategory.RECEIPT, DocCategory.INVOICE -> expenseTitle(category, merchant, mainDate)
             DocCategory.ID_CARD -> {
                 val expiry = dates.firstOrNull { it.kind == DateKind.EXPIRY }?.date?.format(displayDate)
-                if (expiry != null) "ID / Card · expires $expiry" else "ID / Card"
+                listOfNotNull(category.label, kindOfId(titles.lines), expiry?.let { "expires $it" }).joinToString(" · ")
             }
             else -> {
-                val heading = titles.heading()?.let(::niceCase)
+                val isLetter = category == DocCategory.LETTER
+                val subject = titles.subject()?.let(::tidy)
+                val heading = if (isLetter && subject != null) subject else titles.heading(isLetter)?.let(::tidy)
                 listOfNotNull(
-                    category.label.takeIf { category != DocCategory.OTHER && category != DocCategory.UNKNOWN },
+                    // "Contract · Contract of Lease" says it twice.
+                    category.label.takeIf { category != DocCategory.OTHER && category != DocCategory.UNKNOWN && heading?.startsWith(it, ignoreCase = true) != true },
                     heading,
+                    subject.takeIf { !isLetter && heading != null && Headings.needsSubject(heading) },
                     dateText,
                 ).joinToString(" · ").ifBlank { null }
             }
         }
     }
+
+    private val idKinds = listOf(
+        "driver" to "Driver's License", "passport" to "Passport", "student" to "Student ID", "voter" to "Voter's ID", "senior citizen" to "Senior Citizen ID",
+        "postal" to "Postal ID", "national id" to "National ID", "identification system" to "National ID", "employee" to "Employee ID", "health insurance" to "Health Insurance",
+        "professional" to "Professional ID", "taxpayer" to "Tax ID", "residence" to "Residence Card",
+    ).map { (said, name) -> wholeWords(said) to name }
+
+    /** Which kind of ID it is, if it says so near the top. */
+    private fun kindOfId(lines: List<String>): String? {
+        val top = familiar(plain(lines.take(8).joinToString("\n")))
+        return idKinds.firstOrNull { it.first.containsMatchIn(top) }?.second
+    }
+
+    /** "Receipt · Corner Shop · 18 Dec 2026" */
+    fun expenseTitle(category: DocCategory, shop: String?, date: LocalDate?): String =
+        listOfNotNull(category.label, shop, date?.format(displayDate)).joinToString(" · ")
 
     /**
      * The shop in a title the user wrote: the part that isn't the type or a date, as in "Receipt · Corner
@@ -379,24 +338,28 @@ object DocAnalyzer {
         return whole.takeIf { lettersApart(a, b) <= max(a.length, b.length) * 0.35 }
     }
 
-    /** How many letters have to be changed, added or left out to get from one text to the other. */
-    private fun lettersApart(a: String, b: String): Int {
-        var row = IntArray(b.length + 1) { it }
-        for (i in a.indices) {
-            val next = IntArray(b.length + 1)
-            next[0] = i + 1
-            for (k in b.indices) next[k + 1] = minOf(next[k] + 1, row[k + 1] + 1, row[k] + if (a[i] == b[k]) 0 else 1)
-            row = next
-        }
-        return row[b.length]
-    }
+    /** A heading as it stands in a name: without the bullet, colon or full stop around it. */
+    private fun tidy(heading: String): String? =
+        niceCase(heading.trim { !it.isLetterOrDigit() && it !in "()\"'?!" }.trim('\'', '"')).takeIf { it.any(Char::isLetter) }
 
-    /** "GOLDEN BAKERY CORP" -> "Golden Bakery Corp"; mixed-case text is left alone. */
+    /** "BANK OF EXAMPLE CORP" -> "Bank of Example Corp"; mixed-case text is left alone. */
     private fun niceCase(s: String): String {
         val letters = s.filter(Char::isLetter)
         if (letters.isEmpty() || letters.any { it.isLowerCase() }) return s.trim()
-        return s.trim().lowercase(Locale.ROOT).split(" ").joinToString(" ") { word ->
-            word.replaceFirstChar { it.titlecase(Locale.ROOT) }
+        return s.trim().split(" ").withIndex().joinToString(" ") { (i, word) ->
+            val lower = word.lowercase(Locale.ROOT)
+            val bare = lower.trim { !it.isLetter() }
+            when {
+                i > 0 && bare in smallWords -> lower
+                bare in numerals || bare.length in 2..4 && bare.all(Char::isLetter) && bare !in shortForms && bare.none { it in "aeiouy" } -> word
+                // "(OFFICE USE)" and "SEA-VIEW": each part begins with a capital.
+                else -> buildString { lower.forEachIndexed { k, c -> append(if (k == 0 || lower[k - 1] in "-/(&\"") c.titlecase(Locale.ROOT) else c.toString()) } }
+            }
         }
     }
+
+    private val smallWords = setOf("a", "an", "and", "as", "at", "by", "de", "del", "for", "from", "in", "la", "mga", "na", "ng", "of", "on", "or", "sa", "the", "to", "with", "y")
+    private val numerals = setOf("ii", "iii", "iv", "vi", "vii", "viii", "ix", "xi", "xii")
+    /** Short for a word, and not letters that each stand for one. */
+    private val shortForms = setOf("mr", "mrs", "ms", "dr", "jr", "sr", "st", "rd", "nd", "th", "ltd", "blvd", "dept", "mt", "ft", "vs", "pts", "qty", "nr")
 }

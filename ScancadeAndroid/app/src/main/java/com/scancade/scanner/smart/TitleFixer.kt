@@ -109,6 +109,9 @@ class TitleFixer(private val list: WordList, languages: Set<NamingLanguage>, own
     /** Where a word of the chosen languages is in the list, or -1. */
     private fun find(word: String): Int = list.indexOf(word).takeIf { it >= 0 && list.languages(it) and wanted != 0 } ?: -1
 
+    /** How well known a word is that is right in a language that wasn't chosen, or 0. A short one can be chance. */
+    private fun levelElsewhere(word: String, letters: Int): Int = if (letters < 5) 0 else list.indexOf(word).let { if (it >= 0) list.level(it) else 0 }
+
     private fun fixed(read: ReadWord, page: Page, asName: Boolean): Word {
         val sure = read.sure ?: 1f
         val from = read.text.indexOfFirst(Char::isLetterOrDigit)
@@ -119,8 +122,11 @@ class TitleFixer(private val list: WordList, languages: Set<NamingLanguage>, own
         val at = find(core)
         val isOwn = key(core) in ownWords
         val known = at >= 0 || isOwn
+        // "Katitikan" stays as it is, also when only English was chosen.
+        val elsewhere = if (known) 0 else levelElsewhere(core, letters)
         val self = when {
             known -> KNOWN + likely(at, isOwn, page)
+            elsewhere > 0 -> KNOWN + COMMON * elsewhere
             else -> UNKNOWN + UNKNOWN_SURE * certainty(sure)
         }
         // Too short to tell, or not a word at all: "Q4", "2nd", "12/05", or half a line without spaces.
@@ -157,7 +163,7 @@ class TitleFixer(private val list: WordList, languages: Set<NamingLanguage>, own
             }
         }
         if (better == null && betterAt >= 0) better = list.word(betterAt)
-        if (better == null || key(better) == key(core)) return Word(read.text, letters, self, known, lost = !known && sure < LOST)
+        if (better == null || key(better) == key(core)) return Word(read.text, letters, self, known, lost = !known && elsewhere == 0 && sure < LOST)
         val cased = when {
             core.none(Char::isLowerCase) -> better.uppercase(Locale.ROOT)
             core.first().isUpperCase() -> better.replaceFirstChar(Char::titlecase)

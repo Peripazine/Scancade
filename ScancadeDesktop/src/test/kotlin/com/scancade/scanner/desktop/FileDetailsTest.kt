@@ -41,7 +41,7 @@ class FileDetailsTest {
     fun aPictureTellsItsSizeAndWhereItCameFrom() {
         val bytes = MadeUpScans.pageJpeg(1, 1240, 1754)
         val lines = says(file("Sample letter.jpg", bytes, "image/jpeg"))
-        assertEquals(listOf("Name", "Type", "Size", "Picture", "Received", "Sent from", "Folder"), lines.keys.toList())
+        assertEquals(listOf("Name", "Kind", "Type", "Size", "Picture", "Received", "Sent from", "Folder"), lines.keys.toList())
         assertEquals("JPG picture", lines["Type"])
         assertEquals("1240 × 1754 pixels (2 MP)", lines["Picture"])
         assertEquals("${formatSize(bytes.size.toLong())} (${"%,d".format(java.util.Locale.ROOT, bytes.size)} bytes)", lines["Size"])
@@ -75,6 +75,7 @@ class FileDetailsTest {
 
     @Test
     fun otherFilesAndThoseMadeHere() {
+        assertEquals("Excel workbook", says(file("Expense report.xlsx", ByteArray(3), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))["Type"])
         assertEquals("Table (CSV, opens in Excel)", says(file("Sample expenses.csv", "a,b".toByteArray(), "text/csv"))["Type"])
         assertEquals("Text", says(file("Notes.txt", ByteArray(3), "text/plain"))["Type"])
         assertEquals("3 bytes", says(file("Notes.txt", ByteArray(3), "text/plain"))["Size"])
@@ -99,7 +100,7 @@ class FileDetailsTest {
     fun aFileThatIsGoneOrDamagedStillHasProperties() {
         val gone = file("Gone.pdf", ByteArray(3), "application/pdf").also { Files.delete(it.path) }
         assertNull(FileDetails.of(gone.path))
-        assertEquals(listOf("Name", "Type", "Size", "Received", "Sent from", "Folder"), propertiesOf(gone, null, zone).map { it.first })
+        assertEquals(listOf("Name", "Kind", "Type", "Size", "Received", "Sent from", "Folder"), propertiesOf(gone, null, zone).map { it.first })
         // Whatever is in it, nothing worse happens than a line that is missing.
         val whole = phonePdf(listOf(MadeUpScans.pageJpeg(1, 200, 280)), 200, 280)
         val random = Random(7)

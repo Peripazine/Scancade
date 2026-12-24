@@ -2,7 +2,20 @@ package com.scancade.scanner.desktop.ui
 
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.TooltipArea
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollbarAdapter
 import androidx.compose.foundation.layout.Arrangement
@@ -15,7 +28,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -30,6 +42,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,15 +54,28 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerHoverIcon
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.scancade.scanner.data.arranged
 import com.scancade.scanner.desktop.Activity
 import com.scancade.scanner.desktop.Prefs
 import com.scancade.scanner.desktop.Status
@@ -59,6 +85,7 @@ import com.scancade.scanner.desktop.isSameDay
 import com.scancade.scanner.desktop.plural
 import com.scancade.scanner.desktop.receive.ReceivedFile
 import com.scancade.scanner.desktop.HistoryEntry
+import com.scancade.scanner.desktop.HistoryOrder
 import com.scancade.scanner.desktop.entriesOf
 import com.scancade.scanner.desktop.id
 import com.scancade.scanner.ui.pixel.ButtonKind
@@ -70,7 +97,11 @@ import com.scancade.scanner.ui.pixel.PixelIconButton
 import com.scancade.scanner.ui.pixel.PixelIcons
 import com.scancade.scanner.ui.pixel.PixelLoading
 import com.scancade.scanner.ui.pixel.PixelPanel
+import com.scancade.scanner.ui.layout.EvenRows
+import com.scancade.scanner.ui.pixel.KeyboardFocus
+import com.scancade.scanner.ui.pixel.PixelChip
 import com.scancade.scanner.ui.pixel.PixelPicture
+import com.scancade.scanner.ui.pixel.PixelTooltip
 import com.scancade.scanner.ui.pixel.PixelProgress
 import com.scancade.scanner.ui.pixel.PixelTag
 import com.scancade.scanner.ui.pixel.PrizeTag
@@ -78,7 +109,16 @@ import com.scancade.scanner.ui.pixel.Px
 import com.scancade.scanner.ui.pixel.ScanScene
 import com.scancade.scanner.ui.pixel.SectionTitle
 import com.scancade.scanner.ui.pixel.Sprite
+import com.scancade.scanner.ui.pixel.Mover
+import com.scancade.scanner.ui.pixel.MovingList
+import com.scancade.scanner.ui.pixel.SortButton
+import com.scancade.scanner.ui.pixel.movedBy
+import com.scancade.scanner.ui.pixel.moves
+import com.scancade.scanner.ui.pixel.movesByName
 import com.scancade.scanner.ui.pixel.pixelPanel
+import com.scancade.scanner.data.DocCategory
+import com.scancade.scanner.data.rearranged
+import com.scancade.scanner.desktop.kind
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.LocalDateTime
@@ -96,8 +136,14 @@ class ReceiveActions(
     val delete: (List<ReceivedFile>) -> Unit = {},
     /** Takes them off the list. The files themselves stay where they are. */
     val forget: (List<ReceivedFile>) -> Unit = {},
-    /** Asks first, then empties the list; the files stay. */
+    /** Sorts the list in another way. The ids are those of the entries as they are sorted now. */
+    val sort: (HistoryOrder, List<String>) -> Unit = { _, _ -> },
+    /** The user dragged an entry: all their ids in the new order. */
+    val moved: (List<String>) -> Unit = {},
+    /** Asks first, then empties the list, or takes those off it that are shown; the files stay. */
     val clearHistory: () -> Unit = {},
+    /** The user says what these files are. */
+    val setType: (List<ReceivedFile>, DocCategory) -> Unit = { _, _ -> },
     val openFolder: () -> Unit = {},
     /** The folder these files are in: their own, if they are the pictures of one scan. */
     val openFolderOf: (List<ReceivedFile>) -> Unit = {},
@@ -108,6 +154,10 @@ class ReceiveActions(
     val openCamera: () -> Unit = {},
     /** ID photos, and both sides of an ID. */
     val openIds: () -> Unit = {},
+    /** Receipts and invoices, for one report. */
+    val openExpenses: () -> Unit = {},
+    /** Several photos of one poster or plan, joined into one picture. */
+    val openSheet: () -> Unit = {},
     /** A received picture or PDF, into the editor; the edited pages are saved as a new file. */
     val editFile: (ReceivedFile) -> Unit = {},
     /** Whether a file is something the editor can open. */
@@ -124,8 +174,14 @@ fun ReceiveScreen(
     actions: ReceiveActions,
     now: LocalDateTime = LocalDateTime.now(),
     exists: (Path) -> Boolean = { Files.exists(it) },
+    /** The user's own order of the entries, by their ids. */
+    own: List<String> = emptyList(),
     /** The entries of several files, by their ids, that show each file. */
     unfolded: MutableState<Set<String>> = remember { mutableStateOf(emptySet()) },
+    /** The only type that is shown, or null for all of them. */
+    typeShown: MutableState<DocCategory?> = remember { mutableStateOf(null) },
+    /** How many documents are still to be read, to find out what they are. */
+    toRead: Int = 0,
     /** Something to say above everything else, such as that there is a newer version. */
     notice: (@Composable () -> Unit)? = null,
     /** With the code showing already. */
@@ -138,13 +194,22 @@ fun ReceiveScreen(
             Modifier.weight(1f).fillMaxWidth().padding(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Column(Modifier.width(352.dp).fillMaxHeight().padding(top = 4.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                // Showing the code never pushes the buttons out of the window: rather, what is below the code scrolls.
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())) { PairingPanel(status, prefs, actions, startShowing) }
-                NewPages(actions)
-            }
-            Column(Modifier.weight(1f).fillMaxHeight().padding(top = 4.dp)) {
+            LeftSide(
+                Modifier.width(352.dp).fillMaxHeight().padding(top = 4.dp, bottom = 12.dp),
+                code = { Column(Modifier.verticalScroll(rememberScrollState())) { PairingPanel(status, prefs, actions, startShowing) } },
+                below = { room -> NewPages(room, actions) },
+            )
+            BoxWithConstraints(Modifier.weight(1f).fillMaxHeight().padding(top = 4.dp)) {
+              // In a low window, the buttons for the types would leave no room for the files.
+              val tall = maxHeight >= 560.dp
+              val broad = maxWidth >= 560.dp
+              Column {
                 StatusBanner(status, activity, received, now, actions)
+                val list = rememberLazyListState()
+                val type = typeShown.value
+                val sorted = remember(received, prefs.historyOrder, prefs.folder, own) { prefs.historyOrder.sort(entriesOf(received), own, prefs.folder) }
+                val those = remember(received, type) { if (type == null) received else received.filter { it.kind == type } }
+                val chosen = remember(sorted, those) { if (type == null) sorted else prefs.historyOrder.sort(entriesOf(those), own, prefs.folder) }
                 Row(
                     Modifier.padding(top = 18.dp, bottom = 10.dp).padding(end = 14.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -153,36 +218,74 @@ fun ReceiveScreen(
                     SectionTitle(
                         "History",
                         Modifier.weight(1f),
-                        subtitle = if (received.isEmpty()) "Every file you receive is listed here" else "${plural(received.size, "file")}, newest first",
+                        subtitle = when {
+                            received.isEmpty() -> "Every file you receive is listed here"
+                            toRead >= WORTH_SAYING -> "Reading $toRead documents to find out what they are"
+                            type != null -> "${those.size} of ${plural(received.size, "file")}, ${prefs.historyOrder.says}. Drag one to move it."
+                            else -> "${plural(received.size, "file")}, ${prefs.historyOrder.says}. Drag one to move it."
+                        },
                     )
+                    val choose: (DocCategory?) -> Unit = {
+                        typeShown.value = it
+                        list.requestScrollToItem(0)
+                    }
                     if (received.isNotEmpty()) {
-                        PixelButton("Clear history", actions.clearHistory, icon = PixelIcons.Trash, kind = ButtonKind.SECONDARY)
+                        if (!tall) TypeButton(type, choose)
+                        SortButton(HistoryOrder.entries, prefs.historyOrder, { it.label }) { order ->
+                            actions.sort(order, sorted.map { it.id })
+                            // It would stay with the entry that was on top until now.
+                            list.requestScrollToItem(0)
+                        }
+                        val clear = if (type == null) "Clear history" else "Clear these"
+                        if (broad) PixelButton(clear, actions.clearHistory, icon = PixelIcons.Trash, kind = ButtonKind.SECONDARY, enabled = those.isNotEmpty())
+                        else PixelIconButton(PixelIcons.Trash, clear, actions.clearHistory, enabled = those.isNotEmpty())
                     }
                 }
                 if (received.isEmpty()) {
                     NothingYet()
                 } else {
-                    val list = rememberLazyListState()
-                    val entries = remember(received) { entriesOf(received) }
+                    val mover = remember(list) { Mover<String>(MovingRows(list)) }
+                    mover.shown = { chosen.map { it.id } }
+                    // Those that aren't shown now stay where they are.
+                    mover.onMoved = { shown -> actions.moved(rearranged(sorted.map { it.id }, shown)) }
+                    LaunchedEffect(chosen) { mover.caughtUp() }
+                    val entries = mover.order?.let { moved -> chosen.arranged(moved) { it.id } } ?: chosen
                     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth()) {
                         // In a small window the name of a file needs the room more than the word on a button.
                         val roomy = maxWidth >= 620.dp
                         // With every button, a name still needs some room beside them.
                         val wide = maxWidth >= 680.dp
                         LazyColumn(
-                            Modifier.fillMaxSize().padding(end = 14.dp),
+                            Modifier.fillMaxSize().padding(end = 14.dp).movedBy(mover),
                             state = list,
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                             contentPadding = PaddingValues(bottom = 16.dp),
                         ) {
+                            if (tall) item("types") {
+                                TypeChips(type) {
+                                    typeShown.value = it
+                                    list.requestScrollToItem(0)
+                                }
+                            }
+                            if (type != null && entries.isEmpty()) item("none") { NoneOfThese(type) }
                             for (entry in entries) {
+                                val isMoving = mover.moving == entry.id
+                                val border = if (isMoving) Px.Yellow else Px.Line
+                                // Only the others glide to their new places.
+                                val place: @Composable LazyItemScope.() -> Modifier = {
+                                    (if (mover.order != null && !isMoving) Modifier.animateItem(fadeInSpec = null, fadeOutSpec = null) else Modifier.moves(mover, entry.id))
+                                        .movesByName(mover, entry.id).heldByMouse(mover, entry.id)
+                                }
                                 if (!entry.isGroup) {
-                                    item(entry.id) { entry.files.single().let { FileRow(it, exists(it.path), now, roomy, wide, actions) } }
+                                    item(entry.id) {
+                                        entry.files.single().let { FileRow(it, exists(it.path), now, roomy, wide, actions, place(), border, Modifier.heldByMouse(mover, entry.id)) }
+                                    }
                                     continue
                                 }
-                                val open = entry.id in unfolded.value
+                                // Its files go with it, so they needn't be shown meanwhile.
+                                val open = entry.id in unfolded.value && !isMoving
                                 item(entry.id) {
-                                    GroupRow(entry, open, exists(entry.files.first().path), now, roomy, prefs.folder, actions) {
+                                    GroupRow(entry, open, exists(entry.files.first().path), now, roomy, prefs.folder, actions, place(), border, Modifier.heldByMouse(mover, entry.id)) {
                                         unfolded.value = if (open) unfolded.value - entry.id else unfolded.value + entry.id
                                     }
                                 }
@@ -197,9 +300,29 @@ fun ReceiveScreen(
                         )
                     }
                 }
+              }
             }
         }
         FolderDeck(prefs.folder, actions)
+    }
+}
+
+/** Fewer than this are read before anyone could read that they are being read. */
+private const val WORTH_SAYING = 4
+
+private class MovingRows(private val list: LazyListState) : MovingList {
+    override val places get() = list.layoutInfo.run { visibleItemsInfo.map { MovingList.Place(it.key, IntOffset(0, it.offset), IntSize(viewportSize.width, it.size)) } }
+    override fun stay() = list.requestScrollToItem(list.firstVisibleItemIndex, list.firstVisibleItemScrollOffset)
+    override suspend fun scrollBy(pixels: Float) {
+        list.scrollBy(pixels)
+    }
+}
+
+/** An entry is held as soon as the mouse button goes down on it, but not on one of its buttons, except the picture of its type. */
+private fun Modifier.heldByMouse(mover: Mover<String>, id: String) = pointerInput(mover, id) {
+    awaitEachGesture {
+        awaitFirstDown()
+        if (!currentEvent.buttons.isSecondaryPressed) mover.hold(id)
     }
 }
 
@@ -227,15 +350,93 @@ private fun HomeBar(now: LocalDateTime, actions: ReceiveActions) {
     }
 }
 
-/** Pages that don't come from the phone. */
+/**
+ * The code, and [below] it whatever fits into the room it leaves, which is less while the code is showing. The code never
+ * pushes the buttons out of the window: rather, what is in its panel scrolls.
+ */
 @Composable
-private fun NewPages(actions: ReceiveActions) {
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        PixelButton("Import pictures", actions.importPictures, Modifier.fillMaxWidth(), icon = PixelIcons.Photos, kind = ButtonKind.SECONDARY)
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            PixelButton("Camera", actions.openCamera, Modifier.weight(1f), icon = PixelIcons.Camera, kind = ButtonKind.SECONDARY)
-            PixelButton("IDs", actions.openIds, Modifier.weight(1f), icon = PixelIcons.IdCard, kind = ButtonKind.SECONDARY)
+private fun LeftSide(modifier: Modifier, code: @Composable () -> Unit, below: @Composable (room: Dp) -> Unit) = SubcomposeLayout(modifier) { size ->
+    val width = size.maxWidth
+    val height = size.maxHeight
+    val gap = 12.dp.roundToPx()
+    val top = subcompose("code", code).map { it.measure(Constraints(width, width, 0, maxOf(0, height - gap - SmallButtons.roundToPx()))) }
+    val start = top.maxOf { it.height } + gap
+    val room = maxOf(0, height - start)
+    val rest = subcompose("below") { below(room.toDp()) }.map { it.measure(Constraints(width, width, 0, room)) }
+    layout(width, height) {
+        top.forEach { it.place(0, 0) }
+        rest.forEach { it.place(0, start) }
+    }
+}
+
+/** Three rows of buttons with only their names. */
+private val SmallButtons = 164.dp
+/** One with a few words about it, which fit on one line also at 100%. */
+private val LargeButton = 80.dp
+/** The least that a place to drop files on is worth showing for. */
+private val DropPlaceLeast = 56.dp
+
+/** Pages that don't come from the phone. With more [room], the buttons say more, and there is a place to drop files on. */
+@Composable
+private fun NewPages(room: Dp, actions: ReceiveActions) {
+    // With the last button low and without its few words, if there is no room for them.
+    val usual = LargeButton * 2 + 48.dp + 20.dp
+    val explained = room >= usual
+    val withDropPlace = room >= usual + 12.dp + DropPlaceLeast
+    val allExplained = room >= LargeButton * 3 + 20.dp + if (withDropPlace) 12.dp + DropPlaceLeast else 0.dp
+    val each = when {
+        withDropPlace -> LargeButton
+        allExplained -> ((room - 20.dp) / 3).coerceAtMost(120.dp)
+        explained -> ((room - 68.dp) / 2).coerceAtMost(120.dp)
+        else -> 48.dp
+    }
+    val last = if (allExplained) each else 48.dp
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            @Composable
+            fun RowScope.button(name: String, hint: String, icon: Sprite, high: Dp = each, onClick: () -> Unit) =
+                PixelButton(name, onClick, Modifier.weight(1f).height(high), icon = icon, kind = ButtonKind.SECONDARY, hint = hint.takeIf { high >= LargeButton })
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                button("Import", "Pictures, PDFs", PixelIcons.Photos, onClick = actions.importPictures)
+                button("Camera", "Use a webcam", PixelIcons.Camera, onClick = actions.openCamera)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                button("IDs", "Cards, photos", PixelIcons.IdCard, onClick = actions.openIds)
+                button("Expenses", "Make a report", PixelIcons.Receipt, onClick = actions.openExpenses)
+            }
+            Row { button("Large sheet", "Join photos of a poster or plan", PixelIcons.Parts, last, actions.openSheet) }
         }
+        if (withDropPlace) DropPlace(Modifier.fillMaxWidth().weight(1f), room - each * 2 - last - 32.dp, actions.importPictures)
+    }
+}
+
+/** Files can be dropped anywhere on the window. This is where people see that they can. */
+@Composable
+private fun DropPlace(modifier: Modifier, height: Dp, onChoose: () -> Unit) {
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    val focused = source.collectIsFocusedAsState().value && KeyboardFocus.shown
+    val line = if (focused) Px.Cyan else if (hovered) Px.Yellow else Px.Line
+    Column(
+        modifier
+            .background(Px.Night.copy(alpha = if (hovered) 0.6f else 0.35f))
+            .drawBehind {
+                val edge = 2.dp.toPx()
+                val dash = 10.dp.toPx()
+                drawRect(line, Offset(edge / 2, edge / 2), Size(size.width - edge, size.height - edge), style = Stroke(edge, pathEffect = PathEffect.dashPathEffect(floatArrayOf(dash, dash * 0.6f))))
+            }
+            .pointerHoverIcon(PointerIcon.Hand)
+            .clickable(source, indication = null, role = Role.Button, onClick = onChoose)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+    ) {
+        if (height >= 172.dp) Row(Modifier.padding(bottom = 4.dp), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.Bottom) {
+            PixelPicture(PixelArt.Page, 40.dp)
+            PixelPicture(PixelArt.Robot, 52.dp)
+        }
+        Text("Drop pictures or PDFs here", style = MaterialTheme.typography.labelLarge, textAlign = TextAlign.Center)
+        if (height >= 92.dp) Text("Or click here to choose them.", style = MaterialTheme.typography.bodySmall, color = Px.Muted, textAlign = TextAlign.Center)
     }
 }
 
@@ -471,55 +672,137 @@ private fun Stat(value: String, label: String, modifier: Modifier) {
 // ------------------------------------------------------------------ what has arrived
 
 @Composable
-private fun ColumnScope.NothingYet() {
-    PixelPanel {
-        Text("Nothing received yet", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall)
+private fun ColumnScope.NothingYet() = BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().padding(bottom = 12.dp)) {
+    val roomy = maxHeight >= 330.dp
+    val align = if (roomy) TextAlign.Center else TextAlign.Start
+    Column(
+        Modifier.fillMaxWidth().then(if (roomy) Modifier.fillMaxHeight() else Modifier).pixelPanel().verticalScroll(rememberScrollState()).padding(if (roomy) 28.dp else 14.dp),
+        horizontalAlignment = if (roomy) Alignment.CenterHorizontally else Alignment.Start,
+        verticalArrangement = Arrangement.spacedBy(if (roomy) 14.dp else 10.dp, if (roomy) Alignment.CenterVertically else Alignment.Top),
+    ) {
+        if (roomy) Row(Modifier.padding(bottom = 6.dp), horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.Bottom) {
+            PixelPicture(PixelArt.Page, 56.dp)
+            PixelPicture(PixelArt.Robot, 72.dp)
+        }
+        Text("Nothing received yet", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineSmall, textAlign = align)
         Text(
             "Show the code, scan it with your phone and send a document. It will appear here and in the folder below.",
-            style = MaterialTheme.typography.bodyLarge,
+            style = MaterialTheme.typography.bodyLarge, textAlign = align,
         )
-        Text("Files come straight from your phone, never through the internet.", style = MaterialTheme.typography.bodySmall, color = Px.Teal)
+        Text("Files come straight from your phone, never through the internet.", style = MaterialTheme.typography.bodySmall, color = Px.Teal, textAlign = align)
         Text(
-            "To edit pictures that are already on this computer, press Import pictures or drop them on this window.",
-            style = MaterialTheme.typography.bodySmall,
-            color = Px.Muted,
+            "To edit pictures that are already on this computer, press Import or drop them on this window.",
+            style = MaterialTheme.typography.bodySmall, color = Px.Muted, textAlign = align,
         )
     }
-    Spacer(Modifier.weight(1f))
 }
 
 internal fun iconFor(file: ReceivedFile): Pair<Sprite, Color> = when {
     file.mime == "application/pdf" || file.name.endsWith(".pdf", true) -> PixelIcons.Document to Px.Yellow
     file.mime.startsWith("image/") -> PixelIcons.Picture to Px.Cyan
+    file.name.endsWith(".xlsx", true) -> PixelIcons.Receipt to Px.Teal
     file.mime.startsWith("text/") -> PixelIcons.Letters to Px.Teal
     else -> PixelIcons.Document to Px.Muted
+}
+
+/** All types, as in the phone app: only those that are of the chosen one are listed. */
+@Composable
+private fun TypeChips(chosen: DocCategory?, onChoose: (DocCategory?) -> Unit) = EvenRows(Modifier.fillMaxWidth(), between = 0.dp) {
+    for (type in listOf(null) + DocCategory.entries) {
+        PixelChip(type?.label ?: "All", selected = type == chosen, onClick = { onChoose(type) }, icon = type?.let(PixelIcons::of) ?: PixelIcons.Category)
+    }
+}
+
+@Composable
+private fun NoneOfThese(type: DocCategory) = PixelPanel {
+    Text("Nothing under ${type.label}", style = MaterialTheme.typography.titleMedium)
+    Text("Is a file under the wrong type? Press All, then click the picture on its left to change it.", style = MaterialTheme.typography.bodyMedium, color = Px.Muted)
+}
+
+/** The same in a low window. */
+@Composable
+private fun TypeButton(chosen: DocCategory?, onChoose: (DocCategory?) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        val tint = if (chosen == null) Color.White else Px.Yellow
+        PixelIconButton(chosen?.let(PixelIcons::of) ?: PixelIcons.Category, "Show: ${chosen?.label ?: "All"}", { open = true }, tint = tint)
+        TypeMenu(open, listOf(null) + DocCategory.entries, chosen, { open = false }, onChoose)
+    }
+}
+
+/** Types to choose from; null among them is for all. */
+@Composable
+private fun <T : DocCategory?> TypeMenu(open: Boolean, types: List<T>, chosen: DocCategory?, onDismiss: () -> Unit, onChoose: (T) -> Unit) {
+    DropdownMenu(open, onDismissRequest = onDismiss, border = BorderStroke(2.dp, Px.Line)) {
+        for (type in types) {
+            val isChosen = type == chosen
+            DropdownMenuItem(
+                text = { Text(type?.label ?: "All", style = MaterialTheme.typography.bodyLarge, color = if (isChosen) Px.Yellow else Color.White) },
+                leadingIcon = { PixelIcon(type?.let(PixelIcons::of) ?: PixelIcons.Category, contentDescription = null, tint = type?.let(Px::of) ?: Color.White) },
+                onClick = {
+                    onDismiss()
+                    onChoose(type)
+                },
+                modifier = Modifier.semantics { selected = isChosen },
+            )
+        }
+    }
+}
+
+/** What an entry is ([kind], or null for several types), to be changed with a click. [grip] is for dragging the entry by it. */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun TypeBox(kind: DocCategory?, grip: Modifier, onChoose: (DocCategory) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val source = remember { MutableInteractionSource() }
+    val hovered by source.collectIsHoveredAsState()
+    val focused = source.collectIsFocusedAsState().value && KeyboardFocus.shown
+    val accent = kind?.let(Px::of) ?: Px.Yellow
+    val says = "${kind?.label ?: "Several types"}: change the type"
+    Box {
+        TooltipArea(tooltip = { PixelTooltip(says) }, delayMillis = 450) {
+            Box(
+                Modifier.size(52.dp).pointerHoverIcon(PointerIcon.Hand)
+                    .clickable(source, indication = null, role = Role.Button) { open = true }
+                    .then(grip)
+                    .semantics { contentDescription = says }
+                    .pixelPanel(fill = if (hovered) Px.PanelHigh else Px.Night, border = if (focused) Px.Cyan else if (hovered) Px.Yellow else accent),
+                contentAlignment = Alignment.Center,
+            ) { PixelIcon(kind?.let(PixelIcons::of) ?: PixelIcons.Category, contentDescription = null, tint = accent, size = 24.dp) }
+        }
+        TypeMenu(open, DocCategory.toChoose, kind, { open = false }, onChoose)
+    }
 }
 
 /** One line of the History: what it is, and the buttons for it. */
 @Composable
 private fun EntryRow(
-    icon: Pair<Sprite, Color>,
+    kind: DocCategory?,
+    grip: Modifier,
+    setType: (DocCategory) -> Unit,
     name: String,
     size: Long,
     /** When it came and from whom; null if it can't be found. */
     about: String?,
     roomy: Boolean,
-    modifier: Modifier = Modifier,
+    modifier: Modifier,
+    border: Color,
     buttons: @Composable RowScope.() -> Unit,
 ) {
     Row(
-        modifier.fillMaxWidth().pixelPanel().padding(10.dp),
+        modifier.fillMaxWidth().pixelPanel(border = border).padding(10.dp),
         horizontalArrangement = Arrangement.spacedBy(if (roomy) 12.dp else 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        val (sprite, accent) = icon
-        Box(Modifier.size(52.dp).pixelPanel(fill = Px.Night, border = accent), contentAlignment = Alignment.Center) {
-            PixelIcon(sprite, contentDescription = null, tint = accent, size = 24.dp)
-        }
+        TypeBox(kind, grip, setType)
         Column(Modifier.weight(1f).padding(horizontal = if (roomy) 0.dp else 6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Text(name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Row(Modifier.background(Px.PanelHigh), verticalAlignment = Alignment.CenterVertically) {
                 PrizeTag(formatSize(size))
+                // In a small window its picture must do.
+                if (kind != null && roomy) {
+                    Text(kind.label, Modifier.padding(start = 4.dp, end = 6.dp), style = MaterialTheme.typography.labelSmall, color = Px.of(kind), maxLines = 1)
+                }
                 Text(
                     // Files deleted or moved leave the list by themselves; this is a drive that isn't there.
                     about ?: "Not found: is its drive plugged in?",
@@ -545,14 +828,13 @@ private fun GroupRow(
     roomy: Boolean,
     saveFolder: Path,
     actions: ReceiveActions,
+    modifier: Modifier,
+    border: Color,
+    grip: Modifier,
     toggle: () -> Unit,
 ) {
-    val icon = when (val kind = entry.files.map(::iconFor).distinct().singleOrNull()) {
-        null -> PixelIcons.Document to Px.Yellow
-        else -> if (kind.first == PixelIcons.Picture) PixelIcons.Photos to kind.second else kind
-    }
     val about = if (exists) "${entry.count} · ${formatWhen(entry.arrived, now)} · ${entry.device}" else null
-    EntryRow(icon, entry.title(saveFolder), entry.size, about, roomy) {
+    EntryRow(entry.kind, grip, { actions.setType(entry.files, it) }, entry.title(saveFolder), entry.size, about, roomy, modifier, border) {
         val (arrow, says) = if (open) PixelIcons.ArrowUp to "Hide files" else PixelIcons.ArrowDown to "Show files"
         if (roomy) PixelButton(says, toggle, icon = arrow, kind = ButtonKind.SECONDARY) else PixelIconButton(arrow, says, toggle, tint = Px.Yellow)
         PixelIconButton(PixelIcons.Folder, "Open their folder", { actions.openFolderOf(entry.files) }, enabled = exists)
@@ -562,9 +844,19 @@ private fun GroupRow(
 }
 
 @Composable
-private fun FileRow(file: ReceivedFile, exists: Boolean, now: LocalDateTime, roomy: Boolean, wide: Boolean, actions: ReceiveActions, modifier: Modifier = Modifier) {
+private fun FileRow(
+    file: ReceivedFile,
+    exists: Boolean,
+    now: LocalDateTime,
+    roomy: Boolean,
+    wide: Boolean,
+    actions: ReceiveActions,
+    modifier: Modifier,
+    border: Color = Px.Line,
+    grip: Modifier = Modifier,
+) {
     val about = if (exists) "${formatWhen(file.receivedAt, now)} · ${file.device}" else null
-    EntryRow(iconFor(file), file.name, file.size, about, roomy, modifier) {
+    EntryRow(file.kind, grip, { actions.setType(listOf(file), it) }, file.name, file.size, about, roomy, modifier, border) {
         if (roomy) {
             PixelButton("Open", { actions.openFile(file) }, icon = PixelIcons.OpenOut, enabled = exists)
         } else {
