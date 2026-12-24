@@ -1,3 +1,6 @@
+0.31.1
+- Licenses: Settings now shows the license of Scancade and of everything it is made with, also without internet.
+
 0.31.0
 - Major update! The biggest additions since 0.11.1:
 - Camera, ID photos and IDs, front and back, right on your computer, also with a USB camera.

@@ -1,5 +1,6 @@
 package com.scancade.scanner.desktop.ui
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.VerticalScrollbar
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.rememberScrollbarAdapter
@@ -58,13 +59,13 @@ class SettingsActions(
     val setRemember: (Boolean) -> Unit = {},
     val forget: () -> Unit = {},
     val clearHistory: () -> Unit = {},
+    val openLicenses: () -> Unit = {},
 )
 
 @Composable
-fun SettingsScreen(prefs: Prefs, version: String, historySize: Int, actions: SettingsActions, updates: (@Composable () -> Unit)? = null) {
+fun SettingsScreen(prefs: Prefs, version: String, historySize: Int, actions: SettingsActions, updates: (@Composable () -> Unit)? = null, scroll: ScrollState = rememberScrollState()) {
     Column(Modifier.fillMaxSize()) {
         PixelTopBar("Settings", onBack = actions.back, modifier = Modifier.padding(horizontal = 4.dp))
-        val scroll = rememberScrollState()
         Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
             VerticalScrollbar(
                 rememberScrollbarAdapter(scroll),
@@ -147,6 +148,15 @@ fun SettingsScreen(prefs: Prefs, version: String, historySize: Int, actions: Set
                         style = MaterialTheme.typography.bodyMedium,
                         color = Px.Muted,
                     )
+                }
+                SettingsPanel(PixelIcons.Contract, "Licenses") {
+                    Text(
+                        "Scancade is free to use, change and share under the MIT License. It is made with the work of others, who " +
+                            "share it under licenses of their own.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Px.Muted,
+                    )
+                    PixelButton("Show the licenses", actions.openLicenses, kind = ButtonKind.SECONDARY)
                 }
                 Text("Scancade Desktop $version · transfer protocol v1", style = MaterialTheme.typography.labelSmall, color = Px.Muted)
             }

@@ -1,6 +1,7 @@
 package com.scancade.scanner.desktop.ui
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.draganddrop.dragAndDropTarget
@@ -78,9 +79,9 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import javax.swing.SwingUtilities
 
-enum class Screen { RECEIVE, SETTINGS, EDIT, CAMERA, ID_PHOTO }
+enum class Screen { RECEIVE, SETTINGS, LICENSES, EDIT, CAMERA, ID_PHOTO }
 
-const val VERSION = "0.31.0"
+const val VERSION = "0.31.1"
 
 /** How often an open window sees whether a day has passed since the last look for a newer version. */
 private const val LOOK_AGAIN_MS = 60 * 60 * 1000L
@@ -128,6 +129,8 @@ fun ScancadeApp(
     val received by model.received.collectAsState()
     val prefs by model.prefs.collectAsState()
     var screen by remember { mutableStateOf(Screen.RECEIVE) }
+    // Settings open at the top, but coming back from the licenses they are where they were left.
+    var settingsScroll by remember { mutableStateOf(ScrollState(0)) }
     var notice by remember { mutableStateOf<Notice?>(null) }
     var confirm by remember { mutableStateOf<Confirm?>(null) }
     var properties by remember { mutableStateOf<ReceivedFile?>(null) }
@@ -533,6 +536,7 @@ fun ScancadeApp(
                         save = { frame, format -> saveIdPhotos(portrait, frame, format) },
                     ),
                 )
+                screen == Screen.LICENSES -> LicensesScreen(onBack = { screen = Screen.SETTINGS }, onWeb = browse)
                 screen == Screen.SETTINGS -> SettingsScreen(
                     prefs, VERSION, received.size,
                     SettingsActions(
@@ -543,13 +547,15 @@ fun ScancadeApp(
                         setRemember = model::setRemember,
                         forget = model::newCode,
                         clearHistory = askToClear,
+                        openLicenses = { screen = Screen.LICENSES },
                     ),
                     updates = if (updates == null) null else ({ UpdateSettings(VERSION, updateState, updateAutomatic, updateActions, getting) }),
+                    scroll = settingsScroll,
                 )
                 else -> ReceiveScreen(
                     status, activity, received, prefs,
                     ReceiveActions(
-                        openSettings = { screen = Screen.SETTINGS },
+                        openSettings = { settingsScroll = ScrollState(0); screen = Screen.SETTINGS },
                         newCode = model::newCode,
                         retry = model::retry,
                         dismiss = model::dismiss,

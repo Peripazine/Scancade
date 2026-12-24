@@ -47,15 +47,15 @@ Everything happens on your own devices, in a navy and yellow pixel-art style.
 
 | Device | File | Install |
 |---|---|---|
-| **Android** 8.0 or newer | [**Scancade-Android-0.41.0.apk**](https://github.com/Peripazine/Scancade/releases/download/v0.41.0/Scancade-Android-0.41.0.apk) | Open it on the phone, allow installing when asked, tap **Install**. |
-| **Windows** 10 or 11 | [**Scancade-Windows-Setup-0.31.0.exe**](https://github.com/Peripazine/Scancade/releases/download/v0.41.0/Scancade-Windows-Setup-0.31.0.exe) | Open it. If Windows warns, choose **More info › Run anyway**. Click through to **Finish**. On first start, allow **Private networks**. |
-| **Windows**, no install | [**Scancade-Windows-Portable-0.31.0.zip**](https://github.com/Peripazine/Scancade/releases/download/v0.41.0/Scancade-Windows-Portable-0.31.0.zip) | Extract it and open `Scancade.exe`. |
+| **Android** 8.0 or newer | [**Scancade-Android-0.41.1.apk**](https://github.com/Peripazine/Scancade/releases/download/v0.41.1/Scancade-Android-0.41.1.apk) | Open it on the phone, allow installing when asked, tap **Install**. |
+| **Windows** 10 or 11 | [**Scancade-Windows-Setup-0.31.1.exe**](https://github.com/Peripazine/Scancade/releases/download/v0.41.1/Scancade-Windows-Setup-0.31.1.exe) | Open it. If Windows warns, choose **More info › Run anyway**. Click through to **Finish**. On first start, allow **Private networks**. |
+| **Windows**, no install | [**Scancade-Windows-Portable-0.31.1.zip**](https://github.com/Peripazine/Scancade/releases/download/v0.41.1/Scancade-Windows-Portable-0.31.1.zip) | Extract it and open `Scancade.exe`. |
 
 > [!NOTE]
-> **Version 0.41.0 is a major update** (0.31.0 on the computer). It adds IDs front and back, your own layouts and paper
+> **Version 0.41 is a major update** (0.31 on the computer). It adds IDs front and back, your own layouts and paper
 > sizes, and the preview on the phone, and the camera, ID photos, IDs, text reading and new windows for choosing and
 > saving pictures on the computer. If you have Scancade already, **Update** in the app brings it, and your scans stay.
-> [Everything that is new](https://github.com/Peripazine/Scancade/releases/tag/v0.41.0)
+> [Everything that is new in 0.41.0](https://github.com/Peripazine/Scancade/releases/tag/v0.41.0)
 
 **Send your first scan:** put both devices on the same Wi-Fi, open a scan on the phone, tap the computer icon,
 then **Scan QR code on computer**. It arrives in `Downloads\Scancade`.
@@ -277,6 +277,8 @@ Some parts come from others and keep their own terms:
   shared under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). See [Credits](#credits).
 - The libraries Scancade uses have their own licenses. Google's ML Kit, which the phone app uses to read text and QR
   codes and for Google's own scan screen, is free to use but isn't open source.
+
+Both apps list all of them, with their full texts, under **Settings › Licenses**.
 
 ## Credits
 

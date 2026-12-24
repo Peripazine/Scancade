@@ -39,7 +39,7 @@ import com.scancade.scanner.ui.pixel.Sprite
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
     val container = appContainer()
     val settings = container.settings
     val autoCapture by settings.autoCapture.collectAsStateWithLifecycle()
@@ -133,7 +133,7 @@ fun SettingsScreen(onBack: () -> Unit) {
             SettingsPanel(PixelIcons.Sparkle, "Updates") { UpdateSettings(container.updates, container.updateDownload, container.version) }
             SettingsPanel(PixelIcons.Shield, "Privacy") {
                 Text(
-                    "Scancade has no account, no cloud and no ads. Scanning, text recognition, smart naming and " +
+                    "Scancade has no account and no ads. Scanning, text recognition, smart naming and " +
                         "personal-info detection all run on this phone, and your scans leave it only when you share " +
                         "them or send them to your own computer, encrypted with a key from its QR code. The update check " +
                         "only reads from GitHub which version is the newest and what is new in it. Google's scanning components may send " +
@@ -141,12 +141,16 @@ fun SettingsScreen(onBack: () -> Unit) {
                     style = MaterialTheme.typography.bodyMedium,
                     color = Px.Muted,
                 )
+            }
+            SettingsPanel(PixelIcons.Contract, "Licenses") {
                 Text(
-                    "Word lists for Smart naming: SymSpell by Wolf Garbe (MIT), wordfreq by Robyn Speer and " +
-                        "FrequencyWords by Hermit Dave (both CC BY-SA 4.0), shortened and combined.",
-                    style = MaterialTheme.typography.bodySmall,
+                    "Scancade is free to use, change and share under the MIT License. It is made with the work of others, who share " +
+                        "it under licenses of their own. The word lists for Smart naming come from SymSpell by Wolf Garbe (MIT), wordfreq " +
+                        "by Robyn Speer and FrequencyWords by Hermit Dave (both CC BY-SA 4.0), shortened and combined.",
+                    style = MaterialTheme.typography.bodyMedium,
                     color = Px.Muted,
                 )
+                PixelButton("Show the licenses", onOpenLicenses, kind = ButtonKind.SECONDARY)
             }
         }
     }

@@ -1,3 +1,6 @@
+0.41.1
+- Licenses: Settings now shows the license of Scancade and of everything it is made with, also without internet.
+
 0.41.0
 - Major update! The biggest additions since 0.16.1:
 - IDs, front and back: scan both sides and print them in their real size, on one page or back to back.

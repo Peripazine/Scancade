@@ -56,6 +56,9 @@ class SharedCodeTest {
     }
 
     @Test
+    fun licensesPageIsThePhonesOwn() = listOf("licenses/Licenses", "ui/licenses/LicenseViews").forEach { same("$it.kt", "src/main/kotlin/com/scancade/scanner/$it.kt") }
+
+    @Test
     fun pdfWriterIsThePhonesOwn() = same("export/JpegPdfWriter.kt", "src/main/kotlin/com/scancade/scanner/export/JpegPdfWriter.kt")
 
     @Test

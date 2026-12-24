@@ -1,0 +1,229 @@
+# Everything in the phone app that has a license, for Settings > Licenses. A name in [brackets] begins an entry;
+# "text" is a title and the file with the words, "more" a list of such lines, and each "- " a library with its version.
+#
+# LicensesTest fails when the app contains a library, or a version of one, that isn't here. Look up the license of a new
+# library in its own POM, not from memory, and check when a version changes that the license is still the same.
+# scancade.txt and google/ are put in while the app is built: see CollectLicenses in app/build.gradle.kts.
+
+[Scancade]
+by: Peripazine
+license: MIT License
+about: The app itself, with its pixel art and fonts. You may use, change and share it, as long as the copyright notice goes along.
+web: https://github.com/Peripazine/Scancade
+text: MIT License = licenses/scancade.txt
+
+[Word lists for Smart naming]
+by: Robyn Speer, Hermit Dave and Wolf Garbe
+license: CC BY-SA 4.0 and MIT License
+about: The words that misread names are corrected with. They were shortened and combined for Scancade, and may be shared under the same terms.
+web: https://creativecommons.org/licenses/by-sa/4.0/
+text: Where the words come from = words-credits.txt
+
+[Android Jetpack]
+by: The Android Open Source Project
+license: Apache License 2.0
+about: Google's building blocks for Android apps: screens, the database, reminders and more.
+web: https://developer.android.com/jetpack
+text: Apache License 2.0 = licenses/apache-2.0.txt
+- androidx.activity:activity-compose:1.9.3
+- androidx.activity:activity-ktx:1.9.3
+- androidx.activity:activity:1.9.3
+- androidx.annotation:annotation-experimental:1.4.1
+- androidx.annotation:annotation-jvm:1.8.1
+- androidx.appcompat:appcompat-resources:1.6.1
+- androidx.appcompat:appcompat:1.6.1
+- androidx.arch.core:core-common:2.2.0
+- androidx.arch.core:core-runtime:2.2.0
+- androidx.autofill:autofill:1.0.0
+- androidx.collection:collection-jvm:1.4.4
+- androidx.collection:collection-ktx:1.4.4
+- androidx.concurrent:concurrent-futures-ktx:1.1.0
+- androidx.concurrent:concurrent-futures:1.1.0
+- androidx.core:core-ktx:1.15.0
+- androidx.core:core:1.15.0
+- androidx.cursoradapter:cursoradapter:1.0.0
+- androidx.customview:customview-poolingcontainer:1.0.0
+- androidx.customview:customview:1.0.0
+- androidx.drawerlayout:drawerlayout:1.0.0
+- androidx.emoji2:emoji2-views-helper:1.3.0
+- androidx.emoji2:emoji2:1.3.0
+- androidx.exifinterface:exifinterface:1.3.7
+- androidx.fragment:fragment:1.3.6
+- androidx.graphics:graphics-path:1.0.1
+- androidx.interpolator:interpolator:1.0.0
+- androidx.lifecycle:lifecycle-common-java8:2.8.7
+- androidx.lifecycle:lifecycle-common-jvm:2.8.7
+- androidx.lifecycle:lifecycle-livedata-core-ktx:2.8.7
+- androidx.lifecycle:lifecycle-livedata-core:2.8.7
+- androidx.lifecycle:lifecycle-livedata:2.8.7
+- androidx.lifecycle:lifecycle-process:2.8.7
+- androidx.lifecycle:lifecycle-runtime-android:2.8.7
+- androidx.lifecycle:lifecycle-runtime-compose-android:2.8.7
+- androidx.lifecycle:lifecycle-runtime-ktx-android:2.8.7
+- androidx.lifecycle:lifecycle-service:2.8.7
+- androidx.lifecycle:lifecycle-viewmodel-android:2.8.7
+- androidx.lifecycle:lifecycle-viewmodel-compose-android:2.8.7
+- androidx.lifecycle:lifecycle-viewmodel-ktx:2.8.7
+- androidx.lifecycle:lifecycle-viewmodel-savedstate:2.8.7
+- androidx.lifecycle:lifecycle-viewmodel:2.8.7
+- androidx.loader:loader:1.0.0
+- androidx.navigation:navigation-common-ktx:2.8.5
+- androidx.navigation:navigation-common:2.8.5
+- androidx.navigation:navigation-compose:2.8.5
+- androidx.navigation:navigation-runtime-ktx:2.8.5
+- androidx.navigation:navigation-runtime:2.8.5
+- androidx.profileinstaller:profileinstaller:1.3.1
+- androidx.resourceinspection:resourceinspection-annotation:1.0.1
+- androidx.room:room-common:2.6.1
+- androidx.room:room-ktx:2.6.1
+- androidx.room:room-runtime:2.6.1
+- androidx.savedstate:savedstate-ktx:1.2.1
+- androidx.savedstate:savedstate:1.2.1
+- androidx.sqlite:sqlite-framework:2.4.0
+- androidx.sqlite:sqlite:2.4.0
+- androidx.startup:startup-runtime:1.1.1
+- androidx.tracing:tracing-ktx:1.2.0
+- androidx.tracing:tracing:1.2.0
+- androidx.vectordrawable:vectordrawable-animated:1.1.0
+- androidx.vectordrawable:vectordrawable:1.1.0
+- androidx.versionedparcelable:versionedparcelable:1.1.1
+- androidx.viewpager:viewpager:1.0.0
+- androidx.work:work-runtime-ktx:2.10.0
+- androidx.work:work-runtime:2.10.0
+
+[Jetpack Compose]
+by: The Android Open Source Project
+license: Apache License 2.0
+about: Draws the screens.
+web: https://developer.android.com/compose
+text: Apache License 2.0 = licenses/apache-2.0.txt
+- androidx.compose.animation:animation-android:1.7.6
+- androidx.compose.animation:animation-core-android:1.7.6
+- androidx.compose.foundation:foundation-android:1.7.6
+- androidx.compose.foundation:foundation-layout-android:1.7.6
+- androidx.compose.material3:material3-android:1.3.1
+- androidx.compose.material:material-icons-core-android:1.7.6
+- androidx.compose.material:material-ripple-android:1.7.6
+- androidx.compose.runtime:runtime-android:1.7.6
+- androidx.compose.runtime:runtime-saveable-android:1.7.6
+- androidx.compose.ui:ui-android:1.7.6
+- androidx.compose.ui:ui-geometry-android:1.7.6
+- androidx.compose.ui:ui-graphics-android:1.7.6
+- androidx.compose.ui:ui-text-android:1.7.6
+- androidx.compose.ui:ui-tooling-preview-android:1.7.6
+- androidx.compose.ui:ui-unit-android:1.7.6
+- androidx.compose.ui:ui-util-android:1.7.6
+
+[CameraX]
+by: The Android Open Source Project and The LibYuv Project Authors
+license: Apache License 2.0 and BSD License
+about: The camera with the page's corners drawn on it. It contains LibYuv, which turns camera pictures into colors.
+web: https://developer.android.com/media/camera/camerax
+text: Apache License 2.0 = licenses/apache-2.0.txt
+text: BSD License of LibYuv = licenses/libyuv.txt
+- androidx.camera:camera-camera2:1.4.2
+- androidx.camera:camera-core:1.4.2
+- androidx.camera:camera-lifecycle:1.4.2
+- androidx.camera:camera-video:1.4.2
+- androidx.camera:camera-view:1.4.2
+
+[Kotlin]
+by: JetBrains
+license: Apache License 2.0
+about: The language Scancade is written in.
+web: https://kotlinlang.org/
+text: Apache License 2.0 = licenses/apache-2.0.txt
+- org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.9.0
+- org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.0
+- org.jetbrains.kotlin:kotlin-stdlib:2.0.21
+- org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0
+- org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.9.0
+- org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0
+- org.jetbrains.kotlinx:kotlinx-serialization-core-jvm:1.6.3
+- org.jetbrains:annotations:23.0.0
+
+[Coil]
+by: Coil Contributors
+license: Apache License 2.0
+about: Loads the small pictures of your pages.
+web: https://github.com/coil-kt/coil
+text: Apache License 2.0 = licenses/apache-2.0.txt
+- io.coil-kt:coil-base:2.7.0
+- io.coil-kt:coil-compose-base:2.7.0
+- io.coil-kt:coil-compose:2.7.0
+- io.coil-kt:coil:2.7.0
+
+[OkHttp and Okio]
+by: Square, Inc.
+license: Apache License 2.0 and Mozilla Public License 2.0
+about: Come with Coil. OkHttp contains a copy of the Public Suffix List, which is under the Mozilla Public License.
+web: https://square.github.io/okhttp/
+text: Apache License 2.0 = licenses/apache-2.0.txt
+text: Notice for the Public Suffix List = licenses/public-suffix-list.txt
+text: Mozilla Public License 2.0 = licenses/mpl-2.0.txt
+- com.squareup.okhttp3:okhttp:4.12.0
+- com.squareup.okio:okio-jvm:3.9.0
+
+[Accompanist]
+by: Google
+license: Apache License 2.0
+about: Comes with Coil.
+web: https://github.com/google/accompanist/
+text: Apache License 2.0 = licenses/apache-2.0.txt
+- com.google.accompanist:accompanist-drawablepainter:0.32.0
+
+[Guava, AutoValue and atinject]
+by: Google and the atinject project
+license: Apache License 2.0
+about: Small helpers that other libraries here need.
+web: https://github.com/google/guava
+text: Apache License 2.0 = licenses/apache-2.0.txt
+- com.google.auto.value:auto-value-annotations:1.6.3
+- com.google.guava:listenablefuture:1.0
+- javax.inject:javax.inject:1
+
+[Firebase and Data Transport]
+by: Google
+license: Apache License 2.0
+about: Parts of these come with Google's ML Kit, which sends its usage and performance statistics with them. Scancade itself doesn't use them.
+web: https://github.com/firebase/firebase-android-sdk
+text: Apache License 2.0 = licenses/apache-2.0.txt
+- com.google.android.datatransport:transport-api:2.2.1
+- com.google.android.datatransport:transport-backend-cct:2.3.3
+- com.google.android.datatransport:transport-runtime:2.2.6
+- com.google.firebase:firebase-annotations:16.0.0
+- com.google.firebase:firebase-components:16.1.0
+- com.google.firebase:firebase-encoders-json:17.1.0
+- com.google.firebase:firebase-encoders:16.1.0
+
+[Google ML Kit]
+by: Google
+license: ML Kit Terms of Service (not open source)
+about: Reads the text on your pages and QR codes, and is the scanner behind Auto capture. It is free to use, under Google's own terms, which are on the page below. The open-source parts in it are listed under the next entries.
+web: https://developers.google.com/ml-kit/terms
+- com.google.android.gms:play-services-code-scanner:16.1.0
+- com.google.android.gms:play-services-mlkit-document-scanner:16.0.0-beta1
+- com.google.android.gms:play-services-mlkit-text-recognition-common:19.1.0
+- com.google.android.gms:play-services-mlkit-text-recognition:19.0.1
+- com.google.mlkit:barcode-scanning-common:17.0.0
+- com.google.mlkit:common:18.11.0
+- com.google.mlkit:text-recognition-bundled-common:17.0.0
+- com.google.mlkit:text-recognition:16.0.1
+- com.google.mlkit:vision-common:17.3.0
+- com.google.mlkit:vision-interfaces:16.3.0
+
+[Google Play services]
+by: Google
+license: Android Software Development Kit License (not open source)
+about: Connects ML Kit with the Google services on your phone. Google's own terms are on the page below.
+web: https://developer.android.com/studio/terms.html
+- com.google.android.gms:play-services-base:18.5.0
+- com.google.android.gms:play-services-basement:18.4.0
+- com.google.android.gms:play-services-tasks:18.2.0
+- com.google.android.odml:image:1.0.0-beta1
+
+[Open-source parts in Google's libraries]
+by: Many authors
+license: Each has its own
+about: Google's libraries above are partly made of open-source software. These are the notices that Google delivers with them.
+more: licenses/google/index.txt

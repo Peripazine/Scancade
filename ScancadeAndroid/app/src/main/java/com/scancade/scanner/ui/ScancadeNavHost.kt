@@ -16,6 +16,7 @@ import androidx.navigation.navArgument
 import com.scancade.scanner.ui.document.DocumentScreen
 import com.scancade.scanner.ui.idphoto.IdPhotoScreen
 import com.scancade.scanner.ui.library.LibraryScreen
+import com.scancade.scanner.ui.licenses.LicensesScreen
 import com.scancade.scanner.ui.page.PageScreen
 import com.scancade.scanner.ui.reminders.RemindersScreen
 import com.scancade.scanner.ui.settings.SettingsScreen
@@ -26,6 +27,7 @@ private object Routes {
     const val PAGE = "page/{docId}/{pageId}"
     const val REMINDERS = "reminders"
     const val SETTINGS = "settings"
+    const val LICENSES = "licenses"
     const val ID_PHOTOS = "id-photos"
 
     fun document(id: Long) = "document/$id"
@@ -94,7 +96,10 @@ fun ScancadeNavHost(openDocumentRequest: Long?, onOpenDocumentHandled: () -> Uni
             )
         }
         composable(Routes.SETTINGS) { entry ->
-            SettingsScreen(onBack = { nav.backFrom(entry) })
+            SettingsScreen(onBack = { nav.backFrom(entry) }, onOpenLicenses = { nav.openFrom(entry, Routes.LICENSES) })
+        }
+        composable(Routes.LICENSES) { entry ->
+            LicensesScreen(onBack = { nav.backFrom(entry) })
         }
         composable(Routes.ID_PHOTOS) { entry ->
             IdPhotoScreen(onBack = { nav.backFrom(entry) })

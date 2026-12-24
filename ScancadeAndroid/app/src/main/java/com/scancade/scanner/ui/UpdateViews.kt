@@ -246,7 +246,7 @@ private suspend fun install(context: Context, download: UpdateDownload, reposito
     }
 }
 
-private fun openWeb(context: Context, address: String) {
+internal fun openWeb(context: Context, address: String) {
     try {
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(address)))
     } catch (e: RuntimeException) {

@@ -173,7 +173,8 @@ app/src/main/java/com/scancade/scanner/
   update/      Updates: the daily look for a newer version, and which news to show. UpdateDownload: gets it and checks its signature. News: reads whats-new.txt (the desktop app has the same files)
   transfer/    PairingInfo (QR payload), TransferCrypto (chunked AES-GCM), TransferClient
   reminders/   WorkManager scheduling + notifications
-  ui/          Compose screens: library, capture (crop and filter), document, page viewer, reminders, settings
+  licenses/    Reads the list and the texts of the Licenses page (the desktop app has the same file)
+  ui/          Compose screens: library, capture (crop and filter), document, page viewer, reminders, settings, licenses
 docs/TRANSFER_PROTOCOL.md       phone <-> desktop protocol, v1
 tools/desktop-receiver/         reference desktop receiver (Python)
 tools/SignRelease.java          signs a release: the phone app, and latest.json for the updates of both apps
@@ -200,6 +201,22 @@ printed ones stay as they are. It is a guess all the same: very bad handwriting 
 
 The sources of the word lists, and how to make `words.txt` again, are at the top of `tools/word-list/make-words.pl`.
 To add words of your own, add them to `title-words.txt` or `cebuano-words.txt` there and run it.
+
+## Licenses
+
+*Settings › Licenses* shows Scancade's license and those of everything in the app, without internet. The list is
+`app/src/main/assets/licenses/licenses.txt`, with the texts beside it. The desktop app has a list of its own in
+`src/main/resources/licenses`, because it is made with other libraries.
+
+**When you add, update or remove a library,** `LicensesTest` fails and names the lines that are missing or too many: it
+compares the list with what Gradle puts into the released app, including the libraries that other libraries bring
+along. `./gradlew listLibraries` writes all of them into `app/build/licenses/libraries.txt`. Look up the license in the
+library's own POM or files, also when only its version changed, then correct the list. A library with another license
+needs its text as well.
+
+Two kinds of texts are put in while the app is built (`CollectLicenses` in `app/build.gradle.kts`): `LICENSE` from the
+front page, and the notices that Google packs into its libraries for the open-source parts in them. ML Kit and Play
+services themselves aren't open source; their entry links to Google's terms.
 
 ## Roadmap
 
@@ -230,7 +247,7 @@ send files from the computer to the phone.
 
 Pixel-art arcade style: navy and teal screens, yellow for anything you can press. Everything is
 original and drawn in code, so there are no image or font licences to track. (The word lists do have licences:
-see `app/src/main/assets/words-credits.txt`.)
+see `app/src/main/assets/words-credits.txt`. So do the libraries: see [Licenses](#licenses).)
 
 - `ui/pixel/PixelIcons.kt`, `ui/pixel/PixelArt.kt`: icons, the robot mascot and the scenery, typed as text.
 - `ui/pixel/PixelComponents.kt`: colours, buttons, panels, dialogs and progress bars.

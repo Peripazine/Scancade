@@ -178,6 +178,7 @@ fresh code; a phone that saw the old one can no longer send.
 | Windows' cameras, text recognition and face search | `desktop/windows/WindowsCameras.kt`, `Recognition.kt`, `Com.kt` |
 | ID photos and IDs | `desktop/idphoto/SheetMaker.kt`, `desktop/ui/IdScreens.kt`; the phone's own `idphoto/*`, `export/PageLayouts.kt`, `export/Placement.kt`, `ui/layout/*` |
 | Types, names and personal info (the phone's own files, unchanged) | `smart/*` |
+| Licenses | `resources/licenses/*`, `desktop/LicenseFiles.kt`, `desktop/ui/LicensesScreen.kt`; the phone's own `licenses/*`, `ui/licenses/*` |
 
 - Each file is decrypted as it streams in and written under a hidden temporary name; only when the
   whole file has decrypted correctly is it renamed into place. Anything else (wrong key, changed
@@ -197,6 +198,17 @@ fresh code; a phone that saw the old one can no longer send.
   stay sharp at 100 %, 125 %, 150 % and 200 %.
 - The cyan edge that shows which button the keyboard is on appears only after Tab or an arrow key;
   a mouse click, or coming back from Explorer or a Windows dialog, hides it (`ui/pixel/KeyboardFocus.kt`).
+
+## Licenses
+
+*Settings › Licenses* shows Scancade's license and those of everything in the app, without internet. The list is
+`src/main/resources/licenses/licenses.txt`, with the texts beside it. When a library is added, updated or removed,
+`LicensesTest` fails and names the lines to correct; `.\gradlew.bat listLibraries` writes all libraries into
+`build\licenses\libraries.txt`. How to go about it is in [the phone app's README](../ScancadeAndroid/README.md#licenses).
+
+The texts about Java aren't in the list. They are read from the `legal` folder of the Java that Scancade brings along, so
+they always belong to that version. Skiko is one library for Gradle, but has Skia and other parts inside, which the
+test can't see: look at them again when Compose, and Skiko with it, gets a newer version.
 
 ## Tests
 
@@ -228,6 +240,8 @@ fresh code; a phone that saw the old one can no longer send.
   with clicks, Shift and the keyboard, a drive that doesn't answer, and importing what was chosen.
 - **SavePreviewTest**: the preview has the pages of the file, and hides what the file will hide.
 - **SharedCodeTest**: every file copied from the phone app is still the same as the phone's.
+- **LicensesTest**: every library in the app is on the Licenses page and every text can be read there, Java's as well;
+  draws the page into `build\screens`.
 - **DamagedFilesTest**: broken, looping and deeply nested PDFs are refused without a crash, a typed
   letter with one picture isn't taken for a scan, grey JPGs and camera-turned pages save correctly.
 - **OneCopyTest**: a second start asks the first copy to show its window; one that hangs doesn't keep Scancade from starting.

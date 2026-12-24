@@ -1,8 +1,84 @@
+import groovy.json.JsonSlurper
+import java.util.TreeMap
+import java.util.zip.ZipFile
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
+}
+
+/**
+ * Puts license texts into the app that are kept elsewhere: Scancade's own, and the notices that Google packs into its
+ * libraries for the open-source parts in them. That way they always belong to the versions that are in the app. Many
+ * libraries have the same notices, and those are put in once.
+ */
+abstract class CollectLicenses : DefaultTask() {
+    @get:InputFiles @get:PathSensitive(PathSensitivity.NAME_ONLY)
+    abstract val libraries: ConfigurableFileCollection
+
+    @get:InputFile @get:PathSensitive(PathSensitivity.NONE)
+    abstract val own: RegularFileProperty
+
+    @get:OutputDirectory
+    abstract val assets: DirectoryProperty
+
+    @TaskAction
+    fun collect() {
+        val folder = assets.get().asFile.resolve("licenses").apply { deleteRecursively() }
+        own.get().asFile.copyTo(folder.resolve("scancade.txt"))
+        val titles = TreeMap<String, String>(String.CASE_INSENSITIVE_ORDER)
+        val texts = LinkedHashMap<String, String>()
+        for (library in libraries.filter { it.extension == "aar" }.sortedBy { it.name }) ZipFile(library).use { zip ->
+            fun bytes(name: String) = zip.getEntry(name)?.let { entry -> zip.getInputStream(entry).use { it.readBytes() } }
+            val all = bytes("third_party_licenses.txt") ?: return@use
+            val places = JsonSlurper().parse(bytes("third_party_licenses.json")!!) as Map<*, *>
+            for ((name, place) in places.toSortedMap(compareBy { it.toString() })) {
+                val (start, length) = (place as Map<*, *>).let { (it["start"] as Int) to (it["length"] as Int) }
+                val text = String(all, start, length, Charsets.UTF_8).trim()
+                // The same words, perhaps with other spaces.
+                val words = text.split(Regex("\\s+")).joinToString(" ")
+                if (words.isEmpty()) continue
+                val file = texts.getOrPut(words) {
+                    val plain = name.toString().lowercase().replace(Regex("[^a-z0-9]+"), "-").trim('-')
+                    val free = generateSequence(1) { it + 1 }.map { if (it == 1) "$plain.txt" else "$plain-$it.txt" }.first { it !in texts.values }
+                    folder.resolve("google/$free").apply { parentFile.mkdirs() }.writeText(text + "\n")
+                    free
+                }
+                val title = generateSequence(1) { it + 1 }.map { if (it == 1) "$name" else "$name, $it" }.first { titles[it] == null || titles[it] == file }
+                titles[title] = file
+            }
+        }
+        folder.resolve("google/index.txt").apply { parentFile.mkdirs() }.writeText(titles.entries.joinToString("") { (title, file) -> "$title = licenses/google/$file\n" })
+    }
+}
+
+/** Writes down every library in the released app, such as "io.coil-kt:coil:2.7.0". */
+abstract class ListLibraries : DefaultTask() {
+    @get:Input
+    abstract val libraries: SetProperty<String>
+
+    @get:OutputFile
+    abstract val list: RegularFileProperty
+
+    @TaskAction
+    fun write() = list.get().asFile.writeText(libraries.get().sorted().joinToString("\n"))
+}
+
+val listLibraries = tasks.register<ListLibraries>("listLibraries") { list.set(layout.buildDirectory.file("licenses/libraries.txt")) }
+
+androidComponents {
+    onVariants { variant ->
+        val collect = tasks.register<CollectLicenses>("collect${variant.name.replaceFirstChar(Char::uppercase)}Licenses") {
+            libraries.from(variant.runtimeConfiguration.incoming.files)
+            own.set(rootDir.resolve("../LICENSE"))
+        }
+        variant.sources.assets?.addGeneratedSourceDirectory(collect, CollectLicenses::assets)
+        if (variant.name == "release") listLibraries.configure {
+            libraries.set(variant.runtimeConfiguration.incoming.artifacts.resolvedArtifacts.map { all -> all.map { it.id.componentIdentifier.displayName } })
+        }
+    }
 }
 
 android {
@@ -13,8 +89,8 @@ android {
         applicationId = "com.scancade.scanner"
         minSdk = 26
         targetSdk = 35
-        versionCode = 27
-        versionName = "0.41.0"
+        versionCode = 28
+        versionName = "0.41.1"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -60,7 +136,12 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
         unitTests.isIncludeAndroidResources = true
-        unitTests.all { it.maxHeapSize = "3g" }
+        unitTests.all {
+            it.maxHeapSize = "3g"
+            // What the released app contains, for the test that looks for it on the Licenses page.
+            it.inputs.files(listLibraries)
+            it.systemProperty("scancade.libraries", listLibraries.get().list.get().asFile.path)
+        }
     }
 }
 

@@ -1,0 +1,111 @@
+# Everything in the desktop app that has a license, for Settings > Licenses. A name in [brackets] begins an entry;
+# "text" is a title and the file with the words, "more" a list of such lines, and each "- " a library with its version.
+#
+# LicensesTest fails when the app contains a library, or a version of one, that isn't here. Look up the license of a new
+# library in its own POM, not from memory, and check when a version changes that the license is still the same.
+# scancade.txt is put in while the app is built: see processResources in build.gradle.kts. The texts about Java are read
+# from the "legal" folder of the Java that comes with Scancade.
+
+[Scancade]
+by: Peripazine
+license: MIT License
+about: The app itself, with its pixel art and fonts. You may use, change and share it, as long as the copyright notice goes along.
+web: https://github.com/Peripazine/Scancade
+text: MIT License = licenses/scancade.txt
+
+[Java]
+by: Eclipse Adoptium, Oracle and others
+license: GNU General Public License 2 with the Classpath Exception
+about: Scancade brings its own Java, called Eclipse Temurin, so you don't need to install any. Its source code is on the page below. It also holds Microsoft's runtime files for C++ programs, which belong to Microsoft and aren't open source.
+web: https://github.com/adoptium/jdk17u
+more: java
+
+[Compose Multiplatform]
+by: JetBrains and The Android Open Source Project
+license: Apache License 2.0
+about: Draws the window and everything in it.
+web: https://github.com/JetBrains/compose-jb
+text: Apache License 2.0 = licenses/apache-2.0.txt
+- androidx.annotation:annotation-jvm:1.8.0
+- androidx.arch.core:core-common:2.2.0
+- androidx.collection:collection-jvm:1.4.0
+- androidx.lifecycle:lifecycle-common-jvm:2.8.5
+- androidx.lifecycle:lifecycle-runtime-desktop:2.8.5
+- androidx.lifecycle:lifecycle-viewmodel-desktop:2.8.5
+- org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose-desktop:2.8.4
+- org.jetbrains.compose.animation:animation-core-desktop:1.7.3
+- org.jetbrains.compose.animation:animation-desktop:1.7.3
+- org.jetbrains.compose.desktop:desktop-jvm:1.7.3
+- org.jetbrains.compose.foundation:foundation-desktop:1.7.3
+- org.jetbrains.compose.foundation:foundation-layout-desktop:1.7.3
+- org.jetbrains.compose.material3:material3-desktop:1.7.3
+- org.jetbrains.compose.material:material-desktop:1.7.3
+- org.jetbrains.compose.material:material-icons-core-desktop:1.7.3
+- org.jetbrains.compose.material:material-ripple-desktop:1.7.3
+- org.jetbrains.compose.runtime:runtime-desktop:1.7.3
+- org.jetbrains.compose.runtime:runtime-saveable-desktop:1.7.3
+- org.jetbrains.compose.ui:ui-desktop:1.7.3
+- org.jetbrains.compose.ui:ui-geometry-desktop:1.7.3
+- org.jetbrains.compose.ui:ui-graphics-desktop:1.7.3
+- org.jetbrains.compose.ui:ui-text-desktop:1.7.3
+- org.jetbrains.compose.ui:ui-tooling-preview-desktop:1.7.3
+- org.jetbrains.compose.ui:ui-unit-desktop:1.7.3
+- org.jetbrains.compose.ui:ui-util-desktop:1.7.3
+
+[Skiko and Skia]
+by: JetBrains, Google and others
+license: Apache License 2.0, BSD License and others
+about: Skiko lets Compose draw with Skia, Google's drawing library. Skia is made with the other parts listed here. Wuffs and SPIRV-Cross, which are in it as well, are under the Apache License too. This software is based in part on the work of the Independent JPEG Group.
+web: https://www.github.com/JetBrains/skiko
+text: Skiko, Wuffs and SPIRV-Cross: Apache License 2.0 = licenses/apache-2.0.txt
+text: Skia = licenses/skia.txt
+text: D3D12 Memory Allocator = licenses/d3d12-memory-allocator.txt
+text: Expat = licenses/expat.txt
+text: HarfBuzz = licenses/harfbuzz.txt
+text: ICU = licenses/icu.txt
+text: libjpeg-turbo = licenses/libjpeg-turbo.txt
+text: libpng = licenses/libpng.txt
+text: libwebp = licenses/libwebp.txt
+text: zlib = licenses/zlib.txt
+- org.jetbrains.skiko:skiko-awt-runtime-windows-x64:0.8.18
+- org.jetbrains.skiko:skiko-awt:0.8.18
+
+[Kotlin]
+by: JetBrains
+license: Apache License 2.0
+about: The language Scancade is written in.
+web: https://kotlinlang.org/
+text: Apache License 2.0 = licenses/apache-2.0.txt
+- org.jetbrains.kotlin:kotlin-stdlib-jdk7:1.9.24
+- org.jetbrains.kotlin:kotlin-stdlib-jdk8:1.9.24
+- org.jetbrains.kotlin:kotlin-stdlib:2.0.21
+- org.jetbrains.kotlinx:atomicfu-jvm:0.23.2
+- org.jetbrains.kotlinx:kotlinx-coroutines-core-jvm:1.9.0
+- org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.9.0
+- org.jetbrains.kotlinx:kotlinx-datetime-jvm:0.6.0
+- org.jetbrains:annotations:23.0.0
+
+[JNA (Java Native Access)]
+by: Timothy Wall, Matthias Bläsing and others
+license: Apache License 2.0
+about: Lets Scancade use parts of Windows: the camera, text recognition and the color of the title bar. JNA can be had under the LGPL 2.1 or the Apache License 2.0; Scancade uses it under the Apache License. It contains libffi.
+web: https://github.com/java-native-access/jna
+text: Notice of JNA = licenses/jna.txt
+text: Apache License 2.0 = licenses/apache-2.0.txt
+text: libffi = licenses/libffi.txt
+- net.java.dev.jna:jna:5.15.0
+
+[ZXing]
+by: ZXing Authors
+license: Apache License 2.0
+about: Makes the QR code for your phone.
+web: https://github.com/zxing/zxing
+text: Apache License 2.0 = licenses/apache-2.0.txt
+- com.google.zxing:core:3.5.3
+
+[JSON in Java]
+by: Douglas Crockford
+license: Public Domain
+about: Reads and writes small files, such as the History. Its author has given it to everyone, without any conditions.
+web: https://github.com/stleary/JSON-java/blob/master/LICENSE
+- org.json:json:20240303

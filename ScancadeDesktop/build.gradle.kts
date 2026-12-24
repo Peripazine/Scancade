@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "com.scancade.scanner"
-version = "0.31.0"
+version = "0.31.1"
 
 dependencies {
     implementation(compose.desktop.currentOs)
@@ -36,6 +36,31 @@ kotlin {
     compilerOptions { jvmTarget.set(JvmTarget.JVM_17) }
 }
 
+/** Writes down every library in the app, such as "org.json:json:20240303", for the test that looks for it on the Licenses page. */
+abstract class ListLibraries : DefaultTask() {
+    @get:Input
+    abstract val libraries: SetProperty<String>
+
+    @get:OutputFile
+    abstract val list: RegularFileProperty
+
+    @TaskAction
+    fun write() = list.get().asFile.writeText(libraries.get().sorted().joinToString("\n"))
+}
+
+val listLibraries = tasks.register<ListLibraries>("listLibraries") {
+    libraries.set(configurations.runtimeClasspath.flatMap { it.incoming.artifacts.resolvedArtifacts }.map { all -> all.map { it.id.componentIdentifier.displayName } })
+    list.set(layout.buildDirectory.file("licenses/libraries.txt"))
+}
+
+// Scancade's own license, from the front of the project, for the Licenses page.
+tasks.processResources {
+    from("../LICENSE") {
+        into("licenses")
+        rename { "scancade.txt" }
+    }
+}
+
 tasks.test {
     maxHeapSize = "2g"
     // Several groups of tests at a time, on computers that have the room for it.
@@ -46,6 +71,9 @@ tasks.test {
     systemProperty("scancade.screens", layout.buildDirectory.dir("screens").get().asFile.absolutePath)
     // The Android app beside this folder, to check the shared protocol code has not drifted.
     systemProperty("scancade.android", rootDir.resolve("../ScancadeAndroid").absolutePath)
+    // What the app contains, for the test of the Licenses page.
+    inputs.files(listLibraries)
+    systemProperty("scancade.libraries", layout.buildDirectory.file("licenses/libraries.txt").get().asFile.absolutePath)
 }
 
 // gradlew run -Pscancade.loopbackOnly=true -Pscancade.home=C:\somewhere  (see Main.kt)
