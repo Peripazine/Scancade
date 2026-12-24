@@ -57,7 +57,7 @@ No account, no server, no ads, no watermark.
    opens in Excel or Google Sheets.
 6. **Search inside every scan.** Full-text search over the OCR text of all pages, offline.
 7. **Read aloud.** Any page's text can be read with the phone's text-to-speech.
-8. **Send to computer by QR code, no cloud.** Scan a QR code on the computer and files go
+8. **Send to computer by QR code.** Scan a QR code on the computer and files go
    straight over your Wi-Fi, encrypted end to end with AES-256-GCM using a key that only exists
    in the QR code. See [docs/TRANSFER_PROTOCOL.md](docs/TRANSFER_PROTOCOL.md).
 9. **Private by design.** Scanning, OCR and analysis run on the phone; scans leave it only when you

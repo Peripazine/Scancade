@@ -4,7 +4,7 @@
 
 <p align="center">
   <b>Scan paper with your phone, get clean and searchable PDFs, and send them straight to your computer.</b><br>
-  No account. No cloud. No ads. No watermark.
+  No account. No ads. No watermark.
 </p>
 
 <p align="center">

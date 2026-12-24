@@ -1,7 +1,7 @@
 # Scancade local transfer protocol, v1
 
 How the Scancade phone app sends scans to the Scancade desktop app over the local Wi-Fi.
-Nothing goes through the internet or a cloud account.
+The files go straight from the phone to the computer, not through the internet.
 
 ```
  Desktop app                                  Phone app

@@ -504,7 +504,7 @@ Click **IDs** below the QR code.
 
 ## 8. Privacy
 
-- No account, no ads, no cloud. Scanning, text reading, naming and finding personal info all happen on
+- No account and no ads. Scanning, text reading, naming and finding personal info all happen on
   the phone, or on your computer when you use the desktop app.
 - The camera is on only while you scan or take a photo. What it sees is looked at on that device, and only the
   photos you take are kept.
