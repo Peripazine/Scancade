@@ -2,8 +2,14 @@ package com.scancade.scanner.ui
 
 import android.Manifest
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.Rect
 import android.os.Looper
 import android.provider.MediaStore
+import android.view.Surface
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
@@ -54,6 +60,19 @@ class LiveCameraTest : ScreenTest() {
     fun useTheLiveView() {
         app.container.settings.setLiveCamera(true)
         camera.sees = Pictures.photo(File.createTempFile("scene", ".jpg"))
+    }
+
+    /** The same page as somebody sees it who holds the phone sideways: smaller, and with more of the table on both sides. */
+    private fun sideways(): File {
+        val upright = BitmapFactory.decodeFile(camera.sees!!.path)
+        val (w, h) = 1280 to 960
+        val wide = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val seen = upright.width * h / upright.height
+        Canvas(wide).apply {
+            drawColor(upright.getPixel(3, upright.height / 2))
+            drawBitmap(upright, null, Rect((w - seen) / 2, 0, (w + seen) / 2, h), Paint(Paint.FILTER_BITMAP_FLAG))
+        }
+        return File.createTempFile("sideways", ".jpg").also { file -> file.outputStream().use { wide.compress(Bitmap.CompressFormat.JPEG, 92, it) } }
     }
 
     private fun savedPages() = runBlocking {
@@ -330,7 +349,7 @@ class LiveCameraTest : ScreenTest() {
         waitFor("No scans yet")
         camera.finishPhoto()
         ui.waitForIdle()
-        ui.onNodeWithText("Drag the yellow corners onto the page").assertDoesNotExist()
+        ui.onNodeWithText("Drag the corners and sides onto the page").assertDoesNotExist()
         nothingLeft()
     }
 
@@ -390,6 +409,57 @@ class LiveCameraTest : ScreenTest() {
         tap("Take photo")
         waitFor("Photo of the page")
         assertEquals(camera.opened, camera.closed)
+    }
+
+    /** As in other camera apps: the screen stays as it is, and what is on it turns. */
+    @Test
+    fun everythingOnTheScreenTurnsWithThePhone() {
+        hold(0)
+        openAndFind()
+        assertEquals(Surface.ROTATION_0, camera.held)
+        assertTrue("it can tell how it is held", ui.onAllNodes(button("Turn")).fetchSemanticsNodes().isEmpty())
+        shot("t1-upright")
+        // What the camera sees is turned upright from now on, so it is wider than tall.
+        camera.sees = sideways()
+        for ((n, degrees) in listOf(90, 270).withIndex()) {
+            hold(degrees)
+            assertEquals(if (degrees == 90) Surface.ROTATION_90 else Surface.ROTATION_270, camera.held)
+            waitFor("Point the camera at the page")
+            camera.look(3)
+            waitFor(found)
+            shot("t${n + 2}-turned-$degrees")
+            val words = ui.onNode(hasText(found, substring = true)).fetchSemanticsNode().boundsInRoot
+            assertTrue("the words stand on their side: $words", words.height > words.width)
+        }
+        tap("4K · 12 MP")
+        waitFor("Photo quality")
+        tap("Cancel")
+        assertEquals("the camera stays open", 1, camera.opened - camera.closed)
+        tap("Take photo")
+        // The middle of the page, where it is on the screen.
+        val (x, y) = camera.focused.last()
+        assertEquals(0.5f, x, 0.06f)
+        assertEquals(0.5f, y, 0.06f)
+        waitFor("Photo of the page")
+        assertEquals(camera.opened, camera.closed)
+    }
+
+    /** Flat above a table a phone feels no difference. */
+    @Test
+    fun aPhoneThatLiesFlatIsTurnedByAButton() {
+        hold(0, raised = 4)
+        openAndFind()
+        hold(0, raised = 4)
+        for (rotation in listOf(Surface.ROTATION_90, Surface.ROTATION_180, Surface.ROTATION_270, Surface.ROTATION_0)) {
+            tap("Turn")
+            assertEquals(rotation, camera.held)
+        }
+        tap("Turn")
+        shot("t4-flat")
+        hold(0, raised = 30)
+        assertEquals("leaning a little changes nothing", Surface.ROTATION_90, camera.held)
+        hold(0)
+        assertEquals(Surface.ROTATION_0, camera.held)
     }
 
     /** An old phone, held either way, with the largest text that Android offers. */

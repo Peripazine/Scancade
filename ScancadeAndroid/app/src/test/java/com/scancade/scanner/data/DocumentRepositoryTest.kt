@@ -10,7 +10,10 @@ import com.scancade.scanner.imaging.BentPaper
 import com.scancade.scanner.imaging.Corners
 import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.imaging.PageShape
+import com.scancade.scanner.imaging.Pixels
 import com.scancade.scanner.imaging.Spot
+import com.scancade.scanner.sign.MarkShelf
+import com.scancade.scanner.sign.PlacedMark
 import com.scancade.scanner.smart.DateEdits
 import com.scancade.scanner.smart.DateKind
 import com.scancade.scanner.smart.DetectedDate
@@ -337,6 +340,66 @@ class DocumentRepositoryTest {
         photo.delete()
     }
 
+    private fun ink(): File = File(app.container.files.newCameraFile().path.removeSuffix("jpg") + "png").apply {
+        writeBytes(MarkShelf.png(Pixels(60, 30, IntArray(60 * 30) { 0xFF0000C0.toInt() })))
+    }
+
+    /** How blue a page is there. */
+    private fun blueAt(page: PageEntity, x: Float, y: Float): Int {
+        val picture = ImageProcessor.decode(page.imagePath, 800)
+        return picture.getPixel((x * picture.width).toInt(), (y * picture.height).toInt()).let { Color.blue(it) - Color.red(it) }
+    }
+
+    @Test
+    fun aNewPageCanBeSignedAlready() = runBlocking<Unit> {
+        val picture = ink()
+        val scan = scanned(1000, 1400)
+        val id = repository.createFromScan(
+            listOf(
+                scan.copy(filter = PageFilter.ORIGINAL, marks = listOf(PlacedMark(picture.path, 0.7f, 0.9f, 0.3f, 0.5f))),
+                scanned(1000, 1400).copy(filter = PageFilter.ORIGINAL),
+            ),
+        )
+        textRead()
+        val (first, second) = repository.getPages(id)
+        assertTrue(blueAt(first, 0.7f, 0.9f) > 120)
+        assertTrue(blueAt(first, 0.2f, 0.9f) < 40 && blueAt(second, 0.7f, 0.9f) < 40)
+        assertNull(second.marks)
+        assertFalse("the page has its own copy", picture.exists())
+        val own = PlacedMark.read(first.marks).single()
+        assertTrue("by its name alone", '/' !in own.file && File(app.container.files.folderOf(id), own.file).exists())
+
+        // Cropped to its lower half, with the signature elsewhere and a second one.
+        val another = ink()
+        val lower = PageShape(Corners(Spot(0f, 0.5f), Spot(1f, 0.5f), Spot(1f, 1f), Spot(0f, 1f)), null)
+        val now = listOf(repository.marksOf(first).single().copy(x = 0.2f, y = 0.5f), PlacedMark(another.path, 0.8f, 0.2f, 0.2f, 0.5f))
+        repository.reshape(first.id, lower, PageFilter.ORIGINAL, null, null, now)
+        textRead()
+        val half = repository.getPages(id).first()
+        assertTrue(blueAt(half, 0.2f, 0.5f) > 120 && blueAt(half, 0.8f, 0.2f) > 120)
+        assertTrue("not where it was", blueAt(half, 0.7f, 0.8f) < 40)
+        assertFalse(another.exists())
+        assertEquals(2, filesOf(id).count { it.endsWith(".png") })
+
+        // Without a word about them they stay on the paper, and an empty list takes them all off.
+        repository.reshape(first.id, PageShape(Corners.WHOLE, null), PageFilter.GRAYSCALE, null)
+        assertEquals(2, PlacedMark.read(repository.getPages(id).first().marks).size)
+        repository.reshape(first.id, PageShape(Corners.WHOLE, null), PageFilter.ORIGINAL, null, null, emptyList())
+        assertNull(repository.getPages(id).first().marks)
+        assertEquals(0, filesOf(id).count { it.endsWith(".png") })
+    }
+
+    @Test
+    fun nobodyIsToldThatAPageIsSignedWhenItIsNot() = runBlocking<Unit> {
+        val gone = PlacedMark("${app.cacheDir}/camera/gone.png", 0.5f, 0.5f, 0.3f, 0.5f)
+        val error = runCatching { repository.createFromScan(listOf(scanned(1000, 1400).copy(marks = listOf(gone)))) }.exceptionOrNull()
+        assertTrue("$error", error!!.message!!.startsWith("The pages are saved, but not every signature is on them"))
+        textRead()
+        val doc = repository.observeLibrary("").first().single()
+        assertNull(repository.getPages(doc.document.id).single().marks)
+        assertEquals("no empty files", 0, filesOf(doc.document.id).count { it.endsWith(".png") })
+    }
+
     @Test
     fun anUpdateReadsEarlierScansAgain() = runBlocking<Unit> {
         repository.resume().join()
@@ -449,6 +512,26 @@ class DocumentRepositoryTest {
         val database = ScancadeDatabase.create(app, "fifth.db")
         assertEquals(DocumentEntity(1, "Lunch", "RECEIPT", 5, 6, false, 7, 12.5, "PHP", "Cafe", typeChosen = true, corrected = true), database.dao().getDocument(1))
         assertEquals(PageEntity(3, 1, 0, "/a.jpg", "/b.jpg", "MAGIC", "TOTAL 12.50", ocrSure = "99", edges = "0,1,2"), database.dao().getPages(1).single())
+        assertEquals(ReminderEntity(4, 1, "Pay", "Due", 99), database.dao().getRemindersAfter(0).single())
+        database.close()
+    }
+
+    @Test
+    fun scansFromTheVersionWithoutSignaturesAreKept() = runBlocking<Unit> {
+        app.openOrCreateDatabase("sixth.db", 0, null).use { db ->
+            db.execSQL("CREATE TABLE `documents` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `title` TEXT NOT NULL, `category` TEXT NOT NULL, `createdAt` INTEGER NOT NULL, `updatedAt` INTEGER NOT NULL, `autoNamed` INTEGER NOT NULL, `docDate` INTEGER, `totalAmount` REAL, `currency` TEXT, `merchant` TEXT, `typeChosen` INTEGER NOT NULL DEFAULT 0, `corrected` INTEGER NOT NULL DEFAULT 0, `dateEdits` TEXT)")
+            db.execSQL("CREATE TABLE `pages` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `documentId` INTEGER NOT NULL, `position` INTEGER NOT NULL, `originalPath` TEXT NOT NULL, `imagePath` TEXT NOT NULL, `filter` TEXT NOT NULL, `ocrText` TEXT, `edges` TEXT, `ocrSure` TEXT, `ocrSizes` TEXT, FOREIGN KEY(`documentId`) REFERENCES `documents`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+            db.execSQL("CREATE INDEX `index_pages_documentId` ON `pages` (`documentId`)")
+            db.execSQL("CREATE TABLE `reminders` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `documentId` INTEGER NOT NULL, `title` TEXT NOT NULL, `message` TEXT NOT NULL, `triggerAt` INTEGER NOT NULL, FOREIGN KEY(`documentId`) REFERENCES `documents`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )")
+            db.execSQL("CREATE INDEX `index_reminders_documentId` ON `reminders` (`documentId`)")
+            db.execSQL("INSERT INTO documents VALUES (1, 'Lunch', 'RECEIPT', 5, 6, 0, 7, 12.5, 'PHP', 'Cafe', 1, 1, NULL)")
+            db.execSQL("INSERT INTO pages VALUES (3, 1, 0, '/a.jpg', '/b.jpg', 'MAGIC', 'TOTAL 12.50', '0,1,2', '99', '31')")
+            db.execSQL("INSERT INTO reminders VALUES (4, 1, 'Pay', 'Due', 99)")
+            db.version = 6
+        }
+        val database = ScancadeDatabase.create(app, "sixth.db")
+        assertEquals(DocumentEntity(1, "Lunch", "RECEIPT", 5, 6, false, 7, 12.5, "PHP", "Cafe", typeChosen = true, corrected = true), database.dao().getDocument(1))
+        assertEquals(PageEntity(3, 1, 0, "/a.jpg", "/b.jpg", "MAGIC", "TOTAL 12.50", ocrSure = "99", ocrSizes = "31", edges = "0,1,2"), database.dao().getPages(1).single())
         assertEquals(ReminderEntity(4, 1, "Pay", "Due", 99), database.dao().getRemindersAfter(0).single())
         database.close()
     }

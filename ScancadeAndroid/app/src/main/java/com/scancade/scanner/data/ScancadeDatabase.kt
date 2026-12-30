@@ -10,7 +10,7 @@ import java.io.File
 
 @Database(
     entities = [DocumentEntity::class, PageEntity::class, ReminderEntity::class],
-    version = 6,
+    version = 7,
     exportSchema = false,
 )
 abstract class ScancadeDatabase : RoomDatabase() {
@@ -18,7 +18,7 @@ abstract class ScancadeDatabase : RoomDatabase() {
 
     companion object {
         fun create(context: Context, name: String = "scancade.db"): ScancadeDatabase =
-            Room.databaseBuilder(context, ScancadeDatabase::class.java, name).addMigrations(ADD_EDGES, ADD_SURE, ADD_CORRECTED, ADD_DATE_EDITS, ADD_SIZES).addCallback(FindMovedPages(context)).build()
+            Room.databaseBuilder(context, ScancadeDatabase::class.java, name).addMigrations(ADD_EDGES, ADD_SURE, ADD_CORRECTED, ADD_DATE_EDITS, ADD_SIZES, ADD_MARKS).addCallback(FindMovedPages(context)).build()
 
         private val ADD_EDGES = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) = db.execSQL("ALTER TABLE pages ADD COLUMN edges TEXT")
@@ -41,6 +41,10 @@ abstract class ScancadeDatabase : RoomDatabase() {
 
         private val ADD_SIZES = object : Migration(5, 6) {
             override fun migrate(db: SupportSQLiteDatabase) = db.execSQL("ALTER TABLE pages ADD COLUMN ocrSizes TEXT")
+        }
+
+        private val ADD_MARKS = object : Migration(6, 7) {
+            override fun migrate(db: SupportSQLiteDatabase) = db.execSQL("ALTER TABLE pages ADD COLUMN marks TEXT")
         }
     }
 

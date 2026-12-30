@@ -10,12 +10,14 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.scancade.scanner.idphoto.PhotoFrame
 import com.scancade.scanner.imaging.Spot
 import com.scancade.scanner.ui.appContainer
+import com.scancade.scanner.ui.capture.BarButton
 import com.scancade.scanner.ui.capture.CameraUse
 import com.scancade.scanner.ui.capture.FocusArea
 import com.scancade.scanner.ui.capture.LightSwitch
@@ -23,8 +25,8 @@ import com.scancade.scanner.ui.capture.ShootingScreen
 import com.scancade.scanner.ui.capture.rememberShooting
 import com.scancade.scanner.ui.pixel.ButtonKind
 import com.scancade.scanner.ui.pixel.DeckItem
-import com.scancade.scanner.ui.pixel.PixelButton
 import com.scancade.scanner.ui.pixel.PixelIcons
+import com.scancade.scanner.ui.pixel.Px
 
 /**
  * A camera with an outline for the head and shoulders: the one beside the screen for a photo of oneself, or the one on
@@ -84,13 +86,15 @@ internal fun PortraitCamera(onPhoto: (String, Boolean) -> Unit, onClose: () -> U
                 DeckItem(PixelIcons.Rotate, "Flip", { front = !front; container.settings.setIdPhotoFront(front) }, enabled = !shooting.isBusy)
             }
         },
+        // For a photo of somebody, the phone never lies flat.
+        canTurn = false,
         actions = {
-            PixelButton(
-                if (guided) "Guide on" else "Guide off", { container.settings.setIdPhotoGuide(!guided) },
-                icon = PixelIcons.Portrait, kind = ButtonKind.SECONDARY, enabled = !shooting.isBusy,
+            BarButton(
+                if (guided) "Guide on" else "Guide off", PixelIcons.Portrait, { container.settings.setIdPhotoGuide(!guided) },
+                kind = ButtonKind.SECONDARY, enabled = !shooting.isBusy, tint = if (guided) Px.Yellow else Color.White,
             )
         },
-        over = { if (guided) FrameGuide(shooting.camera?.proportion?.value ?: (3 / 4f), Modifier.fillMaxSize()) },
+        over = { if (guided) FrameGuide(shooting.proportion, Modifier.fillMaxSize()) },
     )
 }
 

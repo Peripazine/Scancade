@@ -8,7 +8,7 @@ plugins {
 }
 
 group = "com.scancade.scanner"
-version = "0.40.0"
+version = "0.71.0"
 
 dependencies {
     implementation(compose.desktop.currentOs)
@@ -53,8 +53,9 @@ val listLibraries = tasks.register<ListLibraries>("listLibraries") {
     list.set(layout.buildDirectory.file("licenses/libraries.txt"))
 }
 
-// Scancade's own license, from the front of the project, for the Licenses page.
+// Scancade's own license, from the front of the project, for the Licenses page. The word list is the phone app's.
 tasks.processResources {
+    from("../ScancadeAndroid/app/src/main/assets") { include("words.txt", "words-credits.txt") }
     from("../LICENSE") {
         into("licenses")
         rename { "scancade.txt" }
@@ -68,6 +69,8 @@ tasks.test {
     // A stuck test fails the run instead of hanging it (all of them together take about a minute).
     timeout.set(Duration.ofMinutes(10))
     // Pictures of every screen, for checking the look: build/screens/*.png
+    // Never the folder of the Scancade that is installed here.
+    systemProperty("scancade.home", layout.buildDirectory.dir("test-home").get().asFile.absolutePath)
     systemProperty("scancade.screens", layout.buildDirectory.dir("screens").get().asFile.absolutePath)
     // The Android app beside this folder, to check the shared protocol code has not drifted.
     systemProperty("scancade.android", rootDir.resolve("../ScancadeAndroid").absolutePath)

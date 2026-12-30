@@ -44,8 +44,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
@@ -62,6 +65,7 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.InfiniteAnimationPolicy
 import androidx.compose.ui.platform.LocalDensity
@@ -287,8 +291,14 @@ fun PixelButton(
     }
 }
 
+/** By how many degrees the icons on buttons are turned, for a phone that is held sideways while its screen stays as it is. */
+val LocalIconAngle = staticCompositionLocalOf<() -> Float> { { 0f } }
+
 @Composable
-fun PixelIconButton(icon: Sprite, contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun PixelIconButton(
+    icon: Sprite, contentDescription: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, tint: Color = LocalContentColor.current,
+) {
+    val angle = LocalIconAngle.current
     Box(
         modifier
             .size(48.dp)
@@ -297,7 +307,7 @@ fun PixelIconButton(icon: Sprite, contentDescription: String, onClick: () -> Uni
             .padding(3.dp)
             .pixelPanel(),
         contentAlignment = Alignment.Center,
-    ) { PixelIcon(icon, contentDescription) }
+    ) { PixelIcon(icon, contentDescription, Modifier.graphicsLayer { rotationZ = angle() }, tint) }
 }
 
 /** One choice in a row; the chosen one is outlined in yellow. With [several], more than one can be chosen. */
@@ -310,6 +320,8 @@ fun PixelChip(
     enabled: Boolean = true,
     icon: Sprite? = null,
     several: Boolean = false,
+    /** It does something, rather than being one of several choices. */
+    button: Boolean = false,
 ) {
     val color = if (selected) Px.Yellow else Color.White
     Row(
@@ -317,13 +329,14 @@ fun PixelChip(
             .heightIn(min = 48.dp)
             .alpha(if (enabled) 1f else 0.5f)
             .then(
-                if (several) Modifier.toggleable(selected, enabled, Role.Checkbox) { onClick() }
+                if (button) Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                else if (several) Modifier.toggleable(selected, enabled, Role.Checkbox) { onClick() }
                 else Modifier.selectable(selected, enabled, Role.RadioButton, onClick = onClick),
             )
             .padding(vertical = 4.dp)
             .pixelPanel(fill = if (selected) Px.Night else Px.Panel, border = if (selected) Px.Yellow else Px.Line)
             .padding(horizontal = 12.dp, vertical = 9.dp),
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (icon != null) PixelIcon(icon, contentDescription = null, tint = color, size = 16.dp)
@@ -429,6 +442,22 @@ private fun rememberSteps(count: Int, millis: Long): State<Int> {
         }
     }
     return step
+}
+
+/** The hour it is now. Somebody may leave the screen open, so while it is shown the clock is looked at once a minute, and right away when they come back. */
+@Composable
+fun rememberHour(now: () -> Int): Int {
+    val hour = remember { mutableIntStateOf(now()) }
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                hour.intValue = now()
+                waitInEndlessLoop(60_000)
+            }
+        }
+    }
+    return hour.intValue
 }
 
 /** delay, for something that goes on as long as the screen is there: tests, which wait for a screen to come to rest, skip it. */
@@ -552,7 +581,14 @@ fun DeckItem(icon: Sprite, label: String, onClick: () -> Unit, modifier: Modifie
                 )
             }
         }
-        Text(label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
+        // On a narrow screen with large letters they get as small as they have to.
+        val style = MaterialTheme.typography.labelSmall
+        val letters = LocalDensity.current.fontScale
+        var size by remember(label, letters) { mutableFloatStateOf(1f) }
+        Text(
+            label, style = style.copy(fontSize = style.fontSize * size), color = tint, maxLines = 1, softWrap = false,
+            onTextLayout = { if (it.hasVisualOverflow && size > 0.5f) size *= 0.92f },
+        )
     }
 }
 
@@ -598,16 +634,17 @@ fun PixelDialog(
 
 /** The night scene with the robot; a light sweeps down the page it is scanning. */
 @Composable
-fun BoxScope.ScanScene() {
+fun BoxScope.ScanScene(time: DayTime = DayTime.NIGHT) {
     // Down the page and back up again.
     val rows = PixelArt.Page.height - 3
     val step by rememberSteps(count = 2 * rows, millis = 1900L / rows)
     val row by remember { derivedStateOf { if (step < rows) step else 2 * rows - 1 - step } }
     val density = LocalDensity.current
     val cell = with(density) { 3.dp.roundToPx().coerceAtLeast(1) }
+    val cade = remember { Cade() }
     Spacer(
         Modifier.matchParentSize().drawWithCache {
-            val scene = PixelArt.scenery(ceil(size.width / cell).toInt().coerceAtLeast(1), ceil(size.height / cell).toInt().coerceAtLeast(1))
+            val scene = PixelArt.scenery(cellsIn(size.width.toInt(), cell), cellsIn(size.height.toInt(), cell), withRobot = false, time)
             onDrawBehind {
                 drawImage(scene.image, dstSize = IntSize(scene.image.width * cell, scene.image.height * cell), filterQuality = FilterQuality.None)
                 val c = cell.toFloat()
@@ -616,7 +653,9 @@ fun BoxScope.ScanScene() {
                 val width = (PixelArt.Page.width + 4) * c
                 drawRect(Px.Cyan.copy(alpha = 0.35f), Offset(x, y - c), Size(width, 3 * c))
                 drawRect(Color.White, Offset(x, y), Size(width, c))
+                drawCade(cade.pose, scene, cell)
             }
         },
     )
+    CadeSpot(cade, cell)
 }

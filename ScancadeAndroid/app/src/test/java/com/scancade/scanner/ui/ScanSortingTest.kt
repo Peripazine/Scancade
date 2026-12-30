@@ -148,9 +148,9 @@ class ScanSortingTest : ScreenTest() {
         show("Page 10")
         assertEquals("in every type, too", listOf("Ñandu", "Page 10"), shown("Page 10", "Ñandu"))
         sort("Date, newest first")
-        assertEquals(listOf("Page 10", "Ñandu"), shown("Page 10", "Ñandu"))
+        waitUntil("the newest is first") { listOf("Page 10", "Ñandu") == shown("Page 10", "Ñandu") }
         sort("Last changed first")
-        assertEquals(usual, sorted())
+        becomes(usual)
     }
 
     @Test

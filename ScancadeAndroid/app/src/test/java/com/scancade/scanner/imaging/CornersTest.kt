@@ -8,6 +8,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.math.abs
 import kotlin.math.atan2
+import kotlin.math.hypot
+import kotlin.random.Random
 
 class CornersTest {
 
@@ -54,13 +56,70 @@ class CornersTest {
     }
 
     @Test
-    fun turnsAndPicksCorners() {
+    fun aSideMovesAsAWhole() {
+        // Straight: its corners go as far as the finger does away from the side, and not along with it.
+        val up = Corners.DEFAULT.sideMoved(2, 30f, -60f, 300f, 400f)
+        assertEquals(Corners.DEFAULT.topLeft to Corners.DEFAULT.topRight, up.topLeft to up.topRight)
+        for ((corner, x) in listOf(up.bottomRight to 0.94f, up.bottomLeft to 0.06f)) {
+            assertEquals(x, corner.x, 1e-4f)
+            assertEquals(0.94f - 0.15f, corner.y, 1e-4f)
+        }
+        val left = Corners.DEFAULT.sideMoved(3, 45f, 200f, 300f, 400f)
+        assertEquals(0.06f + 0.15f, left.topLeft.x, 1e-4f)
+        assertEquals(0.06f, left.topLeft.y, 1e-4f)
+        // As far as the photo goes, and never past the other side.
+        assertEquals(listOf(1f, 1f), Corners.DEFAULT.sideMoved(2, 0f, 900f, 300f, 400f).let { listOf(it.bottomLeft.y, it.bottomRight.y) })
+        assertEquals(0.06f + 0.05f, Corners.DEFAULT.sideMoved(2, 0f, -900f, 300f, 400f).bottomLeft.y, 0.002f)
+    }
+
+    @Test
+    fun theSidesBesideItStayWhereTheyAre() {
+        // A page seen at an angle.
+        val page = Corners(Spot(0.3f, 0.2f), Spot(0.7f, 0.24f), Spot(0.86f, 0.8f), Spot(0.12f, 0.76f))
+        for (side in 0..3) for ((dx, dy) in listOf(12f to 9f, -14f to -6f)) {
+            val moved = page.sideMoved(side, dx, dy, 300f, 400f)
+            assertTrue("$side", moved != page)
+            for ((corner, beside) in listOf(side to (side + 3) % 4, (side + 1) % 4 to (side + 2) % 4)) {
+                val (a, b, to) = Triple(page.list[beside], page.list[corner], moved.list[corner])
+                assertEquals(a, moved.list[beside])
+                val off = ((b.x - a.x) * 300 * (to.y - a.y) * 400 - (b.y - a.y) * 400 * (to.x - a.x) * 300) / hypot((b.x - a.x) * 300, (b.y - a.y) * 400)
+                assertEquals("side $side, corner $corner", 0f, off, 0.05f)
+            }
+        }
+    }
+
+    @Test
+    fun whateverIsDraggedLeavesAPage() {
+        val random = Random(7)
+        var tried = 0
+        while (tried < 4000) {
+            val page = Corners.of(List(4) { i -> Spot((if (i == 0 || i == 3) 0f else 0.5f) + random.nextFloat() / 2, (if (i < 2) 0f else 0.5f) + random.nextFloat() / 2) })
+            if (!page.isUsable()) continue
+            tried++
+            val (side, dx, dy) = Triple(random.nextInt(4), (random.nextFloat() - 0.5f) * 900, (random.nextFloat() - 0.5f) * 900)
+            val moved = page.sideMoved(side, dx, dy, 300f, 400f)
+            val name = "$page, side $side by $dx, $dy: $moved"
+            assertTrue(name, moved.isUsable())
+            assertTrue(name, moved.list.all { it.x in 0f..1f && it.y in 0f..1f })
+            for (i in listOf((side + 2) % 4, (side + 3) % 4)) assertEquals(name, page.list[i], moved.list[i])
+            // The same on a photo that is shown turned.
+            val turned = page.onTurned(1).sideMoved(side, -dy, dx, 400f, 300f).onTurned(-1)
+            for (i in 0..3) assertTrue("$name but $turned", abs(turned.list[i].x - moved.list[i].x) < 0.003f && abs(turned.list[i].y - moved.list[i].y) < 0.003f)
+        }
+        // Crossed sides can still be sorted out.
+        val crossed = Corners.DEFAULT.moved(0, Spot(0.06f, 0.99f))
+        assertTrue(crossed.sideMoved(2, 0f, 10f, 300f, 400f).list.all { it.x.isFinite() && it.y.isFinite() })
+        val point = Corners.of(List(4) { Spot(0.5f, 0.5f) })
+        assertEquals(point, point.sideMoved(1, 20f, 20f, 300f, 400f))
+    }
+
+    @Test
+    fun turnsCorners() {
         val c = Corners.DEFAULT
         assertEquals(c, c.turned().turned().turned().turned())
         assertEquals(c.turned().turned().turned(), c.turned(3))
         assertEquals(c, c.turned(0))
         assertTrue(c.turned().isUsable())
-        assertEquals(2, c.nearest(Spot(0.8f, 0.7f), 300f, 400f))
         assertEquals(1000 to 500, Corners.WHOLE.flatSize(1000, 500))
         assertEquals("a straight piece of a photo is never made to fit a paper size", 3000 to 2000, Corners.WHOLE.flatSize(3000, 2000, focal = 2500f))
         assertEquals(2000 to 3000, Corners.WHOLE.turned().flatSize(3000, 2000, focal = 2500f))

@@ -1590,7 +1590,9 @@ analysts4e
 analytic3e
 analytical4ef
 analytics3f
-analyze3f
+analyze4ef
+analyzed3e
+analyzing3e
 anamorphic3e
 anang3f
 ananias3f
@@ -2289,7 +2291,7 @@ armies3e
 armin3f
 armm4f
 armoire3e
-armor3f
+armor3ef
 armour3e
 arms4ef
 armstrong4e
@@ -3965,6 +3967,8 @@ behaved3e
 behaves3e
 behaving3e
 behavior4ef
+behavioral3e
+behaviors3e
 behaviour4e
 behavioural3e
 behaviours3e
@@ -6023,6 +6027,7 @@ calf3ef
 calgary4e
 calhoun3e
 cali4ef
+caliber3e
 calibrated3e
 calibration4e
 calibre3e
@@ -6158,6 +6163,7 @@ canary3e
 canberra4e
 cancel4ef
 cancelar4s
+canceled4e
 cancellation4e
 cancellations3e
 cancelled4e
@@ -6496,6 +6502,7 @@ cat5ef
 catalan3ef
 catalina4ef
 catalog4eft
+catalogs3e
 catalogue4e
 catalogues3e
 catalonia3e
@@ -6671,7 +6678,7 @@ centavos4s
 centenary3e
 centennial3ef
 center5ef
-centers4f
+centers4ef
 central5efs
 centralized3e
 centrally3e
@@ -7673,9 +7680,11 @@ colonization3e
 colony4e
 color5efs
 colorado5ef
-colored3f
+colored4ef
 colores4s
-colors4f
+colorful3e
+coloring3e
+colors4ef
 colosas4f
 colossal3e
 colosseum3e
@@ -8834,7 +8843,7 @@ councillors3e
 councilman3e
 councils4e
 counsel4e
-counseling3f
+counseling4ef
 counselling4e
 counsellor3e
 counselor4e
@@ -12599,6 +12608,7 @@ encyclopedia4ef
 encyclopedias3e
 end5ef
 endangered4ef
+endeavor3e
 endeavour3e
 ended5ef
 endemic3e
@@ -13977,8 +13987,9 @@ favorable3e
 favored3e
 favorita4s
 favorite4eft
-favorites3f
+favorites4ef
 favorito5s
+favors3e
 favour4e
 favourable3e
 favoured3e
@@ -14137,7 +14148,7 @@ fiasco3e
 fiat4ef
 fiba4f
 fiber4ef
-fibers3f
+fibers3ef
 fibre4e
 fibres3e
 fibroblasts3e
@@ -16840,7 +16851,7 @@ harapang3f
 harapin4f
 harás5s
 harassment4ef
-harbor3f
+harbor4ef
 harbour4e
 hard5ef
 hardback4e
@@ -17763,7 +17774,8 @@ honolulu4e
 honor5efs
 honorable4e
 honorary3ef
-honors3f
+honored3e
+honors4ef
 honour4e
 honourable3e
 honoured3e
@@ -18096,7 +18108,7 @@ humiwalay4f
 hummer4e
 hummingbird3e
 humo4s
-humor5fs
+humor5efs
 humorous3e
 humour4e
 hump3e
@@ -20876,6 +20888,7 @@ jets4e
 jetty3e
 jew3e
 jewel4ef
+jewelers3e
 jewell3e
 jewellers3e
 jewellery4e
@@ -22505,6 +22518,7 @@ kiln3e
 kilo4ef
 kilograms3e
 kilometer3f
+kilometers3e
 kilometres3e
 kilometro4f
 kilometrong3f
@@ -23350,6 +23364,7 @@ labas5f
 labasan4f
 label5ef
 labeled3e
+labeling3e
 labelled3e
 labelling3e
 labels4ef
@@ -23368,11 +23383,12 @@ labintatlong3f
 labios5s
 labis5f
 labo4f
-labor4f
+labor4ef
 laboratories4ef
 laboratorio5s
 laboratory5eft
 laboratoryo4f
+laborer3e
 labour4ef
 labourer3e
 laboy3f
@@ -24435,6 +24451,7 @@ literate3e
 literatura4f
 literaturang3f
 literature5ef
+liters3e
 lithium4e
 lithograph3e
 lithuania4ef
@@ -28939,7 +28956,8 @@ modawat3c
 modding3e
 mode5ef
 model5ef
-modeling3f
+modeled3e
+modeling4ef
 modelled3e
 modelling4e
 modelo5fs
@@ -32125,8 +32143,11 @@ negro5efs
 negros5fs
 nehemiah3e
 nehemias3f
-neighbor3f
-neighborhood3f
+neighbor3ef
+neighborhood4ef
+neighborhoods3e
+neighboring3e
+neighbors4e
 neighbour3e
 neighbourhood4e
 neighbourhoods3e
@@ -33026,7 +33047,7 @@ offended3e
 offender4e
 offenders4e
 offending3e
-offense3f
+offense4ef
 offensive4ef
 offer5eft
 offered5e
@@ -35973,7 +35994,7 @@ parlamento3f
 parliament4ef
 parliamentary4e
 parliyamento3f
-parlor4f
+parlor4ef
 parlour3e
 parlyamento3f
 parma3e
@@ -41726,9 +41747,9 @@ rumanian3e
 rumble3e
 rumbo4s
 rumespeto3f
-rumor4fs
+rumor4efs
 rumores4s
-rumors3f
+rumors3ef
 rumour3e
 rumours3e
 rumsfeld3e
@@ -47207,7 +47228,8 @@ thats3f
 thaw3e
 the7efs
 thea4ef
-theater4f
+theater5ef
+theaters4e
 theatre5ef
 theatres4e
 theatrical4e
@@ -48307,7 +48329,10 @@ trauma4efs
 traumatic3ef
 travail3e
 travel5eft
-traveler3f
+traveled3e
+traveler4ef
+travelers4e
+traveling4e
 travelled3e
 traveller4e
 travellers4e
@@ -48722,7 +48747,8 @@ tumitingin4f
 tumitira3f
 tumiwalag3f
 tummy3ef
-tumor4fs
+tumor4efs
+tumors3e
 tumour3e
 tumours3e
 tumpak4f
@@ -49833,6 +49859,7 @@ vans4ef
 vantage3e
 vanuatu4e
 vape3f
+vapor3e
 vapour3e
 vaquero4s
 var4ef
@@ -50630,6 +50657,7 @@ watches5e
 watching4ef
 water5ef
 waterbury3e
+watercolor3e
 watercolour3e
 watercraft3e
 waterfall3e

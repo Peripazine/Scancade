@@ -5,8 +5,9 @@ import com.scancade.scanner.export.PageLayout
 import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.export.Placement
 import com.scancade.scanner.idphoto.SheetPlan
+import com.scancade.scanner.ui.capture.MarkWidth
 import java.io.IOException
-import java.nio.file.Files
+import java.io.StringWriter
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.util.Properties
@@ -35,6 +36,8 @@ data class Prefs(
     val showGuide: Boolean = true,
     /** Show the place around a corner larger while it is dragged. */
     val zoomCorners: Boolean = true,
+    /** How wide things that lie on a page are marked by hand, to each side. */
+    val markWidth: Int = MarkWidth.USUAL,
     /** The folder pictures were last chosen from, and how they were sorted there. */
     val pictures: Path? = null,
     val picturesByName: Boolean = false,
@@ -51,7 +54,7 @@ class SettingsStore(private val file: Path) {
 
     fun load(): Saved {
         val props = Properties()
-        runCatching { Files.newBufferedReader(file, Charsets.UTF_8).use(props::load) }
+        OwnFile.read(file)?.let { text -> runCatching { props.load(text.reader()) } }
         val prefs = Prefs(
             name = props.getProperty("name")?.trim()?.takeIf { it.isNotEmpty() } ?: Platform.computerName(),
             folder = props.getProperty("folder")?.let { runCatching { Paths.get(it) }.getOrNull() } ?: defaultFolder(),
@@ -66,6 +69,7 @@ class SettingsStore(private val file: Path) {
             showCorners = props.getProperty("showCorners") != "false",
             showGuide = props.getProperty("showGuide") != "false",
             zoomCorners = props.getProperty("zoomCorners") != "false",
+            markWidth = props.getProperty("markWidth")?.toIntOrNull()?.takeIf { it in MarkWidth.THIN..MarkWidth.WIDE } ?: MarkWidth.USUAL,
             pictures = props.getProperty("pictures")?.let { runCatching { Paths.get(it) }.getOrNull() },
             picturesByName = props.getProperty("picturesByName") == "true",
             historyOrder = HistoryOrder.of(props.getProperty("historyOrder")),
@@ -94,6 +98,7 @@ class SettingsStore(private val file: Path) {
         props["showCorners"] = prefs.showCorners.toString()
         props["showGuide"] = prefs.showGuide.toString()
         props["zoomCorners"] = prefs.zoomCorners.toString()
+        props["markWidth"] = prefs.markWidth.toString()
         prefs.pictures?.let { props["pictures"] = it.toString() }
         props["picturesByName"] = prefs.picturesByName.toString()
         props["historyOrder"] = prefs.historyOrder.name
@@ -103,10 +108,7 @@ class SettingsStore(private val file: Path) {
             if (port != null && port > 0) props["port"] = port.toString()
         }
         try {
-            Files.createDirectories(file.parent)
-            val temp = file.resolveSibling(file.fileName.toString() + ".new")
-            Files.newBufferedWriter(temp, Charsets.UTF_8).use { props.store(it, "Scancade desktop settings") }
-            Files.move(temp, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING)
+            OwnFile.write(file, StringWriter().also { props.store(it, "Scancade desktop settings") }.toString())
         } catch (e: IOException) {
             // Settings only; receiving keeps working with what is in memory.
         }

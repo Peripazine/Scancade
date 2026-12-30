@@ -84,8 +84,8 @@ class TextLayoutTest {
         assertEquals("lying on its left side", 1, TextLayout.quarterTurns(listOf(name to -88f)))
         assertEquals("upside down", 2, TextLayout.quarterTurns(listOf(name to 179f, name to -178f)))
         assertEquals("one word printed sideways", 0, TextLayout.quarterTurns(listOf(name to 0f, "PHL" to 90f)))
-        assertEquals("too little to tell", 0, TextLayout.quarterTurns(listOf("AB 12" to 90f)))
-        assertEquals("no agreement", 0, TextLayout.quarterTurns(listOf(name to 90f, name to 180f)))
-        assertEquals(0, TextLayout.quarterTurns(emptyList()))
+        assertEquals("too little to tell", null, TextLayout.quarterTurns(listOf("AB 12" to 90f)))
+        assertEquals("no agreement", null, TextLayout.quarterTurns(listOf(name to 90f, name to 180f)))
+        assertEquals(null, TextLayout.quarterTurns(emptyList()))
     }
 }

@@ -12,9 +12,9 @@ scans stay on your devices, unless you share them or save a copy to your own Goo
 
 ## Quick start
 
-1. **Phone:** on the phone, download [`Scancade-Android-0.50.0.apk`][apk], open it, allow installing when
+1. **Phone:** on the phone, download [`Scancade-Android-0.81.0.apk`][apk], open it, allow installing when
    Android asks, and tap **Install**.
-2. **Computer:** download [`Scancade-Windows-Setup-0.40.0.exe`][setup] and open it. If Windows warns, click
+2. **Computer:** download [`Scancade-Windows-Setup-0.71.0.exe`][setup] and open it. If Windows warns, click
    **More info › Run anyway**. Click **Next**, **Next**, **Install** and **Finish**: Scancade opens, and
    when Windows asks, allow it on **Private networks**.
 3. **Send a scan:** put both on the same Wi-Fi. On the phone, scan a page, open it, tap the computer
@@ -23,9 +23,9 @@ scans stay on your devices, unless you share them or save a copy to your own Goo
 
 The rest of this guide explains each step and every screen.
 
-[apk]: https://github.com/Peripazine/Scancade/releases/download/v0.50.0/Scancade-Android-0.50.0.apk
-[setup]: https://github.com/Peripazine/Scancade/releases/download/v0.50.0/Scancade-Windows-Setup-0.40.0.exe
-[portable]: https://github.com/Peripazine/Scancade/releases/download/v0.50.0/Scancade-Windows-Portable-0.40.0.zip
+[apk]: https://github.com/Peripazine/Scancade/releases/download/v0.81.0/Scancade-Android-0.81.0.apk
+[setup]: https://github.com/Peripazine/Scancade/releases/download/v0.81.0/Scancade-Windows-Setup-0.71.0.exe
+[portable]: https://github.com/Peripazine/Scancade/releases/download/v0.81.0/Scancade-Windows-Portable-0.71.0.zip
 [releases]: https://github.com/Peripazine/Scancade/releases/latest
 
 **Contents**
@@ -45,16 +45,16 @@ The rest of this guide explains each step and every screen.
 
 | For | File |
 |---|---|
-| Android phones and tablets, Android 8.0 or newer | [`Scancade-Android-0.50.0.apk`][apk] |
-| Windows 10 or 11, 64-bit | [`Scancade-Windows-Setup-0.40.0.exe`][setup] (installer, recommended) |
-| Windows, without installing | [`Scancade-Windows-Portable-0.40.0.zip`][portable] |
+| Android phones and tablets, Android 8.0 or newer | [`Scancade-Android-0.81.0.apk`][apk] |
+| Windows 10 or 11, 64-bit | [`Scancade-Windows-Setup-0.71.0.exe`][setup] (installer, recommended) |
+| Windows, without installing | [`Scancade-Windows-Portable-0.71.0.zip`][portable] |
 
 Do you have Scancade already? Then you don't need to download anything: open it and tap **Update**.
 
 The number in a file's name is its version. What changed in each version is on the [Releases page][releases]. You can
 ignore the file there that says **Not needed**: Scancade reads it by itself when you tap **Update**.
 
-**0.50 is a major update** (0.40 on the computer). Is your version older than 0.41 (0.31 on the computer)? Then install the
+**0.81 is a major update** (0.71 on the computer). Is your version older than 0.41 (0.31 on the computer)? Then install the
 new file over it: its **Update** button can't get the new version. Don't uninstall the old one first. Your scans and
 settings stay.
 
@@ -62,7 +62,7 @@ settings stay.
 
 ## 2. Install on your phone
 
-1. On the phone, download [`Scancade-Android-0.50.0.apk`][apk] in your browser. (Or copy it to the phone
+1. On the phone, download [`Scancade-Android-0.81.0.apk`][apk] in your browser. (Or copy it to the phone
    with a USB cable.) If the browser says the file may be harmful, tap **Download anyway**.
 2. Open the downloaded file: tap the download notification, or find it in *My Files › Downloads*.
 3. Android asks whether this app (your browser or *My Files*) may install apps. Tap **Settings**,
@@ -123,10 +123,18 @@ them as PDFs before you do.
      You only see sizes that your phone's camera offers to apps like Scancade, so the list differs from phone to phone.
    - **Light** switches on the phone's light.
    - **Corners** switches the yellow frame off and on. You can take the photo without it, too.
-2. **Corners.** Scancade looks at the photo once more and puts a yellow corner on each of the page's corners
-   (round ones on cards too). Drag a corner to move it, then tap **Next**.
-   - While you hold a corner, a small window shows that spot **three times larger**, so that you can set it exactly. The
-     **Zoom** button switches this off and on.
+   - **Sideways:** hold the phone as it suits the page, also when it is locked to portrait. The icons and words turn with it,
+     and the photo is saved the right way up. When the phone lies flat above a table it can't tell how you hold it: tap
+     **Turn** until the icons stand upright for you. It is the same in all of Scancade's cameras.
+2. **Crop.** Scancade looks at the photo once more and puts a yellow frame around the page (around cards with round
+   corners too). What is outside the frame is cut off. Change it if you like, then tap **Next**.
+   - **Drag a corner** (the squares) to move just that corner.
+   - **Drag a side** (the bars) to move the whole side: the upper and the lower one go up and down, the others to the left
+     and right. The other sides stay where they are, also when the page was photographed at an angle.
+   - **Zoom:** while you hold a corner or a side, a small window shows that spot **three times larger**, so that you can set
+     it exactly. The button switches this off and on.
+   - **Left** and **Right** turn the photo a quarter turn. If you don't, Scancade turns the page upright by its text.
+   - **Auto crop** puts the frame back to where Scancade found the page. **All** takes the whole photo.
    - **Retake** takes a new photo.
 3. **Filter.** You see the page as it will be saved:
    - Pick a filter: **Original, Magic color, No shadows, Lighten, Sharpen, Grayscale, B&W, Warm paper,
@@ -136,6 +144,8 @@ them as PDFs before you do.
    - **Remove background** hides what shows around the page (the table, a curled corner) and the
      fingers that hold it. Headings and boxes printed up to the edge of the page stay.
    - The round arrow at the top right turns the page a quarter turn.
+   - **Sign** puts your signature or a stamp on the page before it is saved, see [Sign and stamp](#sign-and-stamp). It stays in
+     its place on the paper when you go back to **Crop** or turn the page.
    - A yellow note **"A bit blurry"** means the photo is out of focus. The filters sharpen it a little,
      but a new photo from a bit farther away is better.
 4. Tap **Add page** to take the next page of the same document, or **Save** when you're done.
@@ -145,8 +155,8 @@ paper; keep the whole page in the picture; don't go too close, or the camera can
 
 ### Scan photos you already have
 
-Tap **Import** on the home screen and pick one or more photos. Each one goes through the same corners
-and filter steps.
+Tap **Import** on the home screen and pick one or more photos. Each one goes through the same **Crop**
+and **Filter** steps.
 
 - **Skip** keeps the whole photo as it is, without cutting anything off, and goes on to the filters.
 - With several photos, the bin at the top right leaves one of them out.
@@ -156,22 +166,89 @@ and filter steps.
 A poster, plan or drawing is often too big for one sharp photo. Take several photos of its parts, and Scancade joins them
 into one page.
 
-1. On the home screen, tap **Start** beside **Large sheet**. (To add one to a scan you have, open it and tap
+1. On the home screen, tap **Large sheet**. (To add one to a scan you have, open it and tap
    **Add pages › Large sheet**.)
 2. Lay the sheet flat and tap **Take photo**, or **Gallery** for photos you have already. Start with a corner of the sheet and
    go over it row by row. **Each photo has to show about a third of the one before.**
 3. After every photo you see the sheet as far as it is known, and what to do next. Tap a small picture to see which part it
    shows; **Remove** takes it out, so that you can take it again.
-4. When the whole sheet is there, tap **Join**. Then set the corners and the filter as for any page, and save.
+4. When the whole sheet is there, tap **Join**. Then set the frame and the filter as for any page, and save.
+
+**Guided sweep: the other way.** Here you only move the phone, and Scancade takes the photos by itself.
+
+1. In Large sheet, tap **Guided sweep** and hold the phone flat above a corner of the sheet. Tap the round button for the first
+   photo.
+2. Move slowly along the first row. What has been photographed is **coloured**, and the small map shows how far you are. When
+   it says **Hold still for a moment**, do so until you hear the camera.
+3. At the end of a row go down by about half a picture, and come back along the next one.
+4. The frame turns red when something is wrong: you are too fast, too far from the last photo, or it doesn't know the place.
+   The line below says what to do. The arrow at the top deletes the last photo, and the red button pauses.
+5. Tap **Done**, look at the sheet, and tap **Join**.
+
+A sweep takes more photos for the same sheet, because they overlap by about half. You can mix both ways: photos you take one
+by one and photos of a sweep become one sheet.
 
 You can use up to 20 photos. Keep the phone at about the same height, in even light and without your shadow. Photos of a bare
 wall or an empty part of the sheet can't be placed, because there is nothing on them to compare. The joined page has up to
 27 megapixels, so on a very large sheet the smallest print may not stay readable.
 
+### Scan a book
+
+Take one photo of each pair of pages, and Scancade saves the left and the right page separately, flat and upright. It can also
+take the photos by itself while you turn the pages.
+
+1. On the home screen, tap **Book**, then **Start camera**. (To add a book to a scan you have, open
+   the scan and tap **Add pages › Book**.)
+2. Hold the phone above the open book, sideways, and fit the book into the **frame**. The frame turns yellow when Scancade sees
+   the book, the dashed line belongs on the fold, and the numbers show which page comes first. Even light helps, and so does a
+   table in another colour than the paper.
+3. Tap the round button, turn the page, and tap it again. The arrow at the top deletes the last photo.
+   - **Guide on / off** shows or hides the frame.
+   - **Pages 1 | 2** changes the order: **2 | 1** is for books that are read from right to left, and with **One page** each
+     photo stays one page.
+   - **Auto on / off** takes the photos by itself. It is off at first, see below.
+4. Tap **Done** to look at the pages. The left and the right page are two pages of the scan, cut apart at the fold, turned
+   upright and flattened. Tap a page to crop it differently or to change its filter. If a photo was cut in the wrong way, switch
+   **Two pages** off or on below it, or take it again with the camera button.
+5. **Go on** takes more photos, **Gallery** adds photos of a book you have already, and **Save** makes the scan.
+
+**Hands-free, with Auto.** Put the phone above the book on a stand, or on a pile of books at the edge of the table, and switch
+**Auto on**. The edge of the picture glows. Now just turn the pages: once new ones lie still, Scancade takes a photo, with the
+sound of a camera unless the phone is muted. Take your hands away before that, or hold the pages down at the very edge. The
+red button stops it.
+
+Auto takes each pair of pages once. A shaking phone, a hand above the book or a page that is only being lifted doesn't set it
+off. You can hold the phone in your hand, but on a stand the photos get sharper.
+
+A book can have up to 100 photos (200 pages) in one scan. Pages that shine, or stand up steeply beside the fold, come out less
+flat: press the book open a little more. Please scan only books that you may copy.
+
+### Remove something that lies on the page
+
+A pen, a coin, a paper clip or a finger is on the page in your photo? At the filter step, tap **Objects**. When Scancade sees
+something that looks like one, it says so there.
+
+1. What it found is marked in **red**. Tap it to unmark it, tap something else to mark it, or paint over it with your finger.
+   **Mark** and **Unmark** choose what painting does, two fingers zoom, and the arrow at the top takes back the last step.
+   - Drag along the **bars** to set how wide you paint: thin for a paper clip, wide for a hand.
+   - **Unmark all** takes away all the red at once.
+   - It doesn't matter if you paint over letters beside the object. What can still be seen of them is kept.
+2. Tap **Remove**. The object is gone. Scancade works out from the rest of the page how it goes on there: the lines of a form or
+   a table, coloured rows and boxes, and pictures are continued as well as it can tell.
+3. **Words that were cut off** are completed if enough letters are left and only one word fits, in English, Filipino, Cebuano
+   or Spanish. They are listed below the page. **Check them:** now and then one is wrong. Tap it, and the word stays as it was.
+4. **Was more hidden?** Nobody can know what a photo doesn't show, so whole words and lines that were covered stay empty.
+   To get the real text back, tap **Second photo**, move the object to another place and photograph the same page
+   again. Scancade takes only the hidden part from it.
+5. Tap **Done**.
+
+It works on saved pages too, with **Edit**. Small, thin or paper-coloured things such as paper clips are often not found by
+themselves: paint over them. Check pages that matter before you use them.
+
 ### Live view (optional)
 
 The camera with the yellow frame is Scancade's own. If you prefer your phone's camera app, for its zoom or
-other settings, switch off **Live view** in **Settings** (the gear). Scancade then finds the corners after you
+other settings, switch off **Live view** in **Settings** (the gear). Scancade then finds the page after you
 have taken the photo.
 
 ### Auto capture (optional)
@@ -180,6 +257,9 @@ In **Settings** (the gear), **Auto capture** uses Google's scanner instead, whic
 takes the picture by itself. It needs Google Play services and is off unless you switch it on.
 
 ### Your scans (home screen)
+
+The picture at the top follows the clock: sunrise from 5 in the morning, a blue sky from 10, sunset from 5 in the afternoon and
+a starry night from 7. The robot below that sky is Cade. Tap him, and see what he does.
 
 - Your scans are listed with the one you changed last at the top. The chips above them (Receipt,
   Invoice, ID / Card, …) show one type only.
@@ -245,19 +325,20 @@ Tap a scan to open it.
 - **Rotate** turns the page a quarter turn.
 - **Edit** opens the page as saved, at the filter step:
   - Change the **filter**, switch **Remove background** or **Flatten page** on or off.
-  - **Corners** shows the yellow corners again, to trim the page. Then tap **Next**, or go back, to
+  - **Crop** shows the yellow frame again, to trim or turn the page. Then tap **Next**, or go back, to
     return to the filters. **What you trim off can't be brought back**, because Scancade keeps the
     saved page, not your original photo.
-  - **Save** keeps the changes. Going back from the filters, or **Cancel** on the corners screen, leaves the
+  - **Save** keeps the changes. Going back from the filters, or **Cancel** on the Crop screen, leaves the
     page as it was. If you changed something, Scancade asks first: **Save**, **Discard** or **Keep editing**.
   - Flattening a page later straightens its lines but keeps its width and height. For the paper's
     exact shape (A4, letter, …), leave *Flatten page* on when you scan.
+- **Sign** puts [signatures and stamps](#sign-and-stamp) on it.
 - **Text** shows the text on the page: **Copy**, **Share**, or **Read aloud** with the phone's voice.
 - **Delete** removes the page.
 
 ### ID photos
 
-Turn one photo into a sheet of ID photos that prints in the right size. On the home screen, tap **Make** next to
+Turn one photo into a sheet of ID photos that prints in the right size. On the home screen, tap
 **ID photos**.
 
 1. **Take or choose a photo.** Stand in front of a plain, light wall and face a window.
@@ -298,10 +379,9 @@ height, so check their rules first. The photo isn't added to your scans, and Sca
 
 ### An ID, front and back
 
-Scan both sides of an ID and get a PDF in its real size. On the home screen, tap **Scan ID** next to **ID front and
-back**.
+Scan both sides of an ID and get a PDF in its real size. On the home screen, tap **ID card**.
 
-1. Take a photo of the **front**, check the corners and the filter as usual, and tap **Scan the back**.
+1. Take a photo of the **front**, check the frame and the filter as usual, and tap **Scan the back**.
 2. Turn the ID over and take a photo of the **back**. (If only one side matters, tap **Front only** instead.)
 3. Tap **Save**. Both sides are one scan, of the type **ID / Card**.
 4. Open it and tap **Share** or the **computer icon**. Both sides are already in the middle of the page, in their real
@@ -415,6 +495,37 @@ A bill can have many dates. Scancade lists the ones that matter first: when it i
 
 What you corrected stays that way. The name of the scan and a reminder you set for that date change along.
 
+### Sign and stamp
+
+1. **While you scan:** tap **Sign** at the filter step, right after Crop. **On a scan you have:** open it and tap **Sign**, above
+   its pages or below a page.
+2. The first time, tap **Signature** and sign with your finger, or use **a photo of your signature** on white paper, which
+   looks best: Scancade takes away the paper and keeps only the ink. It is saved, so that **one tap puts it on a page the next
+   time**.
+3. Drag it into place. The yellow corner resizes and turns it; two fingers do that too. The bin takes it off again.
+4. **Stamp** makes a stamp of words, such as PAID, RECEIVED or your own, in red, blue, green or black, with or without a frame
+   and the date of the day you use it. A real stamp can be taken from a photo.
+5. In a scan with more pages, the arrows go to the other ones. Tap **Done** or **Save** at the top right when you are done.
+
+You can move or take off a signature later, in the same way: the page under it is kept. In files you share, it is part of the
+picture.
+
+**Signatures and stamps** on the home screen lists everything you saved: rename it, delete it, or add more, so that it is ready
+when you need it. You also find it as **Manage signatures** at the end of the row and in the **Settings**.
+
+To use a signature or stamp in another app, tap the **Download** arrow beside it and choose:
+
+- **PNG, see-through:** only the ink, without a background. Best for putting it on other documents.
+- **JPG, on white:** for apps that don't take a PNG.
+
+The file goes to **Downloads › Scancade**. Whoever gets it can use your signature too, so share it with care.
+
+Your signatures stay on this phone in Scancade's own storage, where other apps can't read them. Only pages you signed and files
+you download contain them. Uninstalling Scancade deletes them, but not what you downloaded.
+
+A signature here is **a picture of your signature**. It isn't a digital certificate, which some offices and banks ask for.
+Sign only for yourself, or for somebody who asked you to.
+
 ### Reminders
 
 When a scan shows an expiry, due or disconnection date, Scancade offers a reminder (a month before an expiry, three
@@ -430,6 +541,7 @@ after the phone restarts. Delete one with its bin button.
   papers; words that were hard to read are corrected only to words in these languages. When you change them, the scans you haven't
   named yourself get their names again. With none chosen, names stay exactly as they were read.
 - **Filter:** the filter new scans start with.
+- **Signatures and stamps:** **Manage signatures** adds, renames and deletes them, see [Sign and stamp](#sign-and-stamp).
 - **Computer:** the computer this phone remembers, and **Forget this computer**.
 - **Updates:** whether there is a newer version, **What's new**, **Check now**, and the switch for looking once a day.
 - **Licenses:** **Show the licenses** lists Scancade and everything it is made with. Tap a name to read who made it and
@@ -440,7 +552,7 @@ after the phone restarts. Delete one with its bin button.
 
 ## 4. Install on your computer
 
-1. Download [`Scancade-Windows-Setup-0.40.0.exe`][setup]. If your browser says the file isn't commonly
+1. Download [`Scancade-Windows-Setup-0.71.0.exe`][setup]. If your browser says the file isn't commonly
    downloaded, choose **Keep** (in Edge: **…** › **Keep**).
 2. Open it. Windows may say **"Windows protected your PC"**, because the app isn't signed by a known
    publisher: click **More info**, then **Run anyway**.
@@ -479,19 +591,19 @@ When Scancade is already on the computer, the installer asks what you want to do
 **Uninstalling:** choose it in the installer, or go to *Settings › Apps › Installed apps*, then **…** next to
 Scancade › **Uninstall**. Scancade asks how much to remove:
 
-- **Uninstall, but keep my settings:** the settings, the remembered phone and the history are there again if you
-  install Scancade later.
-- **Remove everything:** also deletes the settings, the remembered phone, the history and Scancade's entry in
-  Windows Firewall. Windows may ask for an administrator's permission for that last one.
+- **Uninstall, but keep my settings:** the settings, your saved signatures, the remembered phone and the history are there
+  again if you install Scancade later.
+- **Remove everything:** also deletes the settings, your saved signatures, the remembered phone, the history and Scancade's
+  entry in Windows Firewall. Windows may ask for an administrator's permission for that last one.
 
 Either way, the scans you received stay in their folder: they are your files. Delete them yourself if you don't
 want them.
 
-**Without installing:** download [`Scancade-Windows-Portable-0.40.0.zip`][portable], right-click it ›
+**Without installing:** download [`Scancade-Windows-Portable-0.71.0.zip`][portable], right-click it ›
 **Extract All…**, and open **Scancade.exe** in the extracted **Scancade** folder (not from inside the
 zip). Steps 2 and 5 above apply as well. This copy doesn't update itself: **Update** opens the download page in your
 browser, where you take the new Portable zip under **Assets** and replace the folder with the newer one. To remove it, delete the folder, and
-`%USERPROFILE%\.scancade` for its settings and history.
+`%USERPROFILE%\.scancade` for its settings, history and saved signatures.
 
 ---
 
@@ -541,7 +653,7 @@ phone, ends that.
 - **Edit pages:** the pencil on a received file, or **Import** below the QR code (JPG, PNG, WEBP, BMP, GIF and
   PDFs from the phone), or drop files anywhere on the window. While the code is hidden, there is also a place for them below
   the buttons, which opens your folders when you click it. Several pictures become one document. Each page
-  has its corners (**Crop**), **Rotate**, **Remove**, the same ten filters, **Remove background** and
+  has **Crop**, **Rotate**, **Remove**, the same ten filters, **Remove background** and
   **Flatten page**; **Use on every page** gives all pages one filter; the arrows move pages. **Save**
   makes a new PDF, JPGs or PNGs and never changes the file you opened. A **preview** beside the choices shows every page as
   it will be in the file; click it to see it large. For a PDF you choose the same
@@ -553,8 +665,10 @@ phone, ends that.
   downloads them when you open them. For pictures on a phone connected by cable, or if you like Windows' own window
   better, click **Windows' window**.
 - **Imported pictures stay whole:** nothing is cut off or straightened by itself. For a photo of a page on a table, open
-  **Crop** and click **Find page**, or drag the corners. Switch on **Flatten page** if the paper is curved.
-- **Setting a corner exactly:** while you drag one, a small window shows that spot three times larger. **Zoom in on corners**
+  **Crop** and click **Auto crop**, or drag the frame yourself: the squares move one corner, the bars a whole side. **Left** and
+  **Right** turn the picture, and **All** takes the whole of it again. Switch on **Flatten page** if the paper is curved.
+- **Sign or stamp it**, below **Done** in Crop, goes straight on to [signing the page](#books-objects-and-signatures-on-the-computer).
+- **Setting the frame exactly:** while you drag a corner or a side, a small window shows that spot three times larger. **Zoom**
   switches this off and on.
 - **Text on the pages:** Scancade reads it on your computer with the text recognition that is part of Windows. PDFs can
   be searched, **Text** saves only the text, a new scan gets a name from what is on it, and **Hide personal info** blacks
@@ -571,7 +685,7 @@ appears by itself. With more than one, choose which to use on the right.
 
 1. Hold the page flat in front of the camera, with light on it. A yellow frame shows the page as Scancade sees it. You
    can switch that off with **Show the corners**.
-2. Click **Take photo** for each page, then **Done**. The pages open in the editor, where you can move the corners,
+2. Click **Take photo** for each page, then **Done**. The pages open in the editor, where you can crop them,
    change the filter and save.
 
 In the editor, the camera button beside **Add pictures** adds more pages. Most webcams take smaller photos than a phone,
@@ -582,6 +696,27 @@ so small print looks better when you scan it with the phone.
 Click **Large sheet** below the QR code, then **Add photos**, or drop them on the window. The photos have to overlap by about a
 third, as [on the phone](#scan-a-large-sheet), and there can be up to 20. Click a small picture to see where it is on the sheet.
 **Join** makes one page of them and opens it in the editor. Your own photos are never changed.
+
+### Books, objects and signatures on the computer
+
+Open a page with the pencil or **Import**. The tools are at the right:
+
+- **Split book** cuts a photo of an open book into its left and its right page, and flattens both. **Join pages** undoes it.
+  Photos of books taken with a phone's camera app work best.
+- **Objects** removes a pen, a coin or a finger from the page, [as on the phone](#remove-something-that-lies-on-the-page): click
+  what lies there or paint over it, then **Remove**. The bars set how wide you paint, and **Unmark all** takes the red away.
+  Lines, tables, colours and pictures go on where it was, and words that were cut off are completed if only one fits: check
+  them, and click one that is wrong. For text that was hidden, choose a **Second photo** of the same page.
+  **Put the objects back** undoes it.
+- **Sign** puts your signature or a stamp on the page. Draw it with the mouse, a pen or your finger, or take it **from a
+  picture** of white paper. Drag it, resize and turn it with the yellow corner, or move it a little with the arrow keys.
+  In **Crop**, **Sign or stamp it** goes straight on to it. **Manage** names and deletes what you saved. You can also do that
+  without a page open: click **Signatures** below the QR code, or **Manage signatures** in the **Settings**. The **Download**
+  arrow there saves one for other programs, as a see-through **PNG** or as a **JPG** on white. It goes to your Scancade folder and
+  into the History.
+
+The file you opened is never changed: **Save** makes a new one. Your signatures stay on this computer, but whoever uses your
+Windows account can use them too, so delete them on a shared computer. The phone and the computer each have their own.
 
 ### IDs and ID photos on the computer
 
@@ -609,12 +744,12 @@ Click **IDs** below the QR code.
 | There is no **Google Drive** button | It is shown only when the Google Drive app is on your phone and switched on. Install it from the Play Store, or use **Share…** for another app. |
 | "The computer did not accept the code" | The code changed. Scan the code on the screen again. |
 | "Scancade may not use the camera" | Open the phone's settings, then *Apps › Scancade › Permissions › Camera*, and allow it. You can still use **Import** without it. |
-| The yellow frame doesn't find the page | Keep all four corners in the picture with a little of the table around them, on a table of another colour. **Light** helps in the dark. You can take the photo anyway and set the corners afterwards. |
+| The yellow frame doesn't find the page | Keep all four corners in the picture with a little of the table around them, on a table of another colour. **Light** helps in the dark. You can take the photo anyway and set the frame afterwards. |
 | "No camera found" on the computer | Plug in a USB camera, and it appears by itself. If it doesn't, try another USB port, or open the *Camera* app of Windows to see whether it works there. |
 | "The camera isn't available" on the computer | Close other programs that use the camera, such as video calls. If Windows blocks it, click **Open Windows' settings** and allow desktop apps to use the camera. |
 | The page comes out blurry | Take the photo a little farther away, about 30 cm from the page: most cameras can't focus closer. Tap the text to focus on it, and hold still until the next screen opens. More light helps too. |
 | I can't choose 50 MP or more | Many phones keep their largest size for their own camera app. Scancade shows every size it gets, and 12 MP is plenty for a sharp page. If you want to use your phone's app instead, switch off **Live view** in **Settings**, or import the photo. |
-| The corners are wrong | Drag them before tapping **Next**, or later with **Edit › Corners**. |
+| Too much or too little is cut off | Drag the frame before tapping **Next**, or tap **All** to keep the whole photo. Later you can trim more with **Edit › Crop**. |
 | "Photo … doesn't fit" on a large sheet | It has to show about a third of another photo. Remove it and take it again, closer to a part you have already, from the same height and with the phone held the same way. |
 | Some background still shows | Open the page, **Edit**, switch on **Remove background**. A table almost as white as the paper is hard to tell from it, so a darker one works best. |
 | A finger or a missing heading on a page saved with an older version | Open the page, tap **Edit**, check that **Remove background** is on, then tap **Save**. The page is measured again. |
@@ -650,6 +785,8 @@ Click **IDs** below the QR code.
   itself is downloaded only when you choose **Update**.
 - Google's scanning parts (text recognition, the optional auto capture and the QR reader) may send
   Google usage and performance statistics.
+- **Signatures and stamps** you save stay on that phone or computer. Scancade never sends them anywhere by themselves: only
+  pages you signed and files you download contain them.
 - **Hide personal info** blacks out card numbers, ID and account numbers, emails and phone numbers in
   the copy you share. It works on the words it can read, so glance at the copy for important documents.
 

@@ -1,3 +1,17 @@
+0.71.0
+- This is a major update. Thank you for using Scancade.
+- Crop does more: drag a corner, or a whole side up, down, left or right. Turn the picture with Left and Right, let Auto crop find the page, or keep the whole picture with All. Zoom works for the sides too.
+- Sign and stamp: save your signature once, drawn or from a picture, and put it on any page with one click, right after Crop or later. Move, resize and turn it, or take it off again.
+- Stamps such as PAID or RECEIVED, with your own words, a color and the date.
+- Signatures, a new button below the QR code: make signatures and stamps there, rename and delete them, or download one for other programs: as a PNG that shows only the ink, or as a JPG on white.
+- Remove objects: a pen, a coin or a finger lies on the page? Open it with the pencil, click Objects, and it is gone. Lines, tables, colors and pictures go on where it was.
+- Words that the object cut off are completed when only one word fits. You see which ones, and leave out a wrong one with a click. If more was hidden, a second photo brings the real text back.
+- Split book: a photo of an open book becomes its left and its right page, both flat.
+- Drawing pages while you edit takes much less work, above all on computers without a graphics card.
+- The History and your settings are saved more safely, also when another program holds the file for a moment.
+- A name with a slash, such as Notes 12/30, is kept whole when you save.
+- The sky at the top follows the clock: sunrise, a blue sky, sunset and a starry night. Click Cade, the robot below it, and see what he does.
+
 0.40.0
 - Merry Christmas! This is a major update. Thank you for using Scancade.
 - Large sheets: choose several photos of a poster, plan or drawing that is too big for one, and Scancade joins them into one page. The button is below the code.

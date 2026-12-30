@@ -2,19 +2,23 @@ package com.scancade.scanner.ui.library
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -77,6 +81,7 @@ import com.scancade.scanner.data.ScanOrder
 import com.scancade.scanner.data.shop
 import com.scancade.scanner.smart.Money
 import com.scancade.scanner.ui.appContainer
+import com.scancade.scanner.ui.DocumentScanner
 import com.scancade.scanner.ui.document.CategoryDialog
 import com.scancade.scanner.ui.document.ConfirmDialog
 import com.scancade.scanner.ui.document.RenameDialog
@@ -87,6 +92,7 @@ import com.scancade.scanner.ui.InstallWhenReady
 import com.scancade.scanner.ui.LookForUpdates
 import com.scancade.scanner.ui.NewsDialog
 import com.scancade.scanner.ui.pixel.ButtonKind
+import com.scancade.scanner.ui.pixel.DayTime
 import com.scancade.scanner.ui.pixel.DeckItem
 import com.scancade.scanner.ui.pixel.PixelArt
 import com.scancade.scanner.ui.pixel.PixelButton
@@ -112,6 +118,8 @@ import com.scancade.scanner.ui.pixel.PixelTick
 import com.scancade.scanner.ui.pixel.PrizeTag
 import com.scancade.scanner.ui.pixel.Px
 import com.scancade.scanner.ui.pixel.ScanScene
+import com.scancade.scanner.ui.pixel.greetingAt
+import com.scancade.scanner.ui.pixel.rememberHour
 import com.scancade.scanner.ui.pixel.SectionTitle
 import com.scancade.scanner.ui.pixel.Sprite
 import com.scancade.scanner.ui.rememberDocumentScanner
@@ -119,7 +127,6 @@ import com.scancade.scanner.ui.roomForWords
 import com.scancade.scanner.ui.TIGHT
 import com.scancade.scanner.ui.UpdateNotice
 import java.io.File
-import java.time.LocalTime
 import java.util.Locale
 import kotlinx.coroutines.launch
 
@@ -129,6 +136,7 @@ fun LibraryScreen(
     onOpenReminders: () -> Unit,
     onOpenSettings: () -> Unit,
     onOpenIdPhotos: () -> Unit,
+    onOpenSignatures: () -> Unit,
     onOpenExpenses: () -> Unit,
 ) {
     val container = appContainer()
@@ -200,6 +208,7 @@ fun LibraryScreen(
         return
     }
 
+    val hour = rememberHour(container.hourNow)
     Scaffold(
         containerColor = Color.Transparent,
         topBar = {
@@ -211,7 +220,7 @@ fun LibraryScreen(
                         onClose = stopSelecting,
                     )
                     searching -> SearchBar(query, typing, vm::setQuery, closeSearch)
-                    else -> HomeBar(onSearch = { searching = true; typing = true }, onOpenSettings)
+                    else -> HomeBar(hour, onSearch = { searching = true; typing = true }, onOpenSettings)
                 }
                 if (saving > 0) PixelProgress(Modifier.padding(horizontal = 12.dp))
             }
@@ -256,14 +265,14 @@ fun LibraryScreen(
             horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalArrangement = Arrangement.spacedBy(if (asList) 10.dp else 14.dp),
         ) {
-            if (!searching) wide { HomeBanner(counts) }
+            if (!searching) wide { HomeBanner(counts, DayTime.at(hour)) }
             newerVersion?.takeIf { !searching }?.let { version -> wide { UpdateNotice(version, container.updateDownload, onLater = container.updates::later) } }
             if (counts.scans == 0) {
                 wide { FirstScanHint() }
-                wide { SpecialsPanel(onOpenIdPhotos, scanner.scanCard, scanner.scanSheet) }
+                wide { SpecialsPanel(onOpenIdPhotos, onOpenSignatures, scanner) }
                 return@LazyVerticalGrid
             }
-            if (!searching) wide { SpecialsPanel(onOpenIdPhotos, scanner.scanCard, scanner.scanSheet) }
+            if (!searching) wide { SpecialsPanel(onOpenIdPhotos, onOpenSignatures, scanner) }
             wide {
                 BesideOrBelow(buttons = {
                     SortButton(ScanOrder.entries, sorted.order, { it.label }, vm::setOrder)
@@ -380,7 +389,7 @@ private fun BesideOrBelow(buttons: @Composable () -> Unit, heading: @Composable 
 }
 
 @Composable
-private fun HomeBar(onSearch: () -> Unit, onOpenSettings: () -> Unit) {
+private fun HomeBar(hour: Int, onSearch: () -> Unit, onOpenSettings: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -391,12 +400,7 @@ private fun HomeBar(onSearch: () -> Unit, onOpenSettings: () -> Unit) {
         val name = MaterialTheme.typography.run { if (room < 260) titleMedium else if (room < 350) headlineSmall else headlineMedium }
         if (room >= TIGHT) Box(Modifier.pixelPanel(border = Px.Yellow).padding(6.dp)) { PixelPicture(PixelArt.Robot, 36.dp) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            val greeting = when (LocalTime.now().hour) {
-                in 5..11 -> "Good morning"
-                in 12..17 -> "Good afternoon"
-                else -> "Good evening"
-            }
-            Text(greeting, style = MaterialTheme.typography.bodySmall, color = Px.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(greetingAt(hour), style = MaterialTheme.typography.bodySmall, color = Px.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text("Scancade", Modifier.semantics { heading() }, style = name, maxLines = 1)
         }
         PixelIconButton(PixelIcons.Search, "Search", onSearch)
@@ -457,10 +461,10 @@ private fun SearchBar(query: String, typing: Boolean, onQuery: (String) -> Unit,
 }
 
 @Composable
-private fun HomeBanner(stats: LibraryStats) {
+private fun HomeBanner(stats: LibraryStats, time: DayTime) {
     PixelPanel(padding = PaddingValues(2.dp), spacing = 0.dp) {
         Box(Modifier.fillMaxWidth().height(168.dp)) {
-            ScanScene()
+            ScanScene(time)
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 PixelTag("No account, no ads", icon = PixelIcons.Lock, accent = Px.Cyan)
                 // A hard-edged shadow keeps the words clear of the mountains behind them.
@@ -506,25 +510,43 @@ private fun CategoryChips(selected: DocCategory?, onSelect: (DocCategory?) -> Un
     }
 }
 
-/** What isn't an ordinary scan: a print sheet of ID photos, both sides of an ID in one scan, and sheets too large for one photo. */
+private class Special(val icon: Sprite, val title: String, val about: String, val onOpen: () -> Unit)
+
+/** What isn't an ordinary scan, and the signatures. The tiles are small, so that the scans below them stay in view. */
 @Composable
-private fun SpecialsPanel(onPhotos: () -> Unit, onScanCard: () -> Unit, onScanSheet: () -> Unit) {
-    PixelPanel {
-        SpecialRow(PixelIcons.Portrait, "ID photos", "1×1, 2×2 and passport size, ready to print", "Make", onPhotos)
-        SpecialRow(PixelIcons.IdCard, "ID front and back", "Both sides in one scan, printed in their real size", "Scan ID", onScanCard)
-        SpecialRow(PixelIcons.Parts, "Large sheet", "For posters, plans and drawings", "Start", onScanSheet)
+private fun SpecialsPanel(onPhotos: () -> Unit, onSignatures: () -> Unit, scanner: DocumentScanner) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val room = maxWidth / LocalDensity.current.fontScale.coerceAtLeast(1f)
+        val beside = if (room >= 780.dp) 5 else if (room >= 470.dp) 3 else if (room >= 230.dp) 2 else 1
+        val all = listOf(
+            Special(PixelIcons.Portrait, "ID photos", "Ready to print", onPhotos),
+            Special(PixelIcons.IdCard, "ID card", "Front and back", scanner.scanCard),
+            Special(PixelIcons.Book, "Book", "Both pages", scanner.scanBook),
+            Special(PixelIcons.Parts, "Large sheet", "Posters, plans", scanner.scanSheet),
+            // It has a row for itself where no more than two stand beside each other.
+            if (beside <= 2) Special(PixelIcons.Sign, "Signatures and stamps", "Make them once, use them on any page", onSignatures)
+            else Special(PixelIcons.Sign, "Signatures", "And stamps", onSignatures),
+        )
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            for (row in all.chunked(beside)) Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (one in row) SpecialTile(one, Modifier.weight(1f).fillMaxHeight())
+            }
+        }
     }
 }
 
 @Composable
-private fun SpecialRow(icon: Sprite, title: String, about: String, action: String, onAction: () -> Unit) {
-    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-        PixelIcon(icon, contentDescription = null, tint = Px.Yellow, size = 30.dp)
+private fun SpecialTile(special: Special, modifier: Modifier) {
+    Row(
+        modifier.heightIn(min = 60.dp).pixelPanel().clickable(role = Role.Button, onClick = special.onOpen).padding(horizontal = 11.dp, vertical = 10.dp),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        PixelIcon(special.icon, contentDescription = null, tint = Px.Yellow, size = 30.dp)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, Modifier.semantics { heading() }, style = MaterialTheme.typography.titleMedium)
-            Text(about, style = MaterialTheme.typography.bodySmall, color = Px.Muted)
+            Text(special.title, style = MaterialTheme.typography.titleMedium)
+            Text(special.about, style = MaterialTheme.typography.bodySmall, color = Px.Muted)
         }
-        PixelButton(action, onAction, kind = ButtonKind.SECONDARY)
     }
 }
 

@@ -45,6 +45,8 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -252,6 +254,8 @@ fun PixelButton(
     large: Boolean = false,
     /** What it is for, in small letters below its name (desktop only). */
     hint: String? = null,
+    /** Room at the left and right of the words (desktop only). */
+    beside: Dp = 12.dp,
 ) {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
@@ -277,7 +281,7 @@ fun PixelButton(
             }
             .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
             .clickable(source, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 8.dp + depth),
+            .padding(start = beside, end = beside, top = 8.dp, bottom = 8.dp + depth),
         contentAlignment = Alignment.Center,
     ) {
         Column(
@@ -347,14 +351,19 @@ fun PixelTooltip(text: String) {
 
 /** One choice in a row; the chosen one is outlined in yellow. */
 @Composable
-fun PixelChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: Sprite? = null) {
+fun PixelChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, icon: Sprite? = null, several: Boolean = false, button: Boolean = false) {
     val color = if (selected) Px.Yellow else Color.White
     Row(
         modifier
             .heightIn(min = 48.dp)
             .alpha(if (enabled) 1f else 0.5f)
             .then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
-            .selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick)
+            .then(
+                // It does something, rather than being one of several choices.
+                if (button) Modifier.clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                else if (several) Modifier.toggleable(selected, enabled, Role.Checkbox) { onClick() }
+                else Modifier.selectable(selected, enabled = enabled, role = Role.RadioButton, onClick = onClick),
+            )
             .padding(vertical = 4.dp)
             .pixelPanel(fill = if (selected) Px.Night else Px.Panel, border = if (selected) Px.Yellow else Px.Line)
             .padding(horizontal = 12.dp, vertical = 9.dp),
@@ -576,7 +585,13 @@ fun DeckItem(icon: Sprite, label: String, onClick: () -> Unit, modifier: Modifie
                 )
             }
         }
-        Text(label, style = MaterialTheme.typography.labelSmall, color = tint, maxLines = 1)
+        // Where there is little room it gets as small as it has to.
+        val style = MaterialTheme.typography.labelSmall
+        var size by remember(label) { mutableFloatStateOf(1f) }
+        Text(
+            label, style = style.copy(fontSize = style.fontSize * size), color = tint, maxLines = 1, softWrap = false,
+            onTextLayout = { if (it.hasVisualOverflow && size > 0.5f) size *= 0.95f },
+        )
     }
 }
 
@@ -634,6 +649,7 @@ internal val SCAN_STEP_MS = 3800L / SCAN_STEPS
 /** The night scene with the robot; a light sweeps down the page it is scanning. */
 @Composable
 fun BoxScope.ScanScene(
+    time: DayTime = DayTime.NIGHT,
     /** Keeps the light at one of its [SCAN_STEPS] places instead, for a picture of the scene. */
     stillAt: Int? = null,
 ) {
@@ -644,9 +660,10 @@ fun BoxScope.ScanScene(
     val row by remember(stillAt) { derivedStateOf { (stillAt ?: moving.value).let { if (it < rows) it else SCAN_STEPS - 1 - it } } }
     val density = LocalDensity.current
     val cell = with(density) { 3.dp.roundToPx().coerceAtLeast(1) }
+    val cade = remember { Cade() }
     Spacer(
         Modifier.matchParentSize().drawWithCache {
-            val scene = PixelArt.scenery(ceil(size.width / cell).toInt().coerceAtLeast(1), ceil(size.height / cell).toInt().coerceAtLeast(1))
+            val scene = PixelArt.scenery(cellsIn(size.width.toInt(), cell), cellsIn(size.height.toInt(), cell), withRobot = false, time)
             onDrawBehind {
                 drawImage(scene.image, dstSize = IntSize(scene.image.width * cell, scene.image.height * cell), filterQuality = FilterQuality.None)
                 val c = cell.toFloat()
@@ -655,7 +672,9 @@ fun BoxScope.ScanScene(
                 val width = (PixelArt.Page.width + 4) * c
                 drawRect(Px.Cyan.copy(alpha = 0.35f), Offset(x, y - c), Size(width, 3 * c))
                 drawRect(Color.White, Offset(x, y), Size(width, c))
+                drawCade(cade.pose, scene, cell)
             }
         },
     )
+    CadeSpot(cade, cell)
 }

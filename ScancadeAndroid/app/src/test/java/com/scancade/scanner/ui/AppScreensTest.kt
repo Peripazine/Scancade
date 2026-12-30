@@ -140,7 +140,7 @@ class AppScreensTest : ScreenTest() {
         tap(PageFilter.NO_SHADOWS.label)
         waitFor("Preview with ${PageFilter.NO_SHADOWS.label}")
         shot("e1-edit")
-        tap("Corners")
+        tap("Crop")
         waitFor("can't be brought back")
         shot("e2-edit-corners")
         tap("Next")
@@ -393,12 +393,12 @@ class AppScreensTest : ScreenTest() {
         openEditor()
 
         // Back returns to the filters, where the corners were opened from.
-        tap("Corners")
+        tap("Crop")
         waitFor("can't be brought back")
         phoneBack()
         waitFor("Remove background")
         // Corners that make no page are put back; otherwise there would be nothing to show.
-        tap("Corners")
+        tap("Crop")
         dragCorner(Offset(0.01f, 0.01f), Offset(0.9f, 0.95f))
         waitFor("The sides of the page can't cross.")
         tap("Cancel")
@@ -416,7 +416,7 @@ class AppScreensTest : ScreenTest() {
 
         // Cancel on the corners leaves the editor, but doesn't lose a trim unasked.
         openEditor()
-        tap("Corners")
+        tap("Crop")
         dragCorner(Offset(0.99f, 0.99f), Offset(0.99f, 0.5f))
         dragCorner(Offset(0.01f, 0.99f), Offset(0.01f, 0.5f))
         tap("Cancel")
@@ -428,7 +428,7 @@ class AppScreensTest : ScreenTest() {
         assertTrue("trimmed to its upper half: $w x $h", w in 560..600 && h in 380..480)
     }
 
-    private val larger = "The corner, larger"
+    private val larger = "What is moved, larger"
 
     private fun isLarger() = ui.onAllNodes(hasContentDescription(larger)).fetchSemanticsNodes().isNotEmpty()
 
@@ -452,27 +452,38 @@ class AppScreensTest : ScreenTest() {
         openBill()
         tap("Page 1")
         openEditor()
-        tap("Corners")
+        tap("Crop")
         for ((screen, letters) in listOf("w411dp-h891dp-port" to 1f, "w320dp-h480dp-port" to 1f, "w360dp-h640dp-port" to 2f, "w640dp-h360dp-land" to 1f, "w800dp-h1280dp-port" to 1f)) {
             RuntimeEnvironment.setQualifiers("+$screen")
             RuntimeEnvironment.setFontScale(letters)
             ui.activityRule.scenario.recreate()
             waitFor("Photo of the page")
             assertFalse(isLarger())
-            for ((n, corner) in listOf(Offset(0.02f, 0.02f) to Offset(0.05f, 0.08f), Offset(0.98f, 0.98f) to Offset(-0.05f, -0.08f)).withIndex()) {
+            for ((n, corner) in listOf(
+                Offset(0.02f, 0.02f) to Offset(0.05f, 0.08f), Offset(0.98f, 0.98f) to Offset(-0.05f, -0.08f), // The two corners.
+                Offset(0.5f, 0.98f) to Offset(0f, -0.06f), Offset(0.96f, 0.5f) to Offset(-0.06f, 0f), // The lower and the right side.
+            ).withIndex()) {
                 holdCorner(corner.first, corner.second)
                 assertTrue(screen, isLarger())
                 shot("z-$screen-$letters-$n")
                 letGo()
                 assertFalse(screen, isLarger())
             }
-            val zoom = ui.onNode(hasContentDescription("Show a corner larger while moving it")).assertIsDisplayed().fetchSemanticsNode()
+            val zoom = ui.onNode(hasContentDescription("Show what you move larger")).assertIsDisplayed().fetchSemanticsNode()
             assertEquals("the whole button on $screen", zoom.size.height.toFloat(), zoom.boundsInRoot.height, 1f)
-            ui.onNode(hasText("Next")).assertIsDisplayed()
+            for (name in listOf("Left", "Right", "Auto crop", "All", "Zoom", "Cancel", "Next")) {
+                ui.onAllNodes(hasText(name), useUnmergedTree = true).onLast().assertIsDisplayed()
+                val laidOut = mutableListOf<TextLayoutResult>()
+                ui.onAllNodes(hasText(name), useUnmergedTree = true).onLast().performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(laidOut) }
+                assertTrue("$name is cut off on $screen", laidOut.single().let { it.size.width >= it.multiParagraph.maxIntrinsicWidth - 1 && it.lineCount == 1 })
+            }
+            // There is still a page to see.
+            val photo = ui.onNode(hasContentDescription("Photo of the page")).fetchSemanticsNode().size
+            assertTrue("$photo on $screen", photo.height >= 110 * ui.density.density)
         }
 
         // Without it corners can be moved just the same, also after the app was closed.
-        tap("Show a corner larger while moving it")
+        tap("Show what you move larger")
         ui.activityRule.scenario.recreate()
         waitFor("Photo of the page")
         holdCorner(Offset(0.02f, 0.98f), Offset(0.05f, -0.05f))

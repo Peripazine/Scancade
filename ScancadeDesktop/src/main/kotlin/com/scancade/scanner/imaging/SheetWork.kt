@@ -36,7 +36,7 @@ internal object SheetWork {
     }
 
     /** The photo the right way up. */
-    private fun open(path: Path, maxDim: Int): Pixels = PictureFiles.read(path, maxDim).fitting(maxDim).let { Pixels(it.width, it.height, it.pixels) }
+    fun open(path: Path, maxDim: Int): Pixels = PictureFiles.read(path, maxDim).fitting(maxDim).let { Pixels(it.width, it.height, it.pixels) }
 
     /** The longer side of a photo to join. Most show no more detail than this, and larger ones need much more memory. */
     private const val PART_DIM = 4200

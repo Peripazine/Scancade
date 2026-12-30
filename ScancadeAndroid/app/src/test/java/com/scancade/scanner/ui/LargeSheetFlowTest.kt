@@ -75,9 +75,8 @@ class LargeSheetFlowTest : ScreenTest() {
 
     @Test
     fun joinsPhotosFromTheGallery() {
-        waitFor("Large sheet")
         shot("ls-0-home")
-        press("Start")
+        press("Large sheet")
         waitFor("For posters, plans and drawings")
         shot("ls-1-start")
         val photos = sheet.four().mapIndexed { i, shot -> file(shot.take(i)) }
@@ -88,7 +87,7 @@ class LargeSheetFlowTest : ScreenTest() {
         press("Photo 2")
         shot("ls-3-second")
         press("Join 4")
-        waitFor("Drag the yellow corners onto the page")
+        waitFor("Drag the corners and sides onto the page")
         waitFor("Photo of the page")
         waitUntil("it has been looked at") { app.reader.photosSeen >= 1 }
         shot("ls-4-crop")
@@ -111,7 +110,7 @@ class LargeSheetFlowTest : ScreenTest() {
 
     @Test
     fun saysWhichPhotoDoesNotFit() {
-        press("Start")
+        press("Large sheet")
         val shots = sheet.four()
         press("Take photo")
         camera(file(shots[0].take()))
@@ -173,7 +172,7 @@ class LargeSheetFlowTest : ScreenTest() {
 
     @Test
     fun everythingFitsEveryScreen() {
-        press("Start")
+        press("Large sheet")
         onEveryScreen { where ->
             waitFor("For posters, plans and drawings")
             shot("z-ls-$where-0")
@@ -196,7 +195,7 @@ class LargeSheetFlowTest : ScreenTest() {
     fun usesScancadesOwnCamera() {
         app.container.settings.setLiveCamera(true)
         val shots = sheet.four()
-        press("Start")
+        press("Large sheet")
         app.camera.sees = file(shots[0].take())
         press("Take photo")
         waitFor("Start with a corner of the sheet")
@@ -223,9 +222,262 @@ class LargeSheetFlowTest : ScreenTest() {
         assertTrue(app.container.settings.liveCorners.value)
     }
 
+    /** Scancade's camera is held over this place of the sheet, and has been for a moment. */
+    private fun hold(x: Double, y: Double, looks: Int = 1) {
+        app.camera.sees = file(sheet.Shot(x, y, 0.5).take())
+        repeat(looks) {
+            ShadowSystemClock.advanceBy(Duration.ofMillis(150))
+            app.camera.look()
+            ui.waitForIdle()
+        }
+    }
+
+    /** Moves on in small steps until the next photo is taken by itself. */
+    private fun sweep(x: Double, y: Double, dx: Double, dy: Double, photos: Int): Pair<Double, Double> {
+        var at = x to y
+        repeat(60) {
+            at = at.first + dx to at.second + dy
+            hold(at.first, at.second)
+            if (ui.onAllNodes(hasText("Hold still for a moment...")).fetchSemanticsNodes().isNotEmpty()) {
+                if (photos == 2) shot("sw-3-hold")
+                hold(at.first, at.second, looks = 4)
+                waitUntil("photo $photos is taken") { photosLeft() == photos }
+                waitFor("$photos photos")
+                return at
+            }
+        }
+        throw AssertionError("no photo $photos was taken on the way from $x, $y")
+    }
+
+    /** The other way: the camera is moved over the sheet and takes the photos by itself. */
+    @Test
+    fun sweepsOverTheSheet() {
+        press("Large sheet")
+        waitFor("For posters, plans and drawings")
+        app.camera.sees = file(sheet.Shot(0.27, 0.27, 0.5).take())
+        press("Guided sweep")
+        waitFor("Hold the phone flat above the sheet")
+        shot("sw-0-tips")
+        press("Got it")
+        hold(0.27, 0.27, looks = 3)
+        waitFor("Point at a corner of the sheet and tap the button")
+        shot("sw-1-start")
+        assertEquals("nothing is taken before the button is pressed", 0, photosLeft())
+        press("Take photo")
+        waitUntil("the first photo") { photosLeft() == 1 }
+        hold(0.30, 0.27)
+        waitFor("Go on slowly, row by row")
+        shot("sw-2-first")
+        val (right, _) = sweep(0.30, 0.27, 0.01, 0.0, photos = 2)
+        val (_, down) = sweep(right, 0.27, 0.0, 0.008, photos = 3)
+        shot("sw-4-three")
+        val (left, _) = sweep(right, down, -0.01, 0.0, photos = 4)
+        hold(0.3, down)
+        waitUntil("they are looked at") { ui.onAllNodes(hasContentDescription("4 parts are photographed")).fetchSemanticsNodes().isNotEmpty() }
+        shot("sw-5-four")
+        // The last one is taken back, and nothing more is taken until the button is pressed.
+        press("Delete photo 4")
+        waitFor("Paused. Tap the button to go on.")
+        waitFor("3 photos")
+        hold(left, down, looks = 5)
+        assertEquals(3, photosLeft())
+        shot("sw-6-paused")
+        press("Take photo")
+        hold(left, down, looks = 5)
+        waitUntil("it is taken again") { photosLeft() == 4 }
+        press("Done")
+        waitFor("4 photos fit together")
+        shot("sw-7-sheet")
+        assertEquals("the camera is closed", app.camera.opened, app.camera.closed)
+        // The tips were read. It goes on from where the photos are.
+        app.camera.sees = file(sheet.Shot(right, down, 0.5).take())
+        press("Guided sweep")
+        hold(right, down, looks = 3)
+        waitFor("Go on slowly, row by row")
+        assertEquals(0, ui.onAllNodes(hasText("Got it")).fetchSemanticsNodes().size)
+        shot("sw-8-again")
+        ui.runOnUiThread { ui.activity.onBackPressedDispatcher.onBackPressed() }
+        waitFor("4 photos fit together")
+        press("Join 4")
+        waitFor("Photo of the page")
+        waitUntil("it has been looked at") { app.reader.photosSeen >= 1 }
+        press("Next")
+        waitFor("Preview with Magic color")
+        press("Save")
+        waitFor("Add pages")
+        val (w, h) = ImageProcessor.sizeOf(saved().single().single().imagePath)!!
+        assertTrue("$w x $h", w > 1000 && h > 1000)
+        assertEquals(0, photosLeft())
+    }
+
+    @Test
+    fun sweepSaysWhatIsWrong() {
+        app.container.settings.knowsSweep = true
+        press("Large sheet")
+        app.camera.sees = file(sheet.Shot(0.27, 0.27, 0.5).take())
+        press("Guided sweep")
+        hold(0.27, 0.27, looks = 2)
+        press("Take photo")
+        waitUntil("the first photo") { photosLeft() == 1 }
+        hold(0.27, 0.27)
+        hold(0.33, 0.27)
+        hold(0.39, 0.27)
+        waitFor("Slower, so that the photos get sharp")
+        shot("sw-w-fast")
+        app.camera.sees = file(MadeUpSheet(seed = 7).Shot(0.6, 0.6, 0.5).take())
+        repeat(3) {
+            ShadowSystemClock.advanceBy(Duration.ofMillis(150))
+            app.camera.look()
+        }
+        waitFor("Where is this?")
+        shot("sw-w-lost")
+        hold(0.27, 0.27, looks = 3)
+        waitFor("Go on slowly, row by row")
+        // A photo that fails: it says why, and stops.
+        app.camera.photoFails = true
+        var x = 0.27
+        while (ui.onAllNodes(hasText("The photo could not be taken", substring = true)).fetchSemanticsNodes().isEmpty()) {
+            x += 0.01
+            assertTrue("no photo was tried", x < 0.7)
+            hold(x, 0.27)
+            if (ui.onAllNodes(hasText("Hold still for a moment...")).fetchSemanticsNodes().isNotEmpty()) hold(x, 0.27, looks = 3)
+        }
+        shot("sw-w-failed")
+        hold(x, 0.27, looks = 4)
+        assertEquals(1, photosLeft())
+        app.camera.photoFails = false
+        press("Take photo")
+        hold(x, 0.27, looks = 4)
+        waitUntil("the second photo") { photosLeft() == 2 }
+        // The phone is turned: it looks at the photos again and finds its way by itself.
+        ui.activityRule.scenario.recreate()
+        waitFor("2 photos")
+        waitUntil("it knows its way") {
+            hold(x, 0.27)
+            ui.onAllNodes(hasText("Go on slowly, row by row", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+        assertEquals(2, photosLeft())
+        press("Done")
+        waitFor("2 photos fit together")
+    }
+
+    /** Its photos only fit together if all of them are the same way up. */
+    @Test
+    fun aSweepGoesOnTheWayItBegan() {
+        app.container.settings.knowsSweep = true
+        hold(0, raised = 5)
+        press("Large sheet")
+        app.camera.sees = file(sheet.Shot(0.27, 0.27, 0.5).take())
+        press("Guided sweep")
+        hold(0, raised = 5)
+        press("Turn")
+        assertEquals(1, app.camera.held)
+        app.camera.sees = file(sheet.Shot(0.27, 0.27, 0.5, w = 1200, h = 900).take())
+        repeat(2) { ShadowSystemClock.advanceBy(Duration.ofMillis(150)); app.camera.look() }
+        press("Take photo")
+        waitUntil("the first photo") { photosLeft() == 1 }
+        repeat(3) { ShadowSystemClock.advanceBy(Duration.ofMillis(150)); app.camera.look() }
+        waitFor("Go on slowly, row by row")
+        shot("sw-w-turned")
+        assertTrue(ui.onAllNodes(hasText("Turn")).fetchSemanticsNodes().isEmpty())
+        hold(0)
+        assertEquals(1, app.camera.held)
+        // Also later on, and for as long as there is a photo.
+        press("Done")
+        waitFor("Guided sweep")
+        press("Guided sweep")
+        waitFor("1 photo")
+        hold(0)
+        waitUntil("it is as before") { app.camera.held == 1 }
+        press("Delete photo 1")
+        waitUntil("it is gone") { photosLeft() == 0 }
+        hold(0)
+        assertEquals(0, app.camera.held)
+    }
+
+    /** Such as one that got blurred. It is taken once more when the camera comes by again. */
+    @Test
+    fun sweepTakesAMisfitOnceMore() {
+        app.container.settings.knowsSweep = true
+        press("Large sheet")
+        app.camera.sees = file(sheet.Shot(0.27, 0.27, 0.5).take())
+        press("Guided sweep")
+        hold(0.27, 0.27, looks = 2)
+        press("Take photo")
+        waitUntil("the first photo") { photosLeft() == 1 }
+        // The camera is over the second place, but its photo shows something else.
+        app.camera.photoTakesLong = true
+        var x = 0.27
+        while (ui.onAllNodes(hasText("Hold still for a moment...")).fetchSemanticsNodes().isEmpty()) {
+            x += 0.01
+            hold(x, 0.27)
+        }
+        hold(x, 0.27, looks = 4)
+        val right = app.camera.sees
+        app.camera.sees = file(MadeUpSheet(seed = 5).four()[3].take())
+        app.camera.finishPhoto()
+        app.camera.photoTakesLong = false
+        app.camera.sees = right
+        waitUntil("the second photo") { photosLeft() == 2 }
+        // Already on its way when that is found out.
+        val far = x + 0.27
+        waitUntil("it doesn't fit") {
+            x = minOf(x + 0.01, far)
+            if (photosLeft() == 2) hold(x, 0.27)
+            // If it is found out soon enough, the camera is still there and takes it at once.
+            photosLeft() == 3 || ui.onAllNodes(hasText("Photo 2 doesn't fit the others", substring = true)).fetchSemanticsNodes().isNotEmpty()
+        }
+        shot("sw-w-misfit")
+        waitUntil("it is taken once more") {
+            if (photosLeft() == 2 && ui.onAllNodes(hasText("Hold still for a moment...")).fetchSemanticsNodes().isEmpty()) x -= 0.01
+            if (photosLeft() == 2) hold(x, 0.27)
+            photosLeft() == 3
+        }
+        press("Done")
+        waitFor("Photo 2 doesn't fit")
+        press("Photo 2, doesn't fit")
+        press("Remove")
+        waitFor("2 photos fit together")
+    }
+
+    @Test
+    fun sweepFitsEveryScreen() {
+        press("Large sheet")
+        for ((screen, letters) in screens) {
+            RuntimeEnvironment.setQualifiers("+$screen")
+            RuntimeEnvironment.setFontScale(letters)
+            ui.activityRule.scenario.recreate()
+            waitFor("Take photo")
+            val where = "$screen-$letters"
+            readable("Guided sweep", where)
+            app.container.settings.knowsSweep = false
+            app.camera.shape = if ("land" in screen) 4 / 3f else 3 / 4f
+            val shape = if ("land" in screen) 1200 to 900 else 900 to 1200
+            app.camera.sees = file(sheet.Shot(0.3, 0.3, 0.5, w = shape.first, h = shape.second).take())
+            ui.onAllNodes(hasText("Guided sweep"), useUnmergedTree = true).onLast().let { try { it.performScrollTo() } catch (_: AssertionError) { } }
+            press("Guided sweep")
+            waitFor("Hold the phone flat above the sheet")
+            shot("z-sw-$where-0")
+            readable("Got it", where)
+            press("Got it")
+            repeat(2) { ShadowSystemClock.advanceBy(Duration.ofMillis(150)); app.camera.look() }
+            press("Take photo")
+            waitUntil("a photo") { photosLeft() == 1 }
+            repeat(2) { ShadowSystemClock.advanceBy(Duration.ofMillis(150)); app.camera.look() }
+            waitFor("Go on slowly, row by row")
+            shot("z-sw-$where-1")
+            for (button in listOf("Stop auto capture", "Delete photo 1", "Tips", "Back")) ui.onNode(hasContentDescription(button).or(hasText(button))).assertIsDisplayed()
+            readable("Done", where)
+            press("Delete photo 1")
+            waitUntil("it is gone") { photosLeft() == 0 }
+            press("Back")
+            waitFor("For posters, plans and drawings")
+        }
+    }
+
     @Test
     fun staysWhenThePhoneIsTurned() {
-        press("Start")
+        press("Large sheet")
         press("Gallery")
         answer(sheet.four().take(3).map { file(it.take()) })
         waitFor("3 photos fit together")
@@ -262,6 +514,6 @@ class LargeSheetFlowTest : ScreenTest() {
         press("Add pages")
         press("Import photos")
         answer(photos.take(1))
-        waitFor("Drag the yellow corners onto the page")
+        waitFor("Drag the corners and sides onto the page")
     }
 }

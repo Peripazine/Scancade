@@ -306,7 +306,8 @@ class HistoryTest {
                         model.delete(entry.files)
                         listed = listed - gone
                         onDisk -= gone
-                        waitFor { model.received.value.none { it.path in gone } }
+                        // It happens in the background: first the list on the screen, then the one in the file.
+                        waitFor { HistoryStore(home.resolve("history.json")).load().none { it.path in gone } }
                     }
                 }
                 8 -> "clear the same twice".also { if (entry != null) { repeat(2) { model.forget(entry.files) }; listed = listed - entry.files.map { it.path }.toSet() } }

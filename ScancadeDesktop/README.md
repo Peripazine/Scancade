@@ -121,14 +121,22 @@ always makes a new file in the save folder, and it joins the History as coming f
 - The pencil on a received file opens it for editing. A PDF from the phone opens page by page; a PDF
   made another way (typed, or from a printer) can't be edited and the app says so.
 - Imported pictures stay whole: many are cropped already, and what looks like a page in those may only be a part of it.
-  **Crop** has the four yellow corners and **Find page**, which searches the photo as the phone does; then the page is cut
+  **Crop** has the phone's yellow frame, whose corners and whole sides can be dragged, **Left** and **Right** to turn the
+  picture, **All**, and **Auto crop**, which searches the photo as the phone does; then the page is cut
   out straight. Photos from the camera are searched by themselves. Each page has **Rotate**, **Remove**, the ten
   filters (Magic color, No shadows, B&W, Pixel art, …), **Remove background** and **Flatten page**
   (for curved paper, off at first). **Use on every page** gives all pages the same filter. The arrows by a page
   move it earlier or later. **Add pictures** adds more pages.
-- While a corner is dragged, a small window shows that spot three times larger (**Zoom in on corners**).
+- While a corner or a side is dragged, a small window shows that spot three times larger (**Zoom**).
 - **Large sheet** (below the QR code) joins up to 20 overlapping photos of a poster, plan or drawing into one page, which then
   opens in the editor. The work is done by the phone's own files (`SheetPiece`, `SheetJoiner`, `SheetPainter`).
+- **Split book** cuts a photo of an open book at the fold into two flat pages, and **Join pages** undoes it.
+- **Objects** removes what lies on a page. Lines, tables, colors and pictures are continued there (`imaging/PageGuess.kt`,
+  the phone's own file). Words that were cut off are completed with the phone's word list if only one fits (`imaging/CutWords.kt`,
+  `desktop/KnownWords.kt`), and text that was hidden completely comes only from a second photo. **Put the objects back** undoes it.
+- **Sign** puts saved signatures and stamps on a page; **Sign or stamp it** in Crop goes straight on to it. **Signatures** below
+  the QR code manages them, and saves one as a see-through PNG or a JPG on white. They are kept in `%USERPROFILE%\.scancade\signatures`, are never sent
+  anywhere, and uninstalling with **Remove everything** deletes them. The work of all three is done by the phone's own files.
 - PDFs have the phone's layouts: full pages, with margins, two per page, or **Custom**, where every scan is dragged and
   resized on the sheet. **This is an ID** offers the ones for IDs instead; it switches itself on when the text says so.
 - **Save** makes one PDF (for A4, Letter, long bond, Legal or A5 paper, a size typed in cm or inches, or in the shape
@@ -136,8 +144,8 @@ always makes a new file in the save folder, and it joins the History as coming f
   a folder of their own. The preview is laid out by the same code as the file. A page you didn't change is saved exactly as it was, without being compressed again.
 - Where Windows has text recognition, PDFs are searchable, **Text** saves only the text, **Hide personal info** covers
   numbers, emails and phone numbers, and new scans are named after what is on them.
-- Not on the computer: turning a page upright by its text (Rotate does it by hand), and the phone's word lists that
-  correct misread names; they would make the app larger and Windows reads print well.
+- Not on the computer: turning a page upright by its text (Rotate does it by hand), and correcting misread names with the
+  word list; Windows reads print well.
 
 ## Expense reports
 
@@ -190,9 +198,10 @@ fresh code; a phone that saw the old one can no longer send.
 | Safe file names, never overwriting | `desktop/receive/FileNames.kt` |
 | Which addresses go in the QR code | `desktop/receive/LocalNetwork.kt` |
 | Encryption (the phone's own file, unchanged) | `transfer/TransferCrypto.kt` |
-| Page editing: finding the page, flattening, filters, background (the phone's own files, unchanged) | `imaging/*` except the four below, `export/JpegPdfWriter.kt`, `export/PaperSize.kt`, `data/PageFilter.kt` |
-| The desktop's own picture handling (instead of Android's) | `imaging/ImageProcessor.kt`, `imaging/Raster.kt`, `imaging/PictureFiles.kt`, `imaging/SheetWork.kt` |
+| Page editing: finding the page, flattening, filters, background (the phone's own files, unchanged) | `imaging/*` except the six below, `export/JpegPdfWriter.kt`, `export/PaperSize.kt`, `data/PageFilter.kt` |
+| The desktop's own picture handling (instead of Android's) | `imaging/ImageProcessor.kt`, `imaging/Raster.kt`, `imaging/PictureFiles.kt`, `imaging/SheetWork.kt`, `imaging/ObjectWork.kt`, `imaging/SignWork.kt` |
 | Editor and import | `desktop/edit/Editor.kt`, `Opening.kt`, `PdfPages.kt`, `desktop/ui/EditorScreen.kt` |
+| Books, objects, signatures | `desktop/ui/ObjectTool.kt`, `desktop/ui/SignTool.kt`, `imaging/ObjectWork.kt`, `imaging/SignWork.kt`; the phone's own `imaging/BookFold.kt`, `ObjectFinder.kt`, `PageRepair.kt`, `CutWords.kt`, `sign/*`, `ui/sign/*` |
 | Choosing pictures: folders, previews | `desktop/edit/PictureFolders.kt`, `desktop/KnownFolders.kt`, `desktop/ui/PictureChooser.kt` |
 | The preview when saving | `desktop/ui/SavePreview.kt` |
 | Saving all files or none | `desktop/edit/NewFiles.kt` |
@@ -248,6 +257,8 @@ test can't see: look at them again when Compose, and Skiko with it, gets a newer
   or moved in the folder (also while Scancade was closed), unplugged drives, a damaged history file.
 - **FileDetailsTest**: what Properties say about pictures, PDFs, damaged files and files that are gone.
 - **OpeningSizeTest**: the window opens no larger than the screen, and the code and every button fit in it.
+- **EditorToolsFlowTest**: also downloads a signature, takes the file in again, and clicks Cade in the banner.
+- **SkyTest**: the main screen in the morning, by day, in the evening and at night.
 - **ReadmeBannerTest**: draws the moving picture at the top of the README, `build\screens\readme-banner.gif`.
 - **AppFlowTest**: clicks through the real screens: Delete and Clear history ask first, Cancel keeps
   everything, Settings can clear too, a file deleted in Explorer leaves the screen.

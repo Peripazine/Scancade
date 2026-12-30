@@ -12,10 +12,10 @@ about: The app itself, with its pixel art and fonts. You may use, change and sha
 web: https://github.com/Peripazine/Scancade
 text: MIT License = licenses/scancade.txt
 
-[Word lists for Smart naming]
+[Word lists for names and cut words]
 by: Robyn Speer, Hermit Dave and Wolf Garbe
 license: CC BY-SA 4.0 and MIT License
-about: The words that misread names are corrected with. They were shortened and combined for Scancade, and may be shared under the same terms.
+about: The words that misread names are corrected with, and words that something covered in part are completed with. They were shortened and combined for Scancade, and may be shared under the same terms.
 web: https://creativecommons.org/licenses/by-sa/4.0/
 text: Where the words come from = words-credits.txt
 

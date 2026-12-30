@@ -111,6 +111,8 @@ data class PageEntity(
     val ocrSizes: String? = null,
     /** Where the background is hidden around the page ([com.scancade.scanner.imaging.PageEdges]), or null if it isn't. */
     val edges: String? = null,
+    /** The signatures and stamps on it ([com.scancade.scanner.sign.PlacedMark]). Their pictures are in the document's folder. */
+    val marks: String? = null,
 )
 
 val PageEntity.filterEnum: PageFilter get() = PageFilter.of(filter)

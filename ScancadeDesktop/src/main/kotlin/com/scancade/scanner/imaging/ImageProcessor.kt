@@ -75,6 +75,17 @@ object ImageProcessor {
         return hypot(w.toFloat(), h.toFloat()) * if (film in 10..300) film / 43.27f else 0.58f
     }
 
+    /** The picture [to] was made out of the photo [from]: the camera's note isn't in it, but still counts. */
+    internal fun sameCamera(from: Path, to: Path) {
+        focals[to.toAbsolutePath().normalize()] = focals.getOrPut(from.toAbsolutePath().normalize()) { Exif.read(from).film35 }
+    }
+
+    /** Where the page is in a photo; null if it can't be seen. */
+    fun seePage(path: Path): Corners? = withMemory {
+        val photo = decode(path, PHOTO_DIM)
+        PageFinder.find(photo.pixels, photo.width, photo.height)
+    }
+
     /**
      * Where the page is in a photo. If it can't be seen, a frame that leans as much as the text does,
      * and if the text doesn't lean either, null: on a computer most such pictures are pages already. If there is a
@@ -107,6 +118,24 @@ object ImageProcessor {
         val (w, h) = sizeOf(path) ?: return@withMemory shape
         val (flatW, flatH) = corners.flatSize(w, h, focalOf(path, w, h))
         PageShape(shape.corners, shape.bend, flatH / flatW.toFloat())
+    }
+
+    /** The same for a page of an open book, whose [fold] is at its left (0) or right side (1). */
+    internal fun shapeInBook(path: Path, corners: Corners, fold: Float): PageShape = withMemory {
+        val photo = decode(path, PHOTO_DIM)
+        PageBend.findInBook(corners, fold, PageFinder.bentSides(photo.pixels, photo.width, photo.height, corners), textLines(path, corners))
+    }
+
+    /** The corners of an open book. If they don't show, all of the photo is the book. */
+    fun findBook(path: Path): Corners = withMemory {
+        val photo = decode(path, PHOTO_DIM)
+        PageFinder.find(photo.pixels, photo.width, photo.height) ?: Corners.WHOLE
+    }
+
+    /** The fold between the pages of a [book]. */
+    internal fun foldOf(path: Path, book: Corners): BookFold = withMemory {
+        val photo = decode(path, PHOTO_DIM)
+        BookFold.find(photo.pixels, photo.width, photo.height, book)
     }
 
     /** Places along each line of text on the page between [corners], in the photo. */

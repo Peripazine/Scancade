@@ -47,6 +47,92 @@ object PixelArt {
         palette,
     )
 
+    /** The same robot with another eye or another light on his head. The eye is six rows of eight, from its rim to its rim: a heart in it when he is glad. */
+    private fun robot(eye: String? = null, light: Char = 'y'): Sprite {
+        val rows = Robot.rows.toMutableList()
+        rows[0] = rows[0].replace('y', light)
+        eye?.trimIndent()?.lines()?.forEachIndexed { i, row -> rows[5 + i] = rows[5 + i].replaceRange(4, 12, row) }
+        return Sprite(rows.joinToString("\n"), palette)
+    }
+
+    val RobotBlinking by lazy {
+        robot(
+            """
+            bkbbbbkb
+            kbbbbbbk
+            kbbbbbbk
+            kkkkkkkk
+            kbbbbbbk
+            bkbbbbkb
+            """,
+        )
+    }
+    val RobotHappy by lazy {
+        robot(
+            """
+            bkccwwkb
+            kcrccrck
+            kcrrrrck
+            kccrrcck
+            kcccccck
+            bkcccckb
+            """,
+        )
+    }
+    val RobotLeft by lazy {
+        robot(
+            """
+            bkccwwkb
+            kccccwwk
+            kkkcccck
+            kkkcccck
+            kcccccck
+            bkcccckb
+            """,
+        )
+    }
+    val RobotRight by lazy {
+        robot(
+            """
+            bkccwwkb
+            kccccwwk
+            kcccckkk
+            kcccckkk
+            kcccccck
+            bkcccckb
+            """,
+        )
+    }
+    val RobotLit by lazy { robot(light = 'w') }
+
+    val Heart by lazy {
+        Sprite(
+            """
+            .rr.rr.
+            rwrrrrr
+            rrrrrrr
+            .rrrrr.
+            ..rrr..
+            ...r...
+            """,
+            palette,
+        )
+    }
+    val Spark by lazy {
+        Sprite(
+            """
+            ...y...
+            ...y...
+            ..ywy..
+            yywwwyy
+            ..ywy..
+            ...y...
+            ...y...
+            """,
+            palette,
+        )
+    }
+
     /** The page being scanned. */
     val Page = Sprite(
         """
@@ -110,19 +196,76 @@ object PixelArt {
         return pixelsToImage(pixels, width, height)
     }
 
-    /** Where [scenery] puts the page, so the scan line can be drawn over it. */
-    class Scenery(val pixels: IntArray, val width: Int, val height: Int, val pageX: Int, val pageY: Int) {
+    /** Where [scenery] puts the page and the robot, so that the scan line can be drawn over it and he can move. */
+    class Scenery(val pixels: IntArray, val width: Int, val height: Int, val pageX: Int, val pageY: Int, val robotX: Int, val robotY: Int) {
         val image: ImageBitmap by lazy { pixelsToImage(pixels, width, height) }
     }
 
-    /** The banner scene: a glowing night sky, mountains, and the robot about to scan a page. */
-    fun scenery(width: Int, height: Int): Scenery {
-        val ground = height - 8
-        val glowX = width * 0.74f
-        val glowY = height * 0.72f
-        val far = colors(0xFF124066, 0xFF3F86AE)
-        val near = colors(0xFF0B2744, 0xFF14405F)
-        val grass = colors(0xFF1FA38C, 0xFF13705F, 0xFF0C2F3B, 0xFF0A2431)
+    /** Where the robot stands in a scene of this size. */
+    fun robotSpot(width: Int, height: Int): Pair<Int, Int> = width - Robot.width - 4 to height - GROUND + 2 - Robot.height
+
+    /**
+     * The colors of the scene at one time of the day. The sky goes from its far corners to its glow, the mountains have their
+     * own color and that of their edge. Places are shares of the picture. The sky is dark enough for white words on its left.
+     */
+    private class Light(
+        val sky: IntArray, val far: IntArray, val near: IntArray, val grass: IntArray,
+        /** Stars are where the glow is weaker than this. */
+        val stars: Float = 0f,
+        val glowX: Float = 0.74f, val glowY: Float = 0.72f,
+        /** From its edge to its middle. */
+        val sun: IntArray? = null, val sunX: Float = 0f, val sunY: Float = 0f, val sunSize: Float = 0f,
+        val cloud: Sprite? = null,
+    )
+
+    private fun light(time: DayTime) = when (time) {
+        DayTime.MORNING -> Light(
+            sky = colors(0xFF23477A, 0xFF35598F, 0xFF5A6CA3, 0xFF9179AC, 0xFFCC8AA4, 0xFFF3A78E, 0xFFFFD28C),
+            far = colors(0xFF3A5884, 0xFF9A93BC), near = colors(0xFF223D61, 0xFF39597F), grass = colors(0xFF4DBD8B, 0xFF2B8A6E, 0xFF1A5554, 0xFF164A4B),
+            glowX = 0.64f, glowY = 0.62f, sun = colors(0xFFFFC873, 0xFFFFF0B8), sunX = 0.64f, sunY = 0.47f, sunSize = 6f,
+            cloud = cloud(Color(0xFFFFDCCB), Color(0xFFE3A3AC)),
+        )
+        DayTime.DAY -> Light(
+            sky = colors(0xFF1F5C9E, 0xFF2769AE, 0xFF3079BF, 0xFF3F8BCF, 0xFF5AA2DF, 0xFF82BFEC, 0xFFB5DEF7),
+            far = colors(0xFF2C6E8F, 0xFF62A9C3), near = colors(0xFF1D5066, 0xFF2F7384), grass = colors(0xFF6BD66F, 0xFF3FA858, 0xFF2A7E4C, 0xFF246F45),
+            sun = colors(0xFFFFD60A, 0xFFFFF3A6), sunX = 0.88f, sunY = 0.19f, sunSize = 5f,
+            cloud = cloud(Color.White, Color(0xFFBBD9F0)),
+        )
+        DayTime.EVENING -> Light(
+            sky = colors(0xFF2A2350, 0xFF45295F, 0xFF6E3169, 0xFFA23F68, 0xFFD65A5A, 0xFFF58A4E, 0xFFFFC65C),
+            far = colors(0xFF4A2F5E, 0xFFB05A6E), near = colors(0xFF281D42, 0xFF4A2F5E), grass = colors(0xFF3E8F7A, 0xFF2A6960, 0xFF1B3D48, 0xFF17333F),
+            stars = 0.12f, glowX = 0.64f, glowY = 0.66f, sun = colors(0xFFFF9A4A, 0xFFFFE07A), sunX = 0.64f, sunY = 0.52f, sunSize = 8f,
+        )
+        DayTime.NIGHT -> Light(
+            sky = skyRamp, far = colors(0xFF124066, 0xFF3F86AE), near = colors(0xFF0B2744, 0xFF14405F), grass = colors(0xFF1FA38C, 0xFF13705F, 0xFF0C2F3B, 0xFF0A2431),
+            stars = 0.5f,
+        )
+    }
+
+    private fun cloud(top: Color, bottom: Color) = Sprite(
+        """
+        .....www......
+        ...wwwwwww....
+        .wwwwwwwwwwww.
+        wwwwwwwwwwwwww
+        .ssssssssssss.
+        """,
+        mapOf('w' to top, 's' to bottom),
+    )
+
+    /**
+     * The banner scene: a glowing sky, mountains, and the robot about to scan a page. He can be left out, to draw him on
+     * his own. Everything but the main screen shows it at night.
+     */
+    fun scenery(width: Int, height: Int, withRobot: Boolean = true, time: DayTime = DayTime.NIGHT): Scenery {
+        val light = light(time)
+        val ground = height - GROUND
+        val glowX = width * light.glowX
+        val glowY = height * light.glowY
+        val (sunX, sunY) = (width * light.sunX).toInt() to (height * light.sunY).toInt()
+        val far = light.far
+        val near = light.near
+        val grass = light.grass
         val star = colors(0xFFFFFFFF, 0xFF8FE6FF)
 
         val pixels = IntArray(width * height) { i ->
@@ -139,8 +282,10 @@ object PixelArt {
                 }
                 y >= nearTop -> if (y == nearTop) near[1] else near[0]
                 y >= farTop -> if (y <= farTop + 1) far[1] else far[0]
-                glow < 0.5f && noise(x, y) > 988 -> star[noise(y, x) % 2]
-                else -> dithered(glow * 0.95f, x, y, skyRamp)
+                light.sun != null && hypot(x - sunX + 0.5f, y - sunY + 0.5f) < light.sunSize ->
+                    light.sun[if (hypot(x - sunX + 0.5f, y - sunY + 0.5f) < light.sunSize - 1.6f) 1 else 0]
+                glow < light.stars && noise(x, y) > 988 -> star[noise(y, x) % 2]
+                else -> dithered(glow * 0.95f, x, y, light.sky)
             }
         }
 
@@ -153,11 +298,18 @@ object PixelArt {
             }
         }
 
-        val robotX = width - Robot.width - 4
+        val (robotX, robotY) = robotSpot(width, height)
         val pageX = robotX - Page.width - 4
         val pageY = ground + 2 - Page.height
+        light.cloud?.let {
+            stamp(it, (width * 0.50f).toInt(), 3)
+            stamp(it, (width * 0.68f).toInt(), 13)
+        }
         stamp(Page, pageX, pageY)
-        stamp(Robot, robotX, ground + 2 - Robot.height)
-        return Scenery(pixels, width, height, pageX, pageY)
+        if (withRobot) stamp(Robot, robotX, robotY)
+        return Scenery(pixels, width, height, pageX, pageY, robotX, robotY)
     }
+
+    /** How many rows of grass there are. */
+    private const val GROUND = 8
 }

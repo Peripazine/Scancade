@@ -375,7 +375,8 @@ class ExpensesFlowTest : ScreenTest() {
             RuntimeEnvironment.setQualifiers("+$screen")
             RuntimeEnvironment.setFontScale(letters)
             ui.activityRule.scenario.recreate()
-            waitFor("Title") // The list is still where it was before the phone was turned.
+            // The list is still where it was before the phone was turned.
+            waitUntil("the report is back on $where") { shown("Title") || shown("Check what was read") }
             scrollTo("Preview of page 1 of 1")
             waitFor("Preview of page 1 of 1")
             shot("y-$where-1")

@@ -41,6 +41,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -77,7 +78,11 @@ import com.scancade.scanner.imaging.Corners
 import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.imaging.PictureFiles
 import com.scancade.scanner.imaging.fitting
+import com.scancade.scanner.sign.MarkFormat
+import com.scancade.scanner.sign.SavedMark
+import com.scancade.scanner.ui.capture.MarkWidth
 import com.scancade.scanner.ui.capture.CornerEditor
+import com.scancade.scanner.ui.capture.CropTools
 import com.scancade.scanner.ui.capture.SHARP_DIM
 import com.scancade.scanner.imaging.Raster
 import com.scancade.scanner.smart.SensitiveType
@@ -101,11 +106,13 @@ import com.scancade.scanner.ui.pixel.PixelTag
 import com.scancade.scanner.ui.pixel.PixelTopBar
 import com.scancade.scanner.ui.pixel.Px
 import com.scancade.scanner.ui.pixel.pixelPanel
+import com.scancade.scanner.ui.sign.MarkPictures
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.nio.file.Path
 import kotlin.math.min
@@ -118,6 +125,11 @@ class EditorActions(
     val save: (name: String, format: SaveFormat, options: SaveOptions) -> Unit = { _, _, _ -> },
     /** Whether a corner is shown larger while it is dragged. */
     val setZoom: (Boolean) -> Unit = {},
+    val setMarkWidth: (Int) -> Unit = {},
+    /** Asks for one more picture, and hands it on if one is chosen. */
+    val choosePhoto: ((Path) -> Unit) -> Unit = {},
+    /** Saves a signature or stamp as a file of its own. */
+    val downloadMark: (SavedMark, MarkFormat) -> Unit = { _, _ -> },
 )
 
 /** How far saving has got: [done] of [total] pages made. */
@@ -125,27 +137,37 @@ data class Saving(val done: Int, val total: Int)
 
 enum class EditorDialog { SAVE, LEAVE, REMOVE_PAGE }
 
+/** What takes the place of the page and of the other tools while it is used. */
+enum class EditorTool { CROP, OBJECTS, SIGN }
+
 /**
  * The phone's page editing, laid out for a wide window: the pages on the left, the page in the middle,
- * and on the right what the phone offers for it: rotate, crop with the four corners, flatten curved paper,
+ * and on the right what the phone offers for it: rotate, crop along a frame, flatten curved paper,
  * remove the background, and the ten filters. Nothing is written until Save, and then as a new file.
  */
 @Composable
-fun EditorScreen(
+internal fun EditorScreen(
     editor: Editor,
     folder: Path,
     saving: Saving?,
     saveProblem: String?,
     actions: EditorActions,
-    startCropping: Boolean = false,
+    startTool: EditorTool? = null,
     startDialog: EditorDialog? = null,
     /** The paper that is chosen already when the Save window opens, and how the last ID was laid out. */
     usual: SaveOptions = SaveOptions(layout = PageLayout.ID_STACKED),
     /** The paper size of their own that people typed last. */
     ownPaper: PaperSize? = null,
     zoomCorners: Boolean = true,
+    /** How wide objects are marked by hand. */
+    markWidth: Int = MarkWidth.USUAL,
+    /** The saved signatures and stamps; null where there are none. */
+    signatures: MarkPictures? = null,
 ) {
-    var cropping by remember(editor) { mutableStateOf(startCropping) }
+    var tool by remember(editor) { mutableStateOf(startTool) }
+    val cropping = tool == EditorTool.CROP
+    var splitting by remember(editor) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
     var dialog by remember(editor) { mutableStateOf(startDialog) }
     var problem by remember(editor) { mutableStateOf<String?>(null) }
     var blurry by remember(editor) { mutableStateOf(false) }
@@ -175,42 +197,63 @@ fun EditorScreen(
 
     val page = editor.selected
     val busy = saving != null
+    fun split(page: EditPage) {
+        if (splitting) return
+        splitting = true
+        scope.launch {
+            val halves = attempt { editor.halvesOf(page) }
+            splitting = false
+            if (halves == null) problem = "This picture couldn't be split."
+            // Not if it was changed or removed meanwhile.
+            else if (editor.pages.any { it == page }) editor.replace(page.id, halves)
+        }
+    }
     val back = {
-        if (!busy) {
+        if (tool == EditorTool.OBJECTS || tool == EditorTool.SIGN) tool = null
+        else if (!busy) {
             if (editor.changed && editor.pages.isNotEmpty()) dialog = EditorDialog.LEAVE else actions.leave()
         }
     }
     Column(Modifier.fillMaxSize()) {
         PixelTopBar(editor.title, back, busy = busy) {
-            PixelButton("Add pictures", actions.addPictures, icon = PixelIcons.AddPage, kind = ButtonKind.SECONDARY, enabled = !busy && !cropping)
-            PixelIconButton(PixelIcons.Camera, "Add pages with the camera", actions.useCamera, enabled = !busy && !cropping)
+            PixelButton("Add pictures", actions.addPictures, icon = PixelIcons.AddPage, kind = ButtonKind.SECONDARY, enabled = !busy && tool == null)
+            PixelIconButton(PixelIcons.Camera, "Add pages with the camera", actions.useCamera, enabled = !busy && tool == null)
             Spacer(Modifier.width(6.dp))
-            PixelButton("Save", { dialog = EditorDialog.SAVE }, icon = PixelIcons.Check, enabled = !busy && !cropping && editor.pages.isNotEmpty())
+            PixelButton("Save", { dialog = EditorDialog.SAVE }, icon = PixelIcons.Check, enabled = !busy && tool == null && !splitting && editor.pages.isNotEmpty())
         }
         Row(
             Modifier.weight(1f).fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            PageStrip(editor, enabled = !busy && !cropping, Modifier.width(150.dp).fillMaxHeight())
-            Box(Modifier.weight(1f).fillMaxHeight().pixelPanel(fill = Px.Night), contentAlignment = Alignment.Center) {
-                when {
-                    page == null -> NoPages(actions.addPictures)
-                    !page.looked -> Looking()
-                    cropping -> CornerStage(editor, page, zoomCorners)
-                    else -> PreviewStage(editor, page, onProblem = { problem = it }, onBlurry = { blurry = it })
+            // Signing goes on with the next page.
+            PageStrip(editor, enabled = !busy && !splitting && (tool == null || tool == EditorTool.SIGN), Modifier.width(150.dp).fillMaxHeight())
+            if (page != null && page.looked && tool == EditorTool.OBJECTS) {
+                key(page.id) { ObjectTool(editor, page, markWidth, actions.setMarkWidth, actions.choosePhoto) { tool = null } }
+            } else if (page != null && page.looked && tool == EditorTool.SIGN && signatures != null) {
+                SignTool(editor, page, signatures, actions.choosePhoto, actions.downloadMark) { tool = null }
+            } else {
+                Box(Modifier.weight(1f).fillMaxHeight().pixelPanel(fill = Px.Night), contentAlignment = Alignment.Center) {
+                    when {
+                        page == null -> NoPages(actions.addPictures)
+                        !page.looked -> Looking()
+                        cropping -> CornerStage(editor, page, zoomCorners)
+                        else -> PreviewStage(editor, page, onProblem = { problem = it }, onBlurry = { blurry = it })
+                    }
                 }
-            }
-            if (page != null) {
-                ToolPanel(
-                    editor, page, cropping,
-                    problem = problem.takeIf { !cropping },
-                    blurry = blurry && !cropping,
-                    enabled = !busy && page.looked,
-                    onCrop = { cropping = it },
-                    onRemove = { dialog = EditorDialog.REMOVE_PAGE },
-                    zoomCorners, actions.setZoom,
-                    modifier = Modifier.width(336.dp).fillMaxHeight(),
-                )
+                if (page != null) {
+                    ToolPanel(
+                        editor, page, cropping,
+                        problem = problem.takeIf { !cropping },
+                        blurry = blurry && !cropping,
+                        enabled = !busy && page.looked && !splitting,
+                        onTool = { tool = it },
+                        onSplit = { split(page) },
+                        canSign = signatures != null,
+                        onRemove = { dialog = EditorDialog.REMOVE_PAGE },
+                        zoomCorners, actions.setZoom,
+                        modifier = Modifier.width(336.dp).fillMaxHeight(),
+                    )
+                }
             }
         }
     }
@@ -292,7 +335,7 @@ private fun PageStrip(editor: Editor, enabled: Boolean, modifier: Modifier) {
 private fun PageThumb(editor: Editor, page: EditPage, number: Int, selected: Boolean, enabled: Boolean, onClick: () -> Unit) {
     val image by produceState(
         remember(page.id) { editor.cachedRender(page, Editor.THUMB_DIM)?.toImageBitmap() },
-        page.lookKey, page.filter, page.hideBackground, page.looked,
+        page.lookKey, page.filter, page.hideBackground, page.looked, page.marks, page.signedOn,
     ) {
         if (!page.looked) return@produceState
         // Corners move many times a second while dragged: only the last place is drawn.
@@ -345,7 +388,7 @@ private fun PreviewStage(editor: Editor, page: EditPage, onProblem: (String?) ->
     // The page shown goes with its look: the last one stays up while the next is being made.
     val preview by produceState(
         remember(page.id) { editor.cachedRender(page, Editor.PREVIEW_DIM)?.let { page.filter to it.toImageBitmap() } },
-        page.lookKey, page.filter, page.hideBackground,
+        page.lookKey, page.filter, page.hideBackground, page.marks, page.signedOn,
     ) {
         try {
             value = page.filter to withContext(pageWork) { editor.render(page, Editor.PREVIEW_DIM).toImageBitmap() }
@@ -365,12 +408,12 @@ private fun PreviewStage(editor: Editor, page: EditPage, onProblem: (String?) ->
             PixelLoading()
         } else {
             val (filter, picture) = shown
-            Image(picture, "Page with ${filter.label}", Modifier.fillMaxSize(), contentScale = ContentScale.Fit, filterQuality = FilterQuality.High)
+            Image(picture, "Page with ${filter.label}", Modifier.fillMaxSize(), contentScale = ContentScale.Fit, filterQuality = FilterQuality.Medium)
         }
     }
 }
 
-/** The whole picture with the page's four corners on it, to drag. */
+/** The whole picture with the frame that the page is cut out along, to drag. */
 @Composable
 private fun CornerStage(editor: Editor, page: EditPage, zoom: Boolean) {
     val photo by produceState<ImageBitmap?>(null, page.source) {
@@ -388,7 +431,7 @@ private fun CornerStage(editor: Editor, page: EditPage, zoom: Boolean) {
             shown, "The whole picture", page.corners,
             onChange = { corners -> editor.change(page.id) { it.copy(corners = corners) } },
             Modifier.fillMaxSize().padding(28.dp),
-            zoom, sharp, byMouse = true, Modifier.pointerHoverIcon(PointerIcon.Crosshair),
+            page.turns, zoom, sharp, byMouse = true, Modifier.pointerHoverIcon(PointerIcon.Crosshair),
         )
     }
 }
@@ -403,12 +446,16 @@ private fun ToolPanel(
     problem: String?,
     blurry: Boolean,
     enabled: Boolean,
-    onCrop: (Boolean) -> Unit,
+    onTool: (EditorTool?) -> Unit,
+    onSplit: () -> Unit,
+    canSign: Boolean,
     onRemove: () -> Unit,
     zoomCorners: Boolean,
     setZoom: (Boolean) -> Unit,
     modifier: Modifier,
 ) {
+    /** The corners are somewhere else now, so nobody knows of a fold beside them. */
+    fun unfolded(change: (EditPage) -> EditPage) = editor.change(page.id) { change(it).copy(foldAt = null) }
     val look by produceState(
         remember(page.lookKey) { editor.cachedLook(page)?.let { page.lookKey to it } },
         page.lookKey, cropping, page.looked,
@@ -418,6 +465,30 @@ private fun ToolPanel(
     val searched = look?.takeIf { it.first == page.lookKey }?.second
     val index = editor.pages.indexOfFirst { it.id == page.id }
     val scroll = rememberScrollState()
+    val scope = rememberCoroutineScope()
+    /** Where Auto crop found the page; whether it is looking, and whether it saw none. */
+    var found by remember(page.id) { mutableStateOf<Corners?>(null) }
+    var seeking by remember(page.id) { mutableStateOf(false) }
+    var unseen by remember(page.id, page.corners) { mutableStateOf(false) }
+    fun cropByItself() {
+        page.half?.let { (corners, fold) ->
+            // In the picture there are both pages of the book, but only one of them is meant.
+            editor.change(page.id) { it.copy(corners = corners, foldAt = fold) }
+            return
+        }
+        if (seeking) return
+        seeking = true
+        scope.launch {
+            val seen = attempt { editor.seeCorners(page) }
+            seeking = false
+            if (seen == null) {
+                unseen = true
+                return@launch
+            }
+            found = seen
+            unfolded { it.copy(corners = seen, hideBackground = it.hideBackground || !it.earlier) }
+        }
+    }
     Box(modifier) {
         Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(end = 10.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             PixelPanel(spacing = 4.dp) {
@@ -428,24 +499,50 @@ private fun ToolPanel(
             if (cropping) {
                 PixelPanel(border = Px.Yellow) {
                     Text(
-                        if (page.earlier) "Drag the yellow corners to trim the page." else "Drag the yellow corners onto the page.",
+                        if (page.earlier) "Drag a corner or a side to trim the page." else "Drag the corners and sides onto the page.",
                         style = MaterialTheme.typography.bodyLarge,
                     )
                     Text("The file it came from is not changed.", style = MaterialTheme.typography.bodySmall, color = Px.Teal)
-                    PixelSwitchRow("Zoom in on corners", "Shows a corner larger while you drag it", zoomCorners, setZoom)
-                    PixelButton("Whole picture", { editor.change(page.id) { it.copy(corners = Corners.WHOLE) } }, Modifier.fillMaxWidth(), kind = ButtonKind.SECONDARY)
-                    if (!page.earlier) {
-                        PixelButton("Find page", { editor.change(page.id) { it.copy(looked = false, hideBackground = true) } }, Modifier.fillMaxWidth(), kind = ButtonKind.SECONDARY)
+                    val usable = enabled && !seeking
+                    Row(Modifier.fillMaxWidth()) {
+                        CropTools(
+                            onTurn = { by -> editor.change(page.id) { it.copy(turns = (it.turns + by).mod(4)) } },
+                            onAuto = ::cropByItself,
+                            isAuto = page.corners == (page.half?.first ?: found),
+                            onAll = { unfolded { it.copy(corners = Corners.WHOLE) } },
+                            isAll = page.corners == Corners.WHOLE,
+                            enabled = usable,
+                            each = if (usable) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier,
+                        )
                     }
-                    PixelButton("Done", { onCrop(false) }, Modifier.fillMaxWidth(), icon = PixelIcons.Check, enabled = page.corners.isUsable())
+                    if (unseen) Text(
+                        if (page.earlier) "Nothing to crop was found around this page. You can still drag the frame." else "No page was found. Drag the frame onto it.",
+                        style = MaterialTheme.typography.bodySmall, color = Px.Yellow,
+                    )
+                    PixelSwitchRow("Zoom", "Shows what you drag larger", zoomCorners, setZoom)
+                    PixelButton("Done", { onTool(null) }, Modifier.fillMaxWidth(), icon = PixelIcons.Check, enabled = usable && page.corners.isUsable())
+                    if (canSign) PixelButton(
+                        "Sign or stamp it", { onTool(EditorTool.SIGN) }, Modifier.fillMaxWidth(),
+                        icon = PixelIcons.Sign, kind = ButtonKind.SECONDARY, enabled = usable && page.corners.isUsable(),
+                    )
                 }
             } else {
                 PixelPanel(padding = PaddingValues(horizontal = 6.dp, vertical = 4.dp), spacing = 0.dp) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                        DeckItem(PixelIcons.Rotate, "Rotate", { editor.change(page.id) { it.copy(turns = (it.turns + 1) % 4) } }, enabled = enabled)
-                        DeckItem(PixelIcons.Crop, "Crop", { onCrop(true) }, enabled = enabled)
-                        DeckItem(PixelIcons.Trash, "Remove", onRemove, enabled = enabled, tint = Px.Coral)
+                    val each = Modifier.weight(1f).then(if (enabled) Modifier.pointerHoverIcon(PointerIcon.Hand) else Modifier)
+                    Row(Modifier.fillMaxWidth()) {
+                        DeckItem(PixelIcons.Rotate, "Rotate", { editor.change(page.id) { it.copy(turns = (it.turns + 1) % 4) } }, each, enabled = enabled)
+                        DeckItem(PixelIcons.Crop, "Crop", { onTool(EditorTool.CROP) }, each, enabled = enabled)
+                        DeckItem(PixelIcons.Sign, "Sign", { onTool(EditorTool.SIGN) }, each, enabled = enabled && canSign)
                     }
+                    Row(Modifier.fillMaxWidth()) {
+                        DeckItem(PixelIcons.Eraser, "Objects", { onTool(EditorTool.OBJECTS) }, each, enabled = enabled)
+                        if (page.both == null) DeckItem(PixelIcons.Book, "Split book", onSplit, each, enabled = enabled)
+                        else DeckItem(PixelIcons.Book, "Join pages", { editor.rejoin(page) }, each, enabled = enabled)
+                        DeckItem(PixelIcons.Trash, "Remove page", onRemove, each, enabled = enabled, tint = Px.Coral)
+                    }
+                }
+                if (page.before != null) {
+                    PixelButton("Put the objects back", { editor.putObjectsBack(page.id) }, Modifier.fillMaxWidth(), icon = PixelIcons.Undo, kind = ButtonKind.SECONDARY, enabled = enabled)
                 }
                 PixelPanel {
                     val showing = searched?.edges != null

@@ -10,7 +10,16 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 
 /** A point on a picture, as a fraction of its width and height. */
-data class Spot(val x: Float, val y: Float)
+data class Spot(val x: Float, val y: Float) {
+
+    /** The same place once the picture was turned to the right, [quarters] times. */
+    fun onTurned(quarters: Int): Spot = when (quarters.mod(4)) {
+        1 -> Spot(1 - y, x)
+        2 -> Spot(1 - x, 1 - y)
+        3 -> Spot(y, 1 - x)
+        else -> this
+    }
+}
 
 /** Where the four corners of a page are in a photo. Plain Kotlin, so it can be unit-tested. */
 data class Corners(val topLeft: Spot, val topRight: Spot, val bottomRight: Spot, val bottomLeft: Spot) {
@@ -23,9 +32,55 @@ data class Corners(val topLeft: Spot, val topRight: Spot, val bottomRight: Spot,
     /** The same corners with the page turned to the right, [quarters] times. */
     fun turned(quarters: Int = 1): Corners = of(List(4) { list[(it - quarters).mod(4)] })
 
-    /** The corner closest to a touch, measured on a picture shown at [w] x [h]. */
-    fun nearest(touch: Spot, w: Float, h: Float): Int =
-        list.indices.minBy { hypot((list[it].x - touch.x) * w, (list[it].y - touch.y) * h) }
+    /** Where the corners are once the picture itself was turned to the right, [quarters] times. Each keeps its number. */
+    fun onTurned(quarters: Int): Corners = of(list.map { it.onTurned(quarters) })
+
+    /**
+     * One side moved as a whole, on a picture shown at [w] x [h]: the one from corner [side] to the next, by as much of
+     * ([dx], [dy]) as leads straight away from it. Its two corners slide along the sides next to it, so those stay where
+     * they are, even on a page seen at an angle. It stops at the edge of the picture, and before it reaches the other side.
+     */
+    fun sideMoved(side: Int, dx: Float, dy: Float, w: Float, h: Float): Corners {
+        val (first, second) = side to (side + 1) % 4
+        fun at(i: Int) = list[i].let { it.x * w to it.y * h }
+        val (ax, ay) = at(first)
+        val (bx, by) = at(second)
+        val long = hypot(bx - ax, by - ay)
+        if (long < 1f) return this
+        // Straight away from the side.
+        val (nx, ny) = -(by - ay) / long to (bx - ax) / long
+        val far = dx * nx + dy * ny
+
+        /** The way of one corner for each step the side goes. */
+        fun way(x: Float, y: Float, beside: Int): Pair<Float, Float> {
+            val (ox, oy) = at(beside)
+            val far1 = hypot(x - ox, y - oy)
+            val straight = if (far1 < 1f) 0f else ((x - ox) * nx + (y - oy) * ny) / far1
+            // Along a side that hardly leads away from this one the corner would shoot off.
+            if (abs(straight) < 0.35f) return nx to ny
+            return (x - ox) / far1 / straight to (y - oy) / far1 / straight
+        }
+        val (awx, awy) = way(ax, ay, (side + 3) % 4)
+        val (bwx, bwy) = way(bx, by, (side + 2) % 4)
+        fun by(share: Float): Corners {
+            val s = far * share
+            val a = Spot(((ax + awx * s) / w).coerceIn(0f, 1f), ((ay + awy * s) / h).coerceIn(0f, 1f))
+            val b = Spot(((bx + bwx * s) / w).coerceIn(0f, 1f), ((by + bwy * s) / h).coerceIn(0f, 1f))
+            return of(list.toMutableList().also { it[first] = a; it[second] = b })
+        }
+        /** How far the side is from the two corners across from it, at the least. */
+        fun Corners.room() = list.let { l ->
+            listOf(first to (side + 3) % 4, second to (side + 2) % 4).minOf { (i, j) -> hypot((l[i].x - l[j].x) * w, (l[i].y - l[j].y) * h) }
+        }
+        val whole = by(1f)
+        if (!isUsable()) return whole
+        val least = min(room(), LEAST_ROOM * max(w, h))
+        fun Corners.isFine() = isUsable() && room() >= least
+        if (whole.isFine()) return whole
+        var (fine, not) = 0f to 1f
+        repeat(14) { ((fine + not) / 2).let { if (by(it).isFine()) fine = it else not = it } }
+        return by(fine)
+    }
 
     /** False when sides cross or the shape is squashed flat: there would be nothing sensible to cut out. */
     fun isUsable(): Boolean = list.indices.all { i ->
@@ -100,6 +155,9 @@ data class Corners(val topLeft: Spot, val topRight: Spot, val bottomRight: Spot,
     companion object {
         /** How much taller than wide: A4, letter, legal, long bond paper (folio), and cards. */
         private val PAPER_SHAPES = listOf(1.4142f, 11 / 8.5f, 14 / 8.5f, 13 / 8.5f, CARD_SHAPE)
+
+        /** How close a side can be moved to the one across from it, as a share of the picture. */
+        private const val LEAST_ROOM = 0.05f
 
         /** The photo from edge to edge. */
         val WHOLE = Corners(Spot(0f, 0f), Spot(1f, 0f), Spot(1f, 1f), Spot(0f, 1f))

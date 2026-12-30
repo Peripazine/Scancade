@@ -42,6 +42,8 @@ import com.scancade.scanner.ui.pixel.Px
 import com.scancade.scanner.ui.pixel.pixelsToImage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlin.math.min
 
@@ -61,10 +63,20 @@ internal class SheetBench(private val open: (String) -> SheetPhoto) {
     var looking by mutableStateOf<String?>(null)
         private set
     val thumbs = mutableStateMapOf<String, ImageBitmap>()
+    /** Two screens that show the sheet follow each other: the second one goes on when the first one has let go. */
+    private val turn = Mutex()
     private val smalls = HashMap<String, Pixels>()
 
+    /** Whether all these [photos] have been looked at. */
+    fun knows(photos: List<String>): Boolean = looking == null && photos.all { it in sheet.names }
+
+    /** A photo in small, once it has been looked at. */
+    fun small(name: String): Pixels? = smalls[name]
+
     /** Brings the sheet up to date with [photos], and returns those that can't be read. It can be stopped at any time and called again. */
-    suspend fun update(photos: List<String>): List<String> {
+    suspend fun update(photos: List<String>): List<String> = turn.withLock { catchUp(photos) }
+
+    private suspend fun catchUp(photos: List<String>): List<String> {
         val unreadable = ArrayList<String>()
         try {
             val gone = sheet.names - photos.toSet()

@@ -38,11 +38,12 @@ class SharedCodeTest {
             "BlackWhite", "Corners", "EvenLight", "FocusFixer", "MagicColor", "MoreFilters", "PageBend", "PageEdges",
             "PageFilters", "PageFinder", "PageLines", "PageSigns", "PageTones", "PaperColour", "ScreenSmoother", "SmoothGrid", "TextLines",
             "LargeSheet", "SheetJoiner", "SheetPainter", "SheetPiece",
+            "BookFold", "PageMask", "PaperField", "ObjectFinder", "PageRepair", "PageGuess", "SeamCut", "PageThings", "PageShade", "PageRules", "PageAreas", "PageStamps", "CutWords",
         )
         shared.forEach { same("imaging/$it.kt", "src/main/kotlin/com/scancade/scanner/imaging/$it.kt") }
         // The others in the phone's imaging folder open and save its pictures, which the desktop does in its own way.
         val phoneOnly = File(phoneCode, "imaging").listFiles()!!.map { it.name.removeSuffix(".kt") }.toSet() - shared.toSet()
-        assertEquals(setOf("ImageProcessor", "SheetWork"), phoneOnly, "the phone has new picture code that the desktop doesn't have yet")
+        assertEquals(setOf("ImageProcessor", "SheetWork", "BookWork", "ObjectWork", "SignWork"), phoneOnly, "the phone has new picture code that the desktop doesn't have yet")
     }
 
     @Test
@@ -50,8 +51,9 @@ class SharedCodeTest {
         val shared = listOf(
             "data/DocCategory", "export/JpegResolution", "export/PageLayouts", "export/Placement", "idphoto/PhotoFrame", "idphoto/SheetPlan",
             "smart/Dates", "smart/DocAnalyzer", "smart/Headings", "smart/Misreading", "smart/Readings", "smart/SensitiveDataDetector", "smart/TextLayout", "smart/TitleFixer", "smart/WordList", "smart/Words",
-            "ui/capture/CornerEditor", "ui/capture/PageOutline", "ui/capture/PageWatcher", "ui/capture/SheetBench", "ui/idphoto/FrameDrawing", "ui/idphoto/SheetViews",
-            "ui/layout/EvenRows", "ui/layout/PaperSizeDialog", "ui/layout/PaperView", "ui/layout/PlacementEditor", "data/ListOrder", "ui/pixel/Moving", "ui/pixel/PixelArt", "ui/pixel/PixelCalendar",
+            "ui/capture/CornerEditor", "ui/capture/CropTools", "ui/capture/PageOutline", "ui/capture/PageWatcher", "ui/capture/SheetBench", "ui/idphoto/FrameDrawing", "ui/idphoto/SheetViews",
+            "ui/capture/MaskEditor", "ui/capture/MarkWidth", "ui/capture/CompletedWords", "sign/PlacedMark", "sign/Pen", "sign/InkPicker", "sign/Stamp", "sign/MarkShelf", "sign/MarkFormat", "ui/sign/MarkPlacer", "ui/sign/SignaturePad", "ui/sign/MarkViews",
+            "ui/layout/EvenRows", "ui/layout/PaperSizeDialog", "ui/layout/PaperView", "ui/layout/PlacementEditor", "data/ListOrder", "ui/pixel/Moving", "ui/pixel/PixelArt", "ui/pixel/Cade", "ui/pixel/DayTime", "ui/pixel/PixelCalendar",
         )
         shared.forEach { same("$it.kt", "src/main/kotlin/com/scancade/scanner/$it.kt") }
     }

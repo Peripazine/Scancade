@@ -24,6 +24,10 @@ import com.scancade.scanner.desktop.ui.ReceiveActions
 import com.scancade.scanner.desktop.ui.ReceiveScreen
 import com.scancade.scanner.desktop.ui.Saving
 import com.scancade.scanner.imaging.ImageProcessor
+import com.scancade.scanner.imaging.SignWork
+import com.scancade.scanner.sign.MarkShelf
+import com.scancade.scanner.ui.sign.MarkPictures
+import com.scancade.scanner.ui.theme.ReportLetters
 import com.scancade.scanner.ui.theme.ScancadeTheme
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -31,6 +35,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
@@ -100,19 +105,20 @@ class EditorScreensTest {
     @Test
     fun importedPhotos() {
         val editor = imported()
-        shoot("13-editor-photos") { EditorScreen(editor, shown, null, null, EditorActions()) }
+        val signatures = MarkPictures(MarkShelf(File(shown.toFile(), "signatures")), { ReportLetters }, SignWork::read)
+        shoot("13-editor-photos") { EditorScreen(editor, shown, null, null, EditorActions(), signatures = signatures) }
         ScreenRender.save(ScreenRender.render(1f, 1588, 1100, settled = { false }, settleMs = 1_500) {
             ScancadeTheme { EditorScreen(editor, shown, null, null, EditorActions()) }
         }, "13d-editor-large-window")
         val whole = imported(fromCamera = false)
         shoot("13b-editor-whole-pictures") { EditorScreen(whole, shown, null, null, EditorActions()) }
-        shoot("13c-editor-whole-crop") { EditorScreen(whole, shown, null, null, EditorActions(), startCropping = true) }
+        shoot("13c-editor-whole-crop") { EditorScreen(whole, shown, null, null, EditorActions(), startTool = com.scancade.scanner.desktop.ui.EditorTool.CROP) }
     }
 
     @Test
     fun movingTheCorners() {
         val editor = imported()
-        shoot("14-editor-crop") { EditorScreen(editor, shown, null, null, EditorActions(), startCropping = true) }
+        shoot("14-editor-crop") { EditorScreen(editor, shown, null, null, EditorActions(), startTool = com.scancade.scanner.desktop.ui.EditorTool.CROP) }
     }
 
     @Test

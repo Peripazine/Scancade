@@ -89,6 +89,7 @@ import com.scancade.scanner.desktop.HistoryOrder
 import com.scancade.scanner.desktop.entriesOf
 import com.scancade.scanner.desktop.id
 import com.scancade.scanner.ui.pixel.ButtonKind
+import com.scancade.scanner.ui.pixel.DayTime
 import com.scancade.scanner.ui.pixel.PixelArt
 import com.scancade.scanner.ui.pixel.PixelButton
 import com.scancade.scanner.ui.pixel.PixelDeck
@@ -107,6 +108,7 @@ import com.scancade.scanner.ui.pixel.PixelTag
 import com.scancade.scanner.ui.pixel.PrizeTag
 import com.scancade.scanner.ui.pixel.Px
 import com.scancade.scanner.ui.pixel.ScanScene
+import com.scancade.scanner.ui.pixel.greetingAt
 import com.scancade.scanner.ui.pixel.SectionTitle
 import com.scancade.scanner.ui.pixel.Sprite
 import com.scancade.scanner.ui.pixel.Mover
@@ -158,6 +160,7 @@ class ReceiveActions(
     val openExpenses: () -> Unit = {},
     /** Several photos of one poster or plan, joined into one picture. */
     val openSheet: () -> Unit = {},
+    val openSignatures: () -> Unit = {},
     /** A received picture or PDF, into the editor; the edited pages are saved as a new file. */
     val editFile: (ReceivedFile) -> Unit = {},
     /** Whether a file is something the editor can open. */
@@ -335,12 +338,7 @@ private fun HomeBar(now: LocalDateTime, actions: ReceiveActions) {
     ) {
         Box(Modifier.pixelPanel(border = Px.Yellow).padding(6.dp)) { PixelPicture(PixelArt.Robot, 36.dp) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            val greeting = when (now.hour) {
-                in 5..11 -> "Good morning"
-                in 12..17 -> "Good afternoon"
-                else -> "Good evening"
-            }
-            Text(greeting, style = MaterialTheme.typography.bodySmall, color = Px.Muted)
+            Text(greetingAt(now.hour), style = MaterialTheme.typography.bodySmall, color = Px.Muted)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Scancade", Modifier.semantics { heading() }, style = MaterialTheme.typography.headlineMedium)
                 PixelTag("Desktop", icon = PixelIcons.Computer, accent = Px.Cyan)
@@ -395,7 +393,7 @@ private fun NewPages(room: Dp, actions: ReceiveActions) {
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             @Composable
             fun RowScope.button(name: String, hint: String, icon: Sprite, high: Dp = each, onClick: () -> Unit) =
-                PixelButton(name, onClick, Modifier.weight(1f).height(high), icon = icon, kind = ButtonKind.SECONDARY, hint = hint.takeIf { high >= LargeButton })
+                PixelButton(name, onClick, Modifier.weight(1f).height(high), icon = icon, kind = ButtonKind.SECONDARY, hint = hint.takeIf { high >= LargeButton }, beside = 6.dp)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 button("Import", "Pictures, PDFs", PixelIcons.Photos, onClick = actions.importPictures)
                 button("Camera", "Use a webcam", PixelIcons.Camera, onClick = actions.openCamera)
@@ -404,7 +402,10 @@ private fun NewPages(room: Dp, actions: ReceiveActions) {
                 button("IDs", "Cards, photos", PixelIcons.IdCard, onClick = actions.openIds)
                 button("Expenses", "Make a report", PixelIcons.Receipt, onClick = actions.openExpenses)
             }
-            Row { button("Large sheet", "Join photos of a poster or plan", PixelIcons.Parts, last, actions.openSheet) }
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                button("Large sheet", "Posters, maps", PixelIcons.Parts, last, actions.openSheet)
+                button("Signatures", "And stamps", PixelIcons.Sign, last, actions.openSignatures)
+            }
         }
         if (withDropPlace) DropPlace(Modifier.fillMaxWidth().weight(1f), room - each * 2 - last - 32.dp, actions.importPictures)
     }
@@ -545,7 +546,7 @@ private fun StatusBanner(status: Status, activity: Activity, received: List<Rece
     val offline = activity == Activity.Waiting && status !is Status.Ready
     PixelPanel(padding = PaddingValues(2.dp), spacing = 0.dp, border = if (offline) Px.Coral else bannerBorder(activity)) {
         Box(Modifier.fillMaxWidth().height(176.dp)) {
-            ScanScene()
+            ScanScene(DayTime.at(now.hour))
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val (tag, icon, accent) = when {
                     status is Status.Starting && offline -> Triple("Starting", PixelIcons.Wifi, Px.Cyan)

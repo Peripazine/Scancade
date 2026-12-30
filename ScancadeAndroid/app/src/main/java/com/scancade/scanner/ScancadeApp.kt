@@ -17,6 +17,7 @@ import com.scancade.scanner.ocr.TextReader
 import com.scancade.scanner.reminders.Notifications
 import com.scancade.scanner.reminders.ReminderAlarms
 import com.scancade.scanner.reminders.ReminderScheduler
+import com.scancade.scanner.sign.MarkShelf
 import com.scancade.scanner.smart.WordList
 import com.scancade.scanner.transfer.TransferClient
 import com.scancade.scanner.ui.capture.CameraOpener
@@ -29,6 +30,7 @@ import kotlinx.coroutines.SupervisorJob
 import java.io.File
 import java.io.InputStream
 import java.lang.ref.SoftReference
+import java.time.LocalTime
 import java.security.PublicKey
 import kotlin.concurrent.thread
 
@@ -47,7 +49,7 @@ open class ScancadeApp : Application() {
     protected open fun createContainer() = AppContainer(this)
 }
 
-/** The words Smart naming knows. They are let go of when the phone runs short of memory, and read again when needed. */
+/** The words Smart naming knows, and that cut words are completed with. They are let go of when the phone runs short of memory, and read again when needed. */
 private class Words(private val context: Context) {
     private var kept = SoftReference<WordList>(null)
 
@@ -67,14 +69,19 @@ class AppContainer(
     openUpdate: (String) -> InputStream = { Updates.open(it).inputStream },
     updateKey: () -> PublicKey = UpdateDownload::releaseKey,
     val downloads: PhoneDownloads = PhoneDownloads(context),
+    /** The hour the phone's clock shows. */
+    val hourNow: () -> Int = { LocalTime.now().hour },
 ) {
     val database: ScancadeDatabase = ScancadeDatabase.create(context)
     val files = FileStore(context)
     val settings = Settings(context)
-    val repository = DocumentRepository(database.dao(), files, settings, reader, alarms, Words(context)::get)
+    /** The words Scancade knows. Slow the first time. */
+    val words: () -> WordList = Words(context)::get
+    val repository = DocumentRepository(database.dao(), files, settings, reader, alarms, words)
     val exporter = Exporter(files, reader)
     val sheetMaker = SheetMaker(files)
     val reportMaker = ReportMaker(files, context.resources)
+    val shelf = MarkShelf(File(context.filesDir, "signatures"))
     val transfer = TransferClient()
     val version: String = context.packageManager.getPackageInfo(context.packageName, 0).versionName ?: "0"
     val updates = Updates(

@@ -12,6 +12,7 @@ import com.google.zxing.DecodeHintType
 import com.google.zxing.MultiFormatReader
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer
+import java.awt.RenderingHints
 import java.awt.image.BufferedImage
 import java.io.File
 import javax.imageio.ImageIO
@@ -73,14 +74,18 @@ object ScreenRender {
     /**
      * Reads the QR code as a phone camera would: pointed at the code, so it fills much of the view.
      * (Across the whole window, the small QR-shaped icon beside "Scan to send" can distract ZXing.)
+     * About 3 in 100 codes can't be read when they are seen perfectly straight. No camera sees them so, and turned a
+     * little they are all read.
      */
     fun readQr(image: BufferedImage): String {
         val side = (minOf(image.width, image.height) * 0.55).toInt()
         val step = side / 4
         val views = sequence {
             yield(image)
-            for (y in 0..(image.height - side) step step) for (x in 0..(image.width - side) step step) {
-                yield(image.getSubimage(x, y, side, side))
+            for (degrees in listOf(0.0, 4.0, -7.0, 11.0)) {
+                for (y in 0..(image.height - side) step step) for (x in 0..(image.width - side) step step) {
+                    yield(turned(image.getSubimage(x, y, side, side), degrees))
+                }
             }
         }
         var last: Exception? = null
@@ -92,6 +97,17 @@ object ScreenRender {
             }
         }
         throw AssertionError("no QR code found", last)
+    }
+
+    private fun turned(image: BufferedImage, degrees: Double): BufferedImage {
+        if (degrees == 0.0) return image
+        val turned = BufferedImage(image.width, image.height, BufferedImage.TYPE_INT_RGB)
+        val canvas = turned.createGraphics()
+        canvas.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+        canvas.rotate(Math.toRadians(degrees), image.width / 2.0, image.height / 2.0)
+        canvas.drawImage(image, 0, 0, null)
+        canvas.dispose()
+        return turned
     }
 
     private fun decode(image: BufferedImage): String {

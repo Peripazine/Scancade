@@ -16,8 +16,11 @@ class FileStore(private val context: Context) {
     private val exports = File(context.cacheDir, "exports")
     private val camera = File(context.cacheDir, "camera")
 
-    fun newPageFile(documentId: Long, suffix: String): File =
-        File(File(root, documentId.toString()).apply { mkdirs() }, "${UUID.randomUUID()}_$suffix.jpg")
+    fun newPageFile(documentId: Long, suffix: String, ending: String = "jpg"): File =
+        File(folderOf(documentId).apply { mkdirs() }, "${UUID.randomUUID()}_$suffix.$ending")
+
+    /** Where the pages of a document are, and the signatures on them. */
+    fun folderOf(documentId: Long) = File(root, documentId.toString())
 
     /** Copies a scanned page in completely, or leaves nothing behind and throws. */
     fun copyIn(uri: Uri, dest: File) {
@@ -41,8 +44,12 @@ class FileStore(private val context: Context) {
      * removed, so a document the user deletes is really gone. Pictures outside our cache are not touched.
      */
     fun discardScannerCopy(uri: Uri) {
-        if (uri.scheme != "file") return
-        val file = File(uri.path ?: return).canonicalFile
+        if (uri.scheme == "file") uri.path?.let(::discardCopy)
+    }
+
+    /** The same for a [path]. */
+    fun discardCopy(path: String) {
+        val file = File(path).canonicalFile
         if (file.startsWith(context.cacheDir.canonicalFile)) file.delete()
     }
 
@@ -65,6 +72,9 @@ class FileStore(private val context: Context) {
 
     /** Where the phone's camera app puts a photo for us, and where the page cut out of it waits to be saved. */
     fun newCameraFile(): File = File(camera.apply { mkdirs() }, "${UUID.randomUUID()}.jpg")
+
+    /** Whether there is still room for a good number of photos. */
+    fun hasRoom(): Boolean = camera.apply { mkdirs() }.usableSpace > 300_000_000
 
     /** Clears shared copies after an hour, and pages left by cancelled scans after a day. */
     fun purgeTemporary(now: Long = System.currentTimeMillis()) {

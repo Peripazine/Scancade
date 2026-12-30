@@ -19,15 +19,20 @@ No account, no server, no ads, no watermark.
 | Take the photo in full size, then crop (corners are found for you, also the round ones of an ID), straighten, turn upright by itself, and pick a filter with a live preview | `ui/capture` + `imaging/PageFinder`; the text on a page tells which way up it goes |
 | Pages come out like flat paper: in their real proportions (A4, letter, long bond and cards exactly) however the phone was tilted, and curved paper is flattened; *Flatten page* switches that off | `imaging/PageBend` works out the shape from the corners, the camera's focal length, the curve of the paper's sides and its lines of text (`imaging/TextLines`) |
 | Remove background: hides what shows around curled, torn or crooked paper and the round corners of cards, on new scans and (with *Edit*) on saved ones; it can be switched off again | `imaging/PageEdges` follows the background's colour inwards from around the page. It divides the page into areas of one colour first, so print that touches the background is told apart from it as a whole; fingers are found by their colour and shape. The page as scanned is always kept |
-| A corner is shown three times larger while it is moved; a button switches that off | `ui/capture/CornerEditor`, the same file in the desktop app |
+| Crop: a frame whose corners and whole sides can be dragged, on the photo turned as you like; Auto crop finds the page again, All takes the whole photo. What is dragged is shown three times larger; a button switches that off | `ui/capture/CornerEditor` and `CropTools`, the same files in the desktop app; `imaging/Corners.sideMoved` lets a side slide along those beside it, so they stay on the page's edges |
 | Large sheets: up to 20 overlapping photos of a poster, plan or drawing become one page | `imaging/SheetPiece` finds marks in each photo, `SheetJoiner` compares them and works out where each photo lies, `SheetPainter` joins them at full size, one photo in memory at a time; `ui/capture/LargeSheetScreen` |
+| Guided sweep: the camera is moved over the large sheet and takes the photos by itself | `ui/capture/SweepWatcher` compares small pictures to know where the phone is and when a photo is due: once half of the picture is new and it is held still. Lines of text look alike everywhere, so a place only counts if it stands out from those beside it; `SweepCameraScreen`, `SweepGuide` (the colour over the sheet and the map) |
+| Books: a photo of each pair of pages, cut at the fold and flattened, up to 100 photos; with Auto (off at first) the photo is taken as soon as they lie still | `ui/capture/BookCameraScreen` and `BookGuide` (the frame), `BookWatcher` first finds out how the camera itself moved, and then tells a turned page from a shaking phone, a hand or a page that is only being lifted, `imaging/BookFold` finds the fold and the curve of both pages, `BookWork` cuts them out, `BookBench` does that while the next photos are taken; what is done is noted beside each photo, so nothing is lost if Android closes the app |
+| Hold the phone upright or sideways in every camera, also when the screen is locked | `ui/capture/HeldPhone` (`Leaning` tells it from the pull of the earth): the screen stays as it is, while icons, words and the photo turn |
+| Remove objects from a page; words that were cut off are completed, and what was hidden completely comes only from a second photo | `imaging/PaperField` knows the bare paper, `ObjectFinder` what doesn't belong to it, `PageRepair` takes the part from the second photo (found with `SheetPiece`), or else `PageGuess` works out how the page goes on: it moves other pieces of the page there, joined along the seams that show least (`SeamCut`), and leaves letters out. `PageShade` takes the object's shadow away, `PageAreas` and `PageRules` continue colours and lines, `PageStamps` keeps letters that were painted over, and `CutWords` completes words, see [below](#completing-cut-words); `ui/capture/ObjectScreen`, `MaskEditor`, `MarkWidth`, `CompletedWords` |
+| Sign and stamp, right after Crop or on a saved page: saved signatures (drawn or from a photo) and stamps, moved, resized and turned on the page, and taken off again later | `sign/` (`MarkShelf` keeps them, `InkPicker` lifts ink off paper, `Stamp` draws stamps, `MarkPainter` puts them on the page), `ui/sign/` (`SignDesk` has the tools for both places); the page without them is always kept |
 | Import photos taken earlier and turn them into scans the same way | Android photo picker |
 | Optional auto capture (off by default, under Settings) | ML Kit Document Scanner (Google Play services) |
 | Multi-page documents, add pages later, reorder, delete | Document screen (long-press a page) |
 | Filters: Original, Magic color, No shadows, Lighten, Sharpen, Grayscale, B&W, Warm paper, Invert, Pixel art | `imaging/`: Magic color measures the paper's colour and light across the page, so warm lamps and shadows turn into white paper |
 | IDs and cards keep their own colours; photos of a screen lose their stripes, and dark pages stay readable | `imaging/PageTones` tells cards and dark pages from white paper, `imaging/ScreenSmoother` takes out the stripes, `imaging/PageFilters` puts the steps together |
 | Reduces the blur of photos that are a little out of focus, and says so before you save | `imaging/FocusFixer` measures how wide the sharpest edges are; sharp pages are left alone, and strong blur can't be undone |
-| Edit a saved page later: change the filter, remove the background, flatten curved paper, move the corners (Corners button); leaving with changes asks whether to save them | `PageScreen` opens `CropScreen` on the page as saved; `DocumentRepository.reshape` cuts it again only when the corners or the bend changed (the full camera photo isn't kept, so what is cut off stays cut off) |
+| Edit a saved page later: change the filter, remove the background, flatten curved paper, trim or turn it (Crop button); leaving with changes asks whether to save them | `PageScreen` opens `CropScreen` on the page as saved; `DocumentRepository.reshape` cuts it again only when the corners or the bend changed (the full camera photo isn't kept, so what is cut off stays cut off) |
 | The scans as large pictures or as a list; hold one to select several, then set their type or delete them, or rename one or see its properties | `LibraryScreen` |
 | Sorting the scans by name or date, or by dragging them into an order of one's own, in every type | `ScanOrder`, `ListOrder`, `Moving` |
 | OCR text: copy, share | ML Kit Text Recognition, bundled model, works offline |
@@ -178,6 +183,7 @@ app/src/main/java/com/scancade/scanner/
   imaging/     Filters, finding and cutting out the page, rotation, decoding
   ocr/         ML Kit text recognition wrapper
   smart/       DocAnalyzer (type, name, totals), Dates (what each date is, and corrections), TitleFixer (misread words), SensitiveDataDetector   <- pure Kotlin
+  sign/        Signatures and stamps: keeping, drawing, lifting ink off a photo, painting   <- pure Kotlin, also in the desktop app
   export/      JpegPdfWriter (searchable PDF), PaperSize, Exporter (redaction, JPG/PNG/TXT), ReportMaker, sharing
   expenses/    Expense reports: adding up, ReportPages (the pages), PixelPdf, ReportWorkbook (Excel)   <- pure Kotlin, also in the desktop app
   idphoto/     ID photos: sizes and sheet layout, framing, finding the face, making the files
@@ -189,7 +195,7 @@ app/src/main/java/com/scancade/scanner/
 docs/TRANSFER_PROTOCOL.md       phone <-> desktop protocol, v1
 tools/desktop-receiver/         reference desktop receiver (Python)
 tools/SignRelease.java          signs a release: the phone app, and latest.json for the updates of both apps
-tools/word-list/                makes assets/words.txt, the words that names are corrected with
+tools/word-list/                makes assets/words.txt, the words that names are corrected and cut words are completed with
 ```
 
 `smart/` and `transfer/TransferCrypto.kt` use no Android APIs, so the desktop app can reuse them.
@@ -216,6 +222,20 @@ from an enlarged picture with the shadows taken out, and `Readings` keeps the be
 On 731 made-up handwritten titles read by a phone, 80% of the words come out right instead of 63%, and clearly
 printed ones stay as they are. It is a guess all the same: very bad handwriting can still give a wrong word.
 
+## Completing cut words
+
+When an object is removed, `CutWords` completes the words that it cut off. The text recognition reads the page without the
+object, and each cut word is compared with the words of `assets/words.txt` and those elsewhere on the page:
+
+- Only letters that can be seen whole count as certain. What is left of the others has to fit: every letter of a possible word
+  is laid there, as it looks elsewhere on the page.
+- The room there is counts too, as far as the next word or the margin, and how common a word is in the page's language.
+- A word is only completed when it is at least nine times likelier than all others together, unknown ones included. Its letters are
+  copied from other words of the page, so if one of them isn't there, the word stays as it is.
+
+On 140 made-up pages with a pen, a key, a finger or a hand on them, read by Windows, 337 words were completed and 12 of them (4%) were
+wrong. That is why the app lists them, and why each one can be left out.
+
 The sources of the word lists, and how to make `words.txt` again, are at the top of `tools/word-list/make-words.pl`.
 To add words of your own, add them to `title-words.txt` or `cebuano-words.txt` there and run it.
 
@@ -237,14 +257,13 @@ services themselves aren't open source; their entry links to Google's terms.
 
 ## Roadmap
 
-The main plans are in the [front page's roadmap](../README.md#roadmap): books, and scans to Excel and Word.
+The main plans are in the [front page's roadmap](../README.md#roadmap): scans to Excel and Word.
 The ideas below come on top of those.
 
 **Desktop app.** Done for Windows (`../ScancadeDesktop`): receives scans and edits pages. Later:
 send files from the computer to the phone.
 
 **Phone, later:**
-- Sign documents (draw a signature once, place it on any page)
 - Password-protected PDFs
 - App lock with fingerprint / face
 - More OCR scripts (ML Kit has Chinese, Japanese, Korean, Devanagari models)
@@ -267,5 +286,7 @@ original and drawn in code, so there are no image or font licences to track. (Th
 see `app/src/main/assets/words-credits.txt`. So do the libraries: see [Licenses](#licenses).)
 
 - `ui/pixel/PixelIcons.kt`, `ui/pixel/PixelArt.kt`: icons, the robot mascot and the scenery, typed as text.
+- `ui/pixel/Cade.kt`: what the robot in the banner does when he is touched.
+- `ui/pixel/DayTime.kt`: which sky is above him at which hour. The scene is drawn once and again only when the sky changes; reports and the README always have the night.
 - `ui/pixel/PixelComponents.kt`: colours, buttons, panels, dialogs and progress bars.
 - `tools/pixel-font/make-fonts.ps1`: rebuilds the two fonts in `res/font` from the bitmaps inside it.

@@ -1,3 +1,18 @@
+0.81.0
+- This is a major update. Thank you for using Scancade.
+- Crop is the new name of Corners, and it does more: drag a corner, or a whole side up, down, left or right. Turn the photo with Left and Right, let Auto crop find the page again, or keep the whole photo with All. Zoom works for the sides too.
+- Books: one photo of an open book becomes its left and its right page, flat and upright. A frame shows where the book belongs. Switch on Auto to go hands-free: turn the pages, and Scancade takes the photos by itself. It waits until a page is really turned, also when your hands shake.
+- Hold the phone sideways or upright while you scan, also when it is locked to portrait: icons and words turn with it, and the photo is saved the right way up. Lying flat, the Turn button does it.
+- Large sheets have a second way: Guided sweep. Move the phone over the sheet, row by row. It takes the photos by itself, colors what it has, and tells you when to go slower.
+- Remove objects: a pen, a coin or a finger lies on the page? In Edit, tap Objects, and it is gone. Lines, tables, colors and pictures go on where it was.
+- Words that the object cut off are completed when only one word fits. You see which ones, and leave out a wrong one with a tap. If more was hidden, a second photo brings the real text back.
+- Sign and stamp: save your signature once, drawn or from a photo, and put it on any page with one tap: right after you crop a new scan, or later. Move, resize and turn it, or take it off again.
+- Stamps such as PAID or RECEIVED, with your own words, a color and the date.
+- Signatures and stamps, on the home screen: make them there, rename and delete them, or download one for other apps: as a PNG that shows only the ink, or as a JPG on white.
+- The sky on the home screen follows the clock: sunrise, a blue sky, sunset and a starry night. Tap Cade, the robot below it, and see what he does.
+- The home screen is tidier: ID photos, ID card, Book, Large sheet and Signatures are small tiles now, so that you see more of your scans.
+- On narrow phones with large letters, the buttons below a page are no longer cut off.
+
 0.50.0
 - Merry Christmas! This is a major update. Thank you for using Scancade.
 - Large sheets: take several photos of a poster, plan or drawing that is too big for one, and Scancade joins them into one page. Start it on the home screen.

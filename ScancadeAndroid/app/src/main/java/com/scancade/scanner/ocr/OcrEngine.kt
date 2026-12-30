@@ -21,8 +21,8 @@ interface TextReader {
     /** Every recognised line, in the recogniser's order, with the place of each word in [bitmap]. */
     suspend fun recognize(bitmap: Bitmap): List<OcrLine>
 
-    /** How many quarter turns to the right bring the text in [bitmap] upright; 0 if there is too little to tell. */
-    suspend fun quarterTurns(bitmap: Bitmap): Int
+    /** How many quarter turns to the right bring the text in [bitmap] upright; null if there is too little to tell. */
+    suspend fun quarterTurns(bitmap: Bitmap): Int?
 
     /**
      * As well as it can be read: if much of it was hard to make out, it is read once more from a larger picture
@@ -91,6 +91,6 @@ class OcrEngine : TextReader {
             .filter { it.isNotEmpty() }
             .map(::OcrLine)
 
-    override suspend fun quarterTurns(bitmap: Bitmap): Int =
+    override suspend fun quarterTurns(bitmap: Bitmap): Int? =
         TextLayout.quarterTurns(recognizer.process(InputImage.fromBitmap(bitmap, 0)).await().textBlocks.flatMap { it.lines }.map { it.text to it.angle })
 }

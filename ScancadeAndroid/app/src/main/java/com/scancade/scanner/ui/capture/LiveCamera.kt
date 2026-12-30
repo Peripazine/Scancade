@@ -59,7 +59,7 @@ interface LiveCamera {
     /** Whether the phone has a light beside its camera, and whether it is on. */
     val hasLight: State<Boolean>
     val isLit: State<Boolean>
-    /** Width of what is seen, the right way up, for each pixel of its height. */
+    /** Width of what the [view] shows for each pixel of its height. */
     val proportion: State<Float>
     /** Whether there is a camera on the other side of the phone as well. */
     val hasOther: State<Boolean>
@@ -68,6 +68,9 @@ interface LiveCamera {
     val chosen: State<PhotoChoice?>
 
     fun setLight(on: Boolean)
+
+    /** Which way the phone is held, as one of Android's rotations: what is looked at and the photos are turned upright. */
+    fun hold(rotation: Int)
 
     /** Takes photos in this size from now on, or in the one that comes closest. */
     fun choose(quality: PhotoQuality)
@@ -152,6 +155,7 @@ private class CameraXCamera(
     private val fourToThree = AspectRatioStrategy.RATIO_4_3_FALLBACK_AUTO_STRATEGY
     private val preview = Preview.Builder().setResolutionSelector(ResolutionSelector.Builder().setAspectRatioStrategy(fourToThree).build()).build()
     private var wanted = use.quality
+    private var held = Surface.ROTATION_0
     private var photo = photoIn(wanted)
     private val pictures = ImageAnalysis.Builder()
         .setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST)
@@ -188,13 +192,9 @@ private class CameraXCamera(
         }
     }
 
-    /** Turning the phone half around doesn't start the screen anew, but the pictures would be upside down. */
+    /** The view turns what it shows by itself, but it has another shape then. */
     private val turning = object : DisplayManager.DisplayListener {
-        override fun onDisplayChanged(displayId: Int) {
-            val rotation = view.display?.takeIf { it.displayId == displayId }?.rotation ?: return
-            photo.targetRotation = rotation
-            pictures.targetRotation = rotation
-        }
+        override fun onDisplayChanged(displayId: Int) = measure()
 
         override fun onDisplayAdded(displayId: Int) = Unit
         override fun onDisplayRemoved(displayId: Int) = Unit
@@ -239,17 +239,15 @@ private class CameraXCamera(
             .setResolutionSelector(
                 ResolutionSelector.Builder().setAspectRatioStrategy(fourToThree).setResolutionStrategy(ResolutionStrategy.HIGHEST_AVAILABLE_STRATEGY)
                     .setAllowedResolutionMode(ResolutionSelector.PREFER_HIGHER_RESOLUTION_OVER_CAPTURE_RATE).setResolutionFilter(chooser).build(),
-            ).setTargetRotation(view.display?.rotation ?: Surface.ROTATION_0)
+            ).setTargetRotation(held)
             .build()
     }
 
     /** Starts these, and finds out what came of the wishes. */
     private fun start(vararg parts: UseCase?): Camera {
         val opened = provider!!.bindToLifecycle(owner, side(use.front), *listOfNotNull(*parts).toTypedArray())
-        preview.resolutionInfo?.let {
-            val (w, h) = it.resolution.width.toFloat() to it.resolution.height
-            proportion.floatValue = if (it.rotationDegrees % 180 == 0) w / h else h / w
-        }
+        camera = opened
+        measure()
         photo.resolutionInfo?.resolution?.let { size ->
             val pixels = size.width.toLong() * size.height
             // Larger ones were not to be had, so they are no longer offered.
@@ -260,6 +258,12 @@ private class CameraXCamera(
             chosen.value = choices.value.firstOrNull { it.size.pixels == pixels }
         }
         return opened
+    }
+
+    private fun measure() {
+        val size = preview.resolutionInfo?.resolution ?: return
+        val degrees = camera?.cameraInfo?.getSensorRotationDegrees(ContextCompat.getDisplayOrDefault(context).rotation) ?: return
+        proportion.floatValue = if (degrees % 180 == 0) size.width / size.height.toFloat() else size.height / size.width.toFloat()
     }
 
     private fun startWithLess(tooMuch: PictureSize) {
@@ -317,6 +321,12 @@ private class CameraXCamera(
         if (pixels.size != w * h) pixels = IntArray(w * h)
         copyUpright(plane.buffer.order(ByteOrder.LITTLE_ENDIAN).asIntBuffer(), plane.rowStride / 4, w, h, turns, pixels)
         return if (turns % 2 == 0) CameraPicture(pixels, w, h) else CameraPicture(pixels, h, w)
+    }
+
+    override fun hold(rotation: Int) {
+        held = rotation
+        photo.targetRotation = rotation
+        pictures.targetRotation = rotation
     }
 
     override fun setLight(on: Boolean) {

@@ -91,7 +91,7 @@ import java.io.File
 @SuppressLint("ProduceStateDoesNotAssignValue") // It does; the check doesn't see it.
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun PageScreen(documentId: Long, initialPageId: Long, onBack: () -> Unit) {
+fun PageScreen(documentId: Long, initialPageId: Long, onBack: () -> Unit, onSign: (Long) -> Unit) {
     val container = appContainer()
     val vm: PageViewModel = viewModel(key = "pages-$documentId") { PageViewModel(documentId, container) }
     val loaded by vm.pages.collectAsStateWithLifecycle()
@@ -147,9 +147,10 @@ fun PageScreen(documentId: Long, initialPageId: Long, onBack: () -> Unit) {
             onCancel = stop,
             onAnother = null,
             doneLabel = "Save",
-            onDone = { shape, filter, hidden -> vm.reshape(inEditor.id, shape, filter, hidden) },
+            onDone = { vm.reshape(inEditor.id, it.photo.path.takeIf { path -> path != from }, it) },
             earlier = true,
             hideBackgroundAtFirst = inEditor.edges != null,
+            signed = remember(inEditor.id) { container.repository.marksOf(inEditor) },
         )
         return
     }
@@ -160,8 +161,9 @@ fun PageScreen(documentId: Long, initialPageId: Long, onBack: () -> Unit) {
         bottomBar = {
             // Filters are chosen in Edit, together with the background, flattening and corners.
             PixelDeck {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    DeckItem(PixelIcons.Rotate, "Rotate", { vm.rotate(current.id) }, enabled = !working)
+                Row(Modifier.fillMaxWidth()) {
+                    val each = Modifier.weight(1f)
+                    DeckItem(PixelIcons.Rotate, "Rotate", { vm.rotate(current.id) }, each, enabled = !working)
                     DeckItem(
                         PixelIcons.Crop,
                         "Edit",
@@ -170,10 +172,12 @@ fun PageScreen(documentId: Long, initialPageId: Long, onBack: () -> Unit) {
                             editing = current.id
                             editedFrom = current.originalPath
                         },
+                        each,
                         enabled = !working,
                     )
-                    DeckItem(PixelIcons.Letters, "Text", { showText = true }, tint = Px.Yellow)
-                    DeckItem(PixelIcons.Trash, "Delete", { confirmDelete = true }, enabled = !working, tint = Px.Coral)
+                    DeckItem(PixelIcons.Sign, "Sign", { onSign(current.id) }, each, enabled = !working)
+                    DeckItem(PixelIcons.Letters, "Text", { showText = true }, each, tint = Px.Yellow)
+                    DeckItem(PixelIcons.Trash, "Delete", { confirmDelete = true }, each, enabled = !working, tint = Px.Coral)
                 }
             }
         },

@@ -59,6 +59,9 @@ object FileNames {
         return name
     }
 
+    /** The file name for something people gave a [title] themselves: "Notes 12/30" keeps both numbers, as it is no path. */
+    fun ofTitle(title: String, extension: String, mime: String): String = sanitize("$title.$extension".replace(Regex("""[/\\]"""), "-"), mime)
+
     /**
      * The folder a file asks to be put in: the phone sends the pictures of one scan as "Letter/Letter_1.jpg",
      * "Letter/Letter_2.jpg"... Null for a file on its own, and for anything else that looks like a path.

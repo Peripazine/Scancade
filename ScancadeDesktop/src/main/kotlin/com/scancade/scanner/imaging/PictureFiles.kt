@@ -82,6 +82,27 @@ object PictureFiles {
         return null
     }
 
+    /** A picture that may be see-through, exactly as it is stored; null if there is none. */
+    internal fun seeThrough(path: Path): Pixels? {
+        if (!Files.isRegularFile(path)) return null
+        val codec = runCatching { open(readBytes(path), path.fileName.toString()) }.getOrNull() ?: return null
+        try {
+            val bitmap = decode(codec, path.fileName.toString())
+            try {
+                val picture = Pixels(bitmap.width, bitmap.height)
+                val from = pixelsOf(bitmap)
+                for (y in 0 until picture.h) from.position(y * (bitmap.rowBytes / 4)).get(picture.argb, y * picture.w, picture.w)
+                return picture
+            } finally {
+                bitmap.close()
+            }
+        } catch (e: IOException) {
+            return null
+        } finally {
+            codec.close()
+        }
+    }
+
     /** The picture as stored, in sRGB, which is what the filters and screens expect. */
     private fun decode(codec: Codec, name: String): Bitmap {
         val wanted = ImageInfo(codec.width, codec.height, ColorType.BGRA_8888, ColorAlphaType.UNPREMUL, ColorSpace.sRGB)

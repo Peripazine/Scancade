@@ -51,7 +51,7 @@ internal object SheetWork {
         return painter.frame
     }
 
-    private fun board(bitmap: Bitmap) = object : PixelBoard {
+    fun board(bitmap: Bitmap): PixelBoard = object : PixelBoard {
         override val w = bitmap.width
         override val h = bitmap.height
         override fun read(into: IntArray, x: Int, y: Int, w: Int, h: Int) = bitmap.getPixels(into, 0, w, x, y, w, h)

@@ -3,6 +3,8 @@ package com.scancade.scanner.ui
 import android.Manifest
 import android.graphics.Bitmap
 import android.graphics.Canvas
+import android.hardware.Sensor
+import android.hardware.SensorManager
 import android.view.View
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -21,9 +23,13 @@ import com.scancade.scanner.TestApp
 import org.junit.Before
 import org.junit.Rule
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.shadows.SensorEventBuilder
+import org.robolectric.shadows.ShadowSensor
 import org.robolectric.shadows.ShadowSystemClock
 import java.io.File
 import java.time.Duration
+import kotlin.math.cos
+import kotlin.math.sin
 
 /** Taps through the real app. Set SCANCADE_SHOTS to a folder to get a picture of every screen on the way. */
 abstract class ScreenTest {
@@ -49,6 +55,24 @@ abstract class ScreenTest {
         shadowOf(app).grantPermissions(Manifest.permission.CAMERA)
         app.container.settings.setLiveCamera(false)
     }
+
+    private val sensors get() = shadowOf(app.getSystemService(SensorManager::class.java))
+    private val pull by lazy { ShadowSensor.newInstance(Sensor.TYPE_ACCELEROMETER).also { sensors.addSensor(it) } }
+
+    /** The phone is turned to the left by so many degrees, and raised by so many from lying flat. Call it before a camera opens, too. */
+    protected fun hold(left: Int, raised: Int = 80) {
+        val (a, b) = Math.toRadians(left.toDouble()) to Math.toRadians(raised.toDouble())
+        val values = floatArrayOf((9.81 * sin(b) * sin(a)).toFloat(), (9.81 * sin(b) * cos(a)).toFloat(), (9.81 * cos(b)).toFloat())
+        val sensor = pull
+        ui.runOnUiThread {
+            repeat(14) {
+                felt += 70_000_000
+                sensors.sendSensorEventToListeners(SensorEventBuilder.newBuilder().setSensor(sensor).setTimestamp(felt).setValues(values).build())
+            }
+        }
+        ui.waitForIdle()
+    }
+    private var felt = 1_000_000_000L
 
     protected fun button(text: String) = (hasText(text) or hasContentDescription(text)) and hasClickAction() and isEnabled()
 
@@ -82,8 +106,13 @@ abstract class ScreenTest {
 
     protected fun shot(name: String) {
         val folder = System.getenv("SCANCADE_SHOTS") ?: return
+        File(folder, "$name.png").outputStream().use { picture().compress(Bitmap.CompressFormat.PNG, 100, it) }
+    }
+
+    /** What is on the screen. */
+    protected fun picture(): Bitmap {
         ui.waitForIdle()
-        ui.runOnUiThread {
+        return ui.runOnUiThread {
             val screen = ui.activity.window.decorView
             val picture = Bitmap.createBitmap(screen.width, screen.height, Bitmap.Config.ARGB_8888)
             // Menus, sheets and dialogs are windows of their own.
@@ -93,7 +122,7 @@ abstract class ScreenTest {
                 val at = IntArray(2).also(view::getLocationOnScreen)
                 Canvas(picture).apply { translate(at[0].toFloat(), at[1].toFloat()) }.let(view::draw)
             }
-            File(folder, "$name.png").outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+            picture
         }
     }
 

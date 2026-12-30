@@ -424,8 +424,8 @@ begin
   else
     Place := 'The scans you received are your own files, so they stay where they are.';
   case TaskDialogMsgBox('Uninstall Scancade', Place, mbInformation, MB_YESNOCANCEL, [
-    '&Uninstall, but keep my settings' + #13#10 + 'The settings, the remembered phone and the history are there again if you install Scancade later.',
-    'Remove &everything' + #13#10 + 'Also deletes the settings, the remembered phone and the history. Windows may ask for permission to remove Scancade from its firewall.'], 0) of
+    '&Uninstall, but keep my settings' + #13#10 + 'The settings, your saved signatures, the remembered phone and the history are there again if you install Scancade later.',
+    'Remove &everything' + #13#10 + 'Also deletes the settings, your saved signatures, the remembered phone and the history. Windows may ask for permission to remove Scancade from its firewall.'], 0) of
     IDYES: RemoveAll := False;
     IDNO: RemoveAll := True;
   else
@@ -448,6 +448,7 @@ begin
   end;
   DelTree(DataFolder + '\editing', True, True, True);
   DelTree(DataFolder + '\native', True, True, True);
+  DelTree(DataFolder + '\signatures', True, True, True);
   DelTree(DataFolder + '\updates', True, True, True);
   DelTree(DataFolder + '\*.properties', False, True, False);
   DelTree(DataFolder + '\*.new', False, True, False);

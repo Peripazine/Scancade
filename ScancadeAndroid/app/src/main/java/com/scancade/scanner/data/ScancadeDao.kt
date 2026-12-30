@@ -105,8 +105,8 @@ interface ScancadeDao {
     @Query("UPDATE pages SET ocrText = :text, ocrSure = :sure, ocrSizes = :sizes WHERE id = :id")
     suspend fun setPageText(id: Long, text: String, sure: String?, sizes: String? = null)
 
-    @Query("UPDATE pages SET originalPath = :originalPath, imagePath = :imagePath, filter = :filter, edges = :edges WHERE id = :id")
-    suspend fun setPageImage(id: Long, originalPath: String, imagePath: String, filter: String, edges: String?)
+    @Query("UPDATE pages SET originalPath = :originalPath, imagePath = :imagePath, filter = :filter, edges = :edges, marks = :marks WHERE id = :id")
+    suspend fun setPageImage(id: Long, originalPath: String, imagePath: String, filter: String, edges: String?, marks: String?)
 
     @Query("UPDATE pages SET position = :position WHERE id = :id")
     suspend fun setPagePosition(id: Long, position: Int)

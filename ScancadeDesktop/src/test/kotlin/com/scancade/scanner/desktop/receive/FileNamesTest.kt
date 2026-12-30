@@ -33,6 +33,14 @@ class FileNamesTest {
     }
 
     @Test
+    fun whatPeopleTypedIsNoPath() {
+        assertEquals("Notes 12-30.pdf", FileNames.ofTitle("Notes 12/30", "pdf", "application/pdf"))
+        assertEquals("A-B.png", FileNames.ofTitle("A\\B", "png", "image/png"))
+        val name = FileNames.ofTitle("../../x", "png", "image/png")
+        assertTrue(name, '/' !in name && '\\' !in name && name.endsWith("x.png"))
+    }
+
+    @Test
     fun onlyAPlainFolderNameIsAFolder() {
         assertEquals("Garden plan", FileNames.folderOf("Garden plan/Garden plan_1.jpg"))
         assertEquals("a_b", FileNames.folderOf("a:b/1.jpg"))

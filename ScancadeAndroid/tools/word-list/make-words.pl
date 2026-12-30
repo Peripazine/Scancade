@@ -7,7 +7,7 @@
 #   es.txt   github.com/hermitdave/FrequencyWords    content/2018/es/es_50k.txt                      CC BY-SA 4.0
 #   fil.txt  github.com/LuminosoInsight/wordfreq     wordfreq/data/small_fil.msgpack.gz, unpacked to
 #            "word number" lines, the number being how far down the list its group is                 CC BY-SA 4.0
-# title-words.txt and cebuano-words.txt, beside this script, were written for Scancade.
+# title-words.txt, cebuano-words.txt and american-words.txt, beside this script, were written for Scancade.
 #
 # Every line of words.txt is a word, how common it is (3 to 8, ten times as common for each step), the
 # languages it belongs to (e English, f Filipino, c Cebuano, s Spanish) and t if it is common in titles.
@@ -36,6 +36,11 @@ sub add {
 my @en = map { [split] } lines_of("$lists/en.txt");
 add($_->[0], log($_->[1]) / log(10) - 3, 'e') for grep { $_->[1] >= 700_000 } @en;
 for (lines_of("$lists/fil.txt")) { my ($w, $n) = split; add($w, 9 - $n / 100, 'f') }
+for (lines_of("$here/american-words.txt")) {
+    next if /^#/; my ($british, $american) = split;
+    my $level = $common{$british} or die "$british isn't in the list\n";
+    add($american, $level, 'e');
+}
 my @es = map { [split] } lines_of("$lists/es.txt");
 my $all = 0; $all += $_->[1] for @es;
 add($_->[0], log($_->[1] / $all) / log(10) + 9, 's') for @es[0 .. 5999];

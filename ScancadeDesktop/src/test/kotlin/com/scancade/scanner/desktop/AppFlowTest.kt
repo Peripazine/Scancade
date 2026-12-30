@@ -412,9 +412,11 @@ class AppFlowTest {
         mainClock.autoAdvance = false
         onNodeWithText("Delete").performClick()
         waitUntil(timeoutMillis = 5_000) { !Files.exists(newer.path) && model.received.value.size == 1 }
-        mainClock.advanceTimeByFrame()
-        mainClock.advanceTimeByFrame()
-        onNodeWithText("\"Sample B.pdf\" is in the Recycle Bin.").assertExists()
+        // The message comes once the background work has reported back, which can be a few frames later.
+        waitUntil(timeoutMillis = 5_000) {
+            mainClock.advanceTimeByFrame()
+            onAllNodesWithText("\"Sample B.pdf\" is in the Recycle Bin.").fetchSemanticsNodes().size == 1
+        }
         assertEquals(listOf(newer.path), recycled)
         assertTrue("the other file is untouched", Files.exists(older.path))
         assertEquals(listOf("Sample A.pdf"), model.received.value.map { it.name })

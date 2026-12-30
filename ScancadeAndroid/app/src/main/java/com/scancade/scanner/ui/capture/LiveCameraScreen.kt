@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -33,7 +34,7 @@ import com.scancade.scanner.ui.pixel.Px
 import kotlin.math.sqrt
 
 /** Most of the page, but not its edges: what is behind them may be further away. */
-private fun SeenPage.toFocusOn() = FocusArea(
+internal fun SeenPage.toFocusOn() = FocusArea(
     Spot(corners.list.map { it.x }.average().toFloat(), corners.list.map { it.y }.average().toFloat()),
     (sqrt(corners.area()) * 0.6f).coerceIn(0.15f, 0.5f),
 )
@@ -83,6 +84,8 @@ internal fun LiveCameraScreen(
             shooting.camera = null
         }
     }
+    // It is somewhere else in the picture now.
+    LaunchedEffect(shooting.held.rotation) { seen.value = null }
     BackHandler(onBack = onClose)
 
     ShootingScreen(
@@ -117,7 +120,7 @@ internal fun LiveCameraScreen(
             val camera = shooting.camera
             val chosen = camera?.chosen?.value
             if (chosen != null && camera.choices.value.size > 1) {
-                PixelButton(chosen.label, { choosing = true }, kind = ButtonKind.SECONDARY, enabled = shooting.isReady && !shooting.isBusy)
+                BarButton(chosen.label, PixelIcons.Photos, { choosing = true }, kind = ButtonKind.SECONDARY, enabled = shooting.isReady && !shooting.isBusy)
             }
         },
         over = { if (showsCorners.value) PageOutline(seen, Modifier.fillMaxSize()) },

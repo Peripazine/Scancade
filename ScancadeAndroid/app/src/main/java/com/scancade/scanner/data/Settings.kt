@@ -9,6 +9,7 @@ import com.scancade.scanner.idphoto.SheetPlan
 import com.scancade.scanner.smart.NamingLanguage
 import com.scancade.scanner.transfer.PairingInfo
 import com.scancade.scanner.update.UpdateNotes
+import com.scancade.scanner.ui.capture.MarkWidth
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -51,6 +52,19 @@ class Settings(context: Context) {
     /** Whether the camera for ID photos shows an outline for the head and shoulders. */
     private val _idPhotoGuide = MutableStateFlow(prefs.getBoolean(KEY_ID_PHOTO_GUIDE, true))
     val idPhotoGuide: StateFlow<Boolean> = _idPhotoGuide.asStateFlow()
+
+    /** Whether the tips for sweeping over a large sheet have been read. */
+    var knowsSweep: Boolean
+        get() = prefs.getBoolean(KEY_KNOWS_SWEEP, false)
+        set(value) = prefs.edit().putBoolean(KEY_KNOWS_SWEEP, value).apply()
+
+    /** How wide things that lie on a page are marked by hand, in dp to each side. */
+    private val _markWidth = MutableStateFlow(prefs.getInt(KEY_MARK_WIDTH, MarkWidth.USUAL).coerceIn(MarkWidth.THIN, MarkWidth.WIDE))
+    val markWidth: StateFlow<Int> = _markWidth.asStateFlow()
+
+    /** Whether the camera for books shows a frame around the book and where its pages are. */
+    private val _bookGuide = MutableStateFlow(prefs.getBoolean(KEY_BOOK_GUIDE, true))
+    val bookGuide: StateFlow<Boolean> = _bookGuide.asStateFlow()
 
     private val _defaultFilter = MutableStateFlow(PageFilter.of(prefs.getString(KEY_FILTER, PageFilter.MAGIC.name)))
     val defaultFilter: StateFlow<PageFilter> = _defaultFilter.asStateFlow()
@@ -173,6 +187,16 @@ class Settings(context: Context) {
         _idPhotoGuide.value = value
     }
 
+    fun setMarkWidth(value: Int) {
+        prefs.edit().putInt(KEY_MARK_WIDTH, value).apply()
+        _markWidth.value = value
+    }
+
+    fun setBookGuide(value: Boolean) {
+        prefs.edit().putBoolean(KEY_BOOK_GUIDE, value).apply()
+        _bookGuide.value = value
+    }
+
     fun setDefaultFilter(value: PageFilter) {
         prefs.edit().putString(KEY_FILTER, value.name).apply()
         _defaultFilter.value = value
@@ -220,6 +244,9 @@ class Settings(context: Context) {
         const val KEY_PHOTO_QUALITY = "photo_quality"
         const val KEY_ID_PHOTO_FRONT = "id_photo_front"
         const val KEY_ID_PHOTO_GUIDE = "id_photo_guide"
+        const val KEY_BOOK_GUIDE = "book_guide"
+        const val KEY_MARK_WIDTH = "mark_width"
+        const val KEY_KNOWS_SWEEP = "knows_sweep"
         const val KEY_FILTER = "default_filter"
         const val KEY_PAPER = "paper_size"
         const val KEY_OWN_PAPER = "own_paper_size"

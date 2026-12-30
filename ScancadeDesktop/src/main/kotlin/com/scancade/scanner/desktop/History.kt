@@ -5,10 +5,8 @@ import com.scancade.scanner.desktop.receive.ReceivedFile
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
-import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.Paths
-import java.nio.file.StandardCopyOption
 import java.time.Instant
 
 /**
@@ -19,7 +17,7 @@ class HistoryStore(private val file: Path) {
 
     /** Newest first. A missing or damaged file gives an empty history. */
     fun load(): List<ReceivedFile> {
-        val text = runCatching { String(Files.readAllBytes(file), Charsets.UTF_8) }.getOrNull() ?: return emptyList()
+        val text = OwnFile.read(file) ?: return emptyList()
         val items = runCatching { JSONObject(text).getJSONArray("files") }.getOrNull() ?: return emptyList()
         return (0 until items.length()).mapNotNull { i ->
             runCatching {
@@ -41,7 +39,7 @@ class HistoryStore(private val file: Path) {
 
     /** The order the user gave the entries, by their ids. */
     fun loadOrder(): List<String> = runCatching {
-        val ids = JSONObject(String(Files.readAllBytes(file), Charsets.UTF_8)).getJSONArray("order")
+        val ids = JSONObject(OwnFile.read(file).orEmpty()).getJSONArray("order")
         List(ids.length()) { ids.getString(it) }
     }.getOrDefault(emptyList())
 
@@ -62,10 +60,7 @@ class HistoryStore(private val file: Path) {
         }
         val text = JSONObject().put("v", 1).put("files", items).put("order", JSONArray(order)).toString(1)
         try {
-            Files.createDirectories(file.parent)
-            val temp = file.resolveSibling(file.fileName.toString() + ".new")
-            Files.write(temp, text.toByteArray(Charsets.UTF_8))
-            Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING)
+            OwnFile.write(file, text)
         } catch (e: IOException) {
             // The list on screen is still right; it just won't be there after a restart.
         }

@@ -62,6 +62,7 @@ class SettingsActions(
     val forget: () -> Unit = {},
     val clearHistory: () -> Unit = {},
     val openLicenses: () -> Unit = {},
+    val openSignatures: () -> Unit = {},
     val openWeb: (String) -> Unit = {},
 )
 
@@ -118,6 +119,15 @@ fun SettingsScreen(prefs: Prefs, version: String, historySize: Int, actions: Set
                         kind = ButtonKind.SECONDARY,
                         enabled = historySize > 0,
                     )
+                }
+                SettingsPanel(PixelIcons.Sign, "Signatures and stamps") {
+                    Text(
+                        "Save your signature once, and put it on any page with one click: open a page with Edit or Import, then press Sign. " +
+                            "They stay on this computer.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = Px.Muted,
+                    )
+                    PixelButton("Manage signatures", actions.openSignatures, icon = PixelIcons.Sign, kind = ButtonKind.SECONDARY)
                 }
                 SettingsPanel(PixelIcons.Phone, "Your phone") {
                     PixelSwitchRow(

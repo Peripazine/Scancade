@@ -135,7 +135,7 @@ class ReadmePictures : ScreenTest() {
         ui.runOnUiThread {
             shadowOf(ui.activity).callOnActivityResult(request.requestCode, Activity.RESULT_OK, Intent().apply { clipData = ClipData.newRawUri("photos", Uri.fromFile(photo)) })
         }
-        waitFor("Drag the yellow corners onto the page")
+        waitFor("Drag the corners and sides onto the page")
         waitFor("Photo of the page")
         shotWhenLoaded("readme-corners")
         tap("Next")
@@ -148,7 +148,7 @@ class ReadmePictures : ScreenTest() {
         app.eyes = Eyes(Spot(0.5f, 0.36f), 0.16f)
         app.container.settings.setSheetPlan(SheetPlan(PhotoPaper.LETTER, false, mapOf(PhotoSize.TWO to 8, PhotoSize.ONE to 8, PhotoSize.PASSPORT to 4)))
         waitFor("No scans yet")
-        tap("Make")
+        tap("ID photos")
         tap("Choose photo")
         val request = shadowOf(ui.activity).nextStartedActivityForResult
         val photo = File.createTempFile("portrait", ".jpg").also { ImageProcessor.save(Pictures.portrait(), it) }
@@ -161,6 +161,7 @@ class ReadmePictures : ScreenTest() {
 
     @Test
     fun library() {
+        app.hour = 7
         waitFor("No scans yet")
         save(card, Pictures.card())
         save(notes, sheet(notes, 1000, 1300, 48f, Typeface.SERIF))

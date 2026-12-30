@@ -41,7 +41,7 @@ import com.scancade.scanner.ui.pixel.Sprite
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SettingsScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
+fun SettingsScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit, onOpenSignatures: () -> Unit) {
     val context = LocalContext.current
     val container = appContainer()
     val settings = container.settings
@@ -119,6 +119,14 @@ fun SettingsScreen(onBack: () -> Unit, onOpenLicenses: () -> Unit) {
                         PixelChip(filter.label, selected = defaultFilter == filter, onClick = { settings.setDefaultFilter(filter) })
                     }
                 }
+            }
+            SettingsPanel(PixelIcons.Sign, "Signatures and stamps") {
+                Text(
+                    "Save your signature once, and put it on any page with a tap: open a scan and choose Sign.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = Px.Muted,
+                )
+                PixelButton("Manage signatures", onOpenSignatures, kind = ButtonKind.SECONDARY)
             }
             SettingsPanel(PixelIcons.Computer, "Computer") {
                 val computer = paired

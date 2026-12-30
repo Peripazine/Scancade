@@ -3,18 +3,16 @@ package com.scancade.scanner.ui
 import android.app.Activity
 import android.content.ClipData
 import android.content.Intent
-import android.graphics.Bitmap
-import android.graphics.Canvas
 import android.net.Uri
 import android.provider.MediaStore
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.onLast
+import org.junit.Assert.assertFalse
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
-import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isEnabled
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -22,11 +20,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
-import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.scancade.scanner.MainActivity
 import com.scancade.scanner.Pictures
-import com.scancade.scanner.TestApp
 import com.scancade.scanner.data.DocCategory
 import com.scancade.scanner.data.PageFilter
 import com.scancade.scanner.data.filterEnum
@@ -37,8 +32,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
@@ -114,7 +107,7 @@ class ScanFlowTest : ScreenTest() {
         shot("1-home")
         tap("Scan")
         camera()
-        waitFor("Drag the yellow corners onto the page")
+        waitFor("Drag the corners and sides onto the page")
         waitFor("Photo of the page")
         shot("2-corners")
         tap("Next")
@@ -127,7 +120,7 @@ class ScanFlowTest : ScreenTest() {
         chooseFilter(PageFilter.INVERT)
         tap("Add page")
         camera()
-        waitFor("Page 2")
+        waitFor("Crop page 2")
         tap("Next")
         waitFor("Preview with Invert")
         tap("Save")
@@ -151,10 +144,9 @@ class ScanFlowTest : ScreenTest() {
     @Test
     fun scansTheFrontAndTheBackOfAnId() {
         app.reader.lines = listOf("MEMBER CARD", "Expires 3 May 2030")
-        waitFor("ID front and back")
-        tap("Scan ID")
+        tap("ID card")
         camera()
-        waitFor("Front of the ID")
+        waitFor("Crop the front")
         waitUntilSeen(1)
         tap("Next")
         waitFor("Preview with Magic color")
@@ -162,7 +154,7 @@ class ScanFlowTest : ScreenTest() {
         shot("id-1-front")
         tap("Scan the back")
         camera()
-        waitFor("Back of the ID")
+        waitFor("Crop the back")
         waitUntilSeen(2)
         tap("Next")
         waitFor("Preview with Magic color")
@@ -180,7 +172,7 @@ class ScanFlowTest : ScreenTest() {
 
     @Test
     fun anIdCanHaveOnlyAFrontAndTheNextScanIsAnOrdinaryOne() {
-        tap("Scan ID")
+        tap("ID card")
         camera()
         waitUntilSeen(1)
         tap("Next")
@@ -195,7 +187,7 @@ class ScanFlowTest : ScreenTest() {
         waitFor("Your scans")
         tap("Scan")
         camera()
-        waitFor("Page 1")
+        waitFor("Crop")
         waitUntilSeen(2)
         tap("Next")
         waitFor("Add page")
@@ -217,7 +209,7 @@ class ScanFlowTest : ScreenTest() {
         ui.onNodeWithText("Choose a filter").assertExists()
         tap("Add page")
         camera(blurry = true)
-        waitFor("Page 2")
+        waitFor("Crop page 2")
         waitUntilSeen(2)
         tap("Next")
         waitFor("Preview with Magic color")
@@ -235,16 +227,16 @@ class ScanFlowTest : ScreenTest() {
         val third = Pictures.photo(File.createTempFile("gallery", ".jpg"))
         tap("Import")
         gallery(first, second, third)
-        waitFor("Photo 1 of 3")
+        waitFor("Crop 1 of 3")
         waitUntilSeen(1)
         shot("9-several")
         tap("Leave this photo out")
-        waitFor("Photo 2 of 3")
+        waitFor("Crop 2 of 3")
         waitUntilSeen(2)
         tap("Next")
         chooseFilter(PageFilter.SHARPEN)
         tap("Next photo")
-        waitFor("Photo 3 of 3")
+        waitFor("Crop 3 of 3")
         waitUntilSeen(3)
         tap("Next")
         waitFor("Preview with Sharpen")
@@ -260,7 +252,7 @@ class ScanFlowTest : ScreenTest() {
         val photo = Pictures.photo(File.createTempFile("gallery", ".jpg"))
         tap("Import")
         gallery(photo)
-        waitFor("Photo 1 of 1")
+        waitFor("Crop")
         waitUntilSeen(1)
         ui.onNodeWithContentDescription("Leave this photo out").assertDoesNotExist()
         shot("9-import")
@@ -269,10 +261,10 @@ class ScanFlowTest : ScreenTest() {
         shot("9-skipped")
         // Back is for having another look at the corners, which are still where they were found.
         tap("Back")
-        waitFor("Drag the yellow corners onto the page")
+        waitFor("Drag the corners and sides onto the page")
         tap("Next")
         waitFor("Preview with Magic color")
-        tap("Corners")
+        tap("Crop")
         tap("Skip")
         waitFor("Preview with Magic color")
         ui.activityRule.scenario.recreate()
@@ -290,7 +282,7 @@ class ScanFlowTest : ScreenTest() {
         tap("Import")
         gallery(Pictures.photo(File.createTempFile("gallery", ".jpg")), Pictures.photo(File.createTempFile("gallery", ".jpg")))
         for ((n, save) in listOf(1 to "Next photo", 2 to "Save")) {
-            waitFor("Photo $n of 2")
+            waitFor("Crop $n of 2")
             waitUntilSeen(n)
             tap("Skip")
             tap(save)
@@ -341,7 +333,7 @@ class ScanFlowTest : ScreenTest() {
         chooseFilter(PageFilter.GRAYSCALE)
         tap("Add page")
         camera { ui.activityRule.scenario.recreate() }
-        waitFor("Page 2")
+        waitFor("Crop page 2")
         tap("Next")
         waitFor("Preview with Grayscale")
         ui.activityRule.scenario.recreate()
@@ -357,6 +349,116 @@ class ScanFlowTest : ScreenTest() {
         ui.waitForIdle()
         camera(takesPhoto = false)
         assertNull(shadowOf(ui.activity).nextStartedActivityForResult)
+    }
+
+    private val stage get() = ui.onNode(SemanticsMatcher.expectValue(SemanticsProperties.ContentDescription, listOf("Photo of the page")))
+
+    private fun isOn(text: String) = ui.onAllNodes(button(text)).onLast().fetchSemanticsNode().config.getOrNull(SemanticsProperties.Selected) == true
+
+    /** The page is at about 0.11 to 0.89 of the photo across, and 0.13 to 0.87 down. */
+    @Test
+    fun aSideMovesAsAWhole() {
+        tap("Scan")
+        camera()
+        waitFor("Photo of the page")
+        waitUntil("the page is found") { isOn("Auto crop") }
+        // The lower side, by its grip, to the middle of the photo. The finger may wander along with it.
+        stage.performTouchInput { down(percentOffset(0.5f, 0.86f)) }
+        stage.performTouchInput { repeat(8) { moveBy(Offset(0.02f * width, -0.045f * height)) } }
+        ui.waitForIdle()
+        waitFor("What is moved, larger")
+        shot("6-moved-side")
+        stage.performTouchInput { up() }
+        waitUntilGone("What is moved, larger")
+        assertFalse(isOn("Auto crop"))
+        tap("Next")
+        waitFor("Preview with Magic color")
+        tap("Save")
+        waitFor("Add pages")
+        val (w, h) = ImageProcessor.sizeOf(savedPages().single().imagePath)!!
+        assertTrue("half as tall, and as wide as before: $w x $h", w in 780..1000 && h in 480..760)
+    }
+
+    @Test
+    fun theFrameCanBeAroundAllOrFoundAgain() {
+        val photo = Pictures.photo(File.createTempFile("gallery", ".jpg"))
+        tap("Import")
+        gallery(photo)
+        waitUntilSeen(1)
+        waitUntil("the page is found") { isOn("Auto crop") }
+        tap("Whole photo")
+        assertTrue(isOn("Whole photo") && !isOn("Auto crop"))
+        shot("6-all")
+        tap("Auto crop")
+        assertTrue(!isOn("Whole photo") && isOn("Auto crop"))
+        tap("Whole photo")
+        // Also after the phone was turned, or the app was closed.
+        ui.activityRule.scenario.recreate()
+        waitUntil("the photo is back") { ui.onAllNodes(button("Whole photo")).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(isOn("Whole photo"))
+        tap("Next")
+        waitFor("Preview with Magic color")
+        tap("Save")
+        waitFor("Add pages")
+        val page = savedPages().single()
+        assertEquals("nothing is cut off", ImageProcessor.sizeOf(photo.path), ImageProcessor.sizeOf(page.imagePath))
+        assertNull("nothing is hidden", page.edges)
+        noPhotosLeft()
+    }
+
+    @Test
+    fun thePhotoIsTurnedByHandWhileCropping() {
+        // The text would have it turned the other way, but whoever turned it knows better.
+        app.reader.turns = 3
+        tap("Scan")
+        camera()
+        waitUntilSeen(1)
+        waitUntil("the page is found") { isOn("Auto crop") }
+        assertEquals("not turned before the next step", true, stage.fetchSemanticsNode().size.let { it.height > it.width })
+        tap("Turn right")
+        assertTrue(stage.fetchSemanticsNode().size.let { it.width > it.height })
+        // What was the left side is the upper one now.
+        stage.performTouchInput { down(percentOffset(0.5f, 0.125f)) }
+        stage.performTouchInput { repeat(8) { moveBy(Offset(0f, 0.045f * height)) } }
+        ui.waitForIdle()
+        shot("6-turned")
+        stage.performTouchInput { up() }
+        tap("Next")
+        waitFor("Preview with Magic color")
+        shot("6-turned-next")
+        // Back again it is still turned.
+        tap("Back")
+        waitFor("Photo of the page")
+        assertTrue(stage.fetchSemanticsNode().size.let { it.width > it.height })
+        tap("Turn left")
+        tap("Turn left")
+        tap("Turn right")
+        tap("Turn right")
+        tap("Next")
+        waitFor("Preview with Magic color")
+        tap("Save")
+        waitFor("Add pages")
+        val (w, h) = ImageProcessor.sizeOf(savedPages().single().imagePath)!!
+        assertTrue("lying, and without what was its left half: $w x $h", w in 1050..1450 && h in 400..680)
+    }
+
+    @Test
+    fun saysWhenThereIsNoPageToCrop() {
+        val plain = File.createTempFile("plain", ".jpg")
+        ImageProcessor.save(android.graphics.Bitmap.createBitmap(900, 1200, android.graphics.Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.rgb(120, 110, 100)) }, plain)
+        tap("Import")
+        gallery(plain)
+        waitFor("No page was found.")
+        shot("6-no-page")
+        assertFalse(isOn("Auto crop"))
+        tap("Whole photo")
+        waitUntilGone("No page was found.")
+        tap("Auto crop")
+        waitFor("No page was found.")
+        stage.performTouchInput { swipe(percentOffset(0.5f, 0.94f), percentOffset(0.5f, 0.7f), 400) }
+        waitUntilGone("No page was found.")
+        tap("Next")
+        waitFor("Preview with Magic color")
     }
 
     @Test
@@ -390,7 +492,7 @@ class ScanFlowTest : ScreenTest() {
         shot("8-turned-upright")
         tap("Add page")
         camera()
-        waitFor("Page 2")
+        waitFor("Crop page 2")
         tap("Next")
         waitFor("Preview with Magic color")
         repeat(3) { tap("Rotate") }
@@ -415,7 +517,7 @@ class ScanFlowTest : ScreenTest() {
         shot("9-flattened")
         tap("Add page")
         camera(bent = true)
-        waitFor("Page 2")
+        waitFor("Crop page 2")
         tap("Next")
         waitFor("Straightens paper that is curved")
         waitFor("Preview with Magic color")
@@ -443,7 +545,7 @@ class ScanFlowTest : ScreenTest() {
         shot("7-background-kept")
         tap("Add page")
         camera(curled = true)
-        waitFor("Page 2")
+        waitFor("Crop page 2")
         tap("Next")
         waitFor("Preview with Magic color")
         ui.activityRule.scenario.recreate()
@@ -492,7 +594,7 @@ class ScanFlowTest : ScreenTest() {
         assertEquals("left as it was", before, savedPages().single())
         tap("Edit")
         waitFor("Straightens paper that is curved")
-        tap("Corners")
+        tap("Crop")
         waitFor("can't be brought back")
         tap("Next")
         waitFor("Straightens paper that is curved")

@@ -64,6 +64,7 @@ import com.scancade.scanner.ui.appContainer
 import com.scancade.scanner.ui.formatDayTime
 import com.scancade.scanner.ui.pixel.ButtonKind
 import com.scancade.scanner.ui.pixel.PixelButton
+import com.scancade.scanner.ui.pixel.PixelChip
 import com.scancade.scanner.ui.pixel.PixelIcon
 import com.scancade.scanner.ui.pixel.PixelIconButton
 import com.scancade.scanner.ui.pixel.PixelIcons
@@ -94,7 +95,7 @@ private val dateSaver = listSaver<DetectedDate?, Any>(
 )
 
 @Composable
-fun DocumentScreen(documentId: Long, onBack: () -> Unit, onOpenPage: (Long) -> Unit) {
+fun DocumentScreen(documentId: Long, onBack: () -> Unit, onOpenPage: (Long) -> Unit, onSign: (Long) -> Unit) {
     val container = appContainer()
     val vm: DocumentViewModel = viewModel(key = "document-$documentId") { DocumentViewModel(documentId, container) }
     val doc by vm.document.collectAsStateWithLifecycle()
@@ -192,6 +193,7 @@ fun DocumentScreen(documentId: Long, onBack: () -> Unit, onOpenPage: (Long) -> U
                         DropdownMenu(expanded = addOpen, onDismissRequest = { addOpen = false }, border = BorderStroke(2.dp, Px.Line)) {
                             MenuItem("Use camera", PixelIcons.Camera) { addOpen = false; scanner.scan() }
                             MenuItem("Import photos", PixelIcons.Photos) { addOpen = false; scanner.importPhotos() }
+                            MenuItem("Book", PixelIcons.Book) { addOpen = false; scanner.scanBook() }
                             MenuItem("Large sheet", PixelIcons.Parts) { addOpen = false; scanner.scanSheet() }
                         }
                     }
@@ -239,15 +241,18 @@ fun DocumentScreen(documentId: Long, onBack: () -> Unit, onOpenPage: (Long) -> U
                 }
             }
             item(span = { GridItemSpan(maxLineSpan) }) {
-                SectionTitle(
-                    if (pages.size == 1) "1 page" else "${pages.size} pages",
-                    Modifier.padding(top = 6.dp),
-                    subtitle = when (pages.size) {
-                        0 -> "Press Add pages to fill it again"
-                        1 -> "Tap to edit, hold to delete"
-                        else -> "Hold a page to move or delete it"
-                    },
-                )
+                Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SectionTitle(
+                        if (pages.size == 1) "1 page" else "${pages.size} pages",
+                        Modifier.weight(1f),
+                        subtitle = when (pages.size) {
+                            0 -> "Press Add pages to fill it again"
+                            1 -> "Tap to edit, hold to delete"
+                            else -> "Hold a page to move or delete it"
+                        },
+                    )
+                    pages.firstOrNull()?.let { PixelChip("Sign", selected = false, onClick = { onSign(it.id) }, icon = PixelIcons.Sign, button = true) }
+                }
             }
             itemsIndexed(pages, key = { _, page -> page.id }) { index, page ->
                 PageThumbnail(

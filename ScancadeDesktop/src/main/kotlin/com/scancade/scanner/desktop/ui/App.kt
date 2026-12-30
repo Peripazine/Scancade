@@ -41,9 +41,12 @@ import com.scancade.scanner.desktop.Memory
 import com.scancade.scanner.desktop.HistoryOrder
 import com.scancade.scanner.desktop.Platform
 import com.scancade.scanner.desktop.ReceiverModel
+import com.scancade.scanner.desktop.SettingsStore
+import com.scancade.scanner.desktop.receive.FileNames
 import com.scancade.scanner.desktop.receive.ReceivedFile
 import com.scancade.scanner.desktop.UpdateInstaller
 import com.scancade.scanner.desktop.camera.Cameras
+import com.scancade.scanner.desktop.edit.NewFiles
 import com.scancade.scanner.desktop.edit.Editor
 import com.scancade.scanner.desktop.edit.Opening
 import com.scancade.scanner.desktop.edit.SaveFormat
@@ -55,11 +58,16 @@ import com.scancade.scanner.desktop.windows.PageReader
 import com.scancade.scanner.idphoto.PhotoFrame
 import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.imaging.PictureFiles
+import com.scancade.scanner.imaging.SignWork
+import com.scancade.scanner.sign.MarkFormat
+import com.scancade.scanner.sign.MarkShelf
+import com.scancade.scanner.sign.SavedMark
 import com.scancade.scanner.ui.pixel.PixelIcon
 import com.scancade.scanner.ui.pixel.PixelIcons
 import com.scancade.scanner.ui.pixel.Px
 import com.scancade.scanner.ui.pixel.pixelPanel
 import com.scancade.scanner.ui.pixel.waitInEndlessLoop
+import com.scancade.scanner.ui.sign.MarkPictures
 import com.scancade.scanner.ui.theme.ScancadeTheme
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -85,9 +93,9 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import javax.swing.SwingUtilities
 
-enum class Screen { RECEIVE, SETTINGS, LICENSES, EDIT, CAMERA, ID_PHOTO, EXPENSES, SHEET }
+enum class Screen { RECEIVE, SETTINGS, LICENSES, SIGNATURES, EDIT, CAMERA, ID_PHOTO, EXPENSES, SHEET }
 
-const val VERSION = "0.40.0"
+const val VERSION = "0.71.0"
 
 /** How often an open window sees whether a day has passed since the last look for a newer version. */
 private const val LOOK_AGAIN_MS = 60 * 60 * 1000L
@@ -130,6 +138,8 @@ fun ScancadeApp(
     cameras: Cameras = Cameras.None,
     /** Reads text, if this computer can. Only asked for once it is needed. */
     reader: () -> PageReader? = { null },
+    /** Where the user's signatures and stamps are kept. */
+    signatures: Path = SettingsStore.homeFolder().resolve("signatures"),
     faces: FaceFinder = FaceFinder { null },
 ) {
     val status by model.status.collectAsState()
@@ -161,6 +171,13 @@ fun ScancadeApp(
     var dropping by remember { mutableStateOf(false) }
     var opening by remember { mutableStateOf(false) }
     var updating by remember { mutableStateOf(false) }
+    val marks = remember { MarkPictures(MarkShelf(signatures.toFile()), { ReportLetters }, SignWork::read) }
+    /** They can be opened from the main screen and from the settings, and lead back there. */
+    var signaturesFrom by remember { mutableStateOf(Screen.RECEIVE) }
+    fun openSignatures() {
+        signaturesFrom = screen
+        screen = Screen.SIGNATURES
+    }
     var camera by remember { mutableStateOf<CameraTask?>(null) }
     var idPhoto by remember { mutableStateOf<IdPhotoTask?>(null) }
     // The receipts for a report stay on their list when going back to the main screen.
@@ -281,6 +298,12 @@ fun ScancadeApp(
     fun choose(single: Boolean = false, then: (List<Path>) -> Unit) {
         if (choosePictures != null) afterClick { choosePictures().let { if (it.isNotEmpty()) then(it) } }
         else if (!opening && !updating) choosing = Choosing(single, then)
+    }
+
+    /** One picture, for something that is already open. */
+    fun choosePhoto(then: (Path) -> Unit) = choose(single = true) { files ->
+        val photo = files.firstOrNull(PictureFiles::isPicture)
+        if (photo == null) complain("Choose a picture (JPG, PNG, WEBP, BMP or GIF).") else then(photo)
     }
 
     fun chosen(files: List<Path>) {
@@ -543,6 +566,26 @@ fun ScancadeApp(
         }
     }
 
+    /** A signature or stamp as a file of its own, where everything else is saved too. */
+    fun downloadMark(mark: SavedMark, format: MarkFormat) {
+        val folder = model.prefs.value.folder
+        scope.launch {
+            notice = try {
+                val files = withContext(Dispatchers.IO) {
+                    val picture = marks.of(mark) ?: throw IOException("\"${mark.name}\" can't be read any more. Delete it, and make it again.")
+                    val bytes = SignWork.bytesOf(picture, format)
+                    NewFiles.all(folder) { write(FileNames.ofTitle(mark.name, format.extension, format.mime)) { it.write(bytes) } }
+                }
+                model.addSaved(files, type = DocCategory.OTHER)
+                Notice("${savedAs(files)} It's in your Scancade folder and in the History.", problem = false)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Notice(e.message ?: "\"${mark.name}\" couldn't be saved.")
+            }
+        }
+    }
+
     fun saveIdPhotos(task: IdPhotoTask, frame: PhotoFrame, format: SaveFormat) {
         if (saving != null) return
         saveProblem = null
@@ -661,11 +704,17 @@ fun ScancadeApp(
                         useCamera = { openCamera(CameraUse.PAGES) },
                         save = { name, format, options -> save(shown, name, format, options) },
                         setZoom = { on -> model.remember { it.copy(zoomCorners = on) } },
+                        setMarkWidth = { width -> model.remember { it.copy(markWidth = width) } },
+                        choosePhoto = ::choosePhoto,
+                        downloadMark = ::downloadMark,
                     ),
                     usual = SaveOptions(prefs.paper, prefs.idLayout, prefs.card, prefs.idPlacement),
                     ownPaper = prefs.ownPaper,
                     zoomCorners = prefs.zoomCorners,
+                    markWidth = prefs.markWidth,
+                    signatures = marks,
                 )
+                screen == Screen.SIGNATURES -> SignaturesScreen(marks, ::choosePhoto, ::downloadMark, onBack = { screen = signaturesFrom })
                 screen == Screen.CAMERA && task != null -> CameraScreen(
                     task.use, cameras, prefs, task::newPhoto,
                     CameraActions(
@@ -712,6 +761,7 @@ fun ScancadeApp(
                         forget = model::newCode,
                         clearHistory = askToClear,
                         openLicenses = { screen = Screen.LICENSES },
+                        openSignatures = ::openSignatures,
                         openWeb = browse,
                     ),
                     updates = if (updates == null) null else ({ UpdateSettings(VERSION, updateState, updateAutomatic, updateActions, getting) }),
@@ -741,6 +791,7 @@ fun ScancadeApp(
                         openIds = { choosingId = true },
                         openExpenses = ::openExpenses,
                         openSheet = ::openSheet,
+                        openSignatures = ::openSignatures,
                         editFile = { file -> edit(listOf(file.path), finished = true) },
                         canEdit = { file -> Opening.isEditable(file.path) },
                     ),

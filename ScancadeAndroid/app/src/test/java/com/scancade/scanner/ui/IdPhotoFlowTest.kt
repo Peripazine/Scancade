@@ -82,7 +82,7 @@ class IdPhotoFlowTest : ScreenTest() {
     private fun home() {
         waitFor("Reminders")
         waitUntil("the list is there") { ui.onAllNodes(hasScrollAction()).fetchSemanticsNodes().size == 1 }
-        ui.onNode(hasScrollAction()).performScrollToNode(hasText("Make"))
+        ui.onNode(hasScrollAction()).performScrollToNode(hasText("ID photos"))
         ui.waitForIdle()
     }
 
@@ -95,7 +95,7 @@ class IdPhotoFlowTest : ScreenTest() {
         app.eyes = Eyes(Spot(0.5f, 0.36f), 0.16f)
         waitFor("No scans yet")
         shot("p0-home")
-        tap("Make")
+        tap("ID photos")
         waitFor("For a good ID photo")
         shot("p1-start")
         choose(portrait())
@@ -155,7 +155,7 @@ class IdPhotoFlowTest : ScreenTest() {
     fun takesAPhotoWithTheCameraAppMovesItAndTurnsIt() {
         app.camera.fails = true
         waitFor("No scans yet")
-        tap("Make")
+        tap("ID photos")
         tap("Take photo")
         waitForCameraApp()
         assertEquals("both were tried", 2, app.camera.opened)
@@ -194,7 +194,7 @@ class IdPhotoFlowTest : ScreenTest() {
     fun takesAPhotoInsideTheOutline() {
         app.camera.sees = portrait()
         waitFor("No scans yet")
-        tap("Make")
+        tap("ID photos")
         shot("p9-start")
         tap("Take photo")
         waitFor("Fit your head and shoulders into the outline")
@@ -226,12 +226,18 @@ class IdPhotoFlowTest : ScreenTest() {
 
     @Test
     fun leavingTheCameraLeavesNothingBehind() {
+        hold(0)
         app.camera.sees = portrait()
         waitFor("No scans yet")
-        tap("Make")
+        tap("ID photos")
         tap("Take photo")
         waitFor("Outline for the head and shoulders")
-        // Held sideways, everything is still in reach.
+        // The screen stays as it is, and what is on it turns.
+        hold(90)
+        shot("p12-selfie-turned")
+        assertTrue(ui.onAllNodes(button("Turn")).fetchSemanticsNodes().isEmpty())
+        hold(0)
+        // On a wide screen, everything is still in reach.
         RuntimeEnvironment.setQualifiers("+land")
         ui.activityRule.scenario.recreate()
         waitFor("Outline for the head and shoulders")
@@ -247,7 +253,7 @@ class IdPhotoFlowTest : ScreenTest() {
         app.camera.frontFails = true
         app.camera.sees = portrait()
         waitFor("No scans yet")
-        tap("Make")
+        tap("ID photos")
         tap("Take photo")
         waitFor("Fit the head and shoulders into the outline")
         assertFalse(app.camera.front)
@@ -262,7 +268,7 @@ class IdPhotoFlowTest : ScreenTest() {
     fun theOutlineCanBeSwitchedOffAndStaysOff() {
         app.camera.sees = portrait()
         waitFor("No scans yet")
-        tap("Make")
+        tap("ID photos")
         tap("Take photo")
         waitFor("Outline for the head and shoulders")
         tap("Guide on")
@@ -298,7 +304,7 @@ class IdPhotoFlowTest : ScreenTest() {
     fun startsWithTheCameraThatWasUsedLast() {
         app.camera.sees = portrait()
         waitFor("No scans yet")
-        tap("Make")
+        tap("ID photos")
         tap("Take photo")
         waitFor("Fit your head and shoulders into the outline")
         tap("Flip")
@@ -317,7 +323,7 @@ class IdPhotoFlowTest : ScreenTest() {
         val phone = PretendDownloads.install()
         app.container.settings.setSheetPlan(SheetPlan(PhotoPaper.A4, false, mapOf(PhotoSize.TWO to 30)))
         waitFor("No scans yet")
-        tap("Make")
+        tap("ID photos")
         choose(portrait())
         tap("Next")
         waitFor("30 photos on 2 sheets")
@@ -347,7 +353,7 @@ class IdPhotoFlowTest : ScreenTest() {
     fun thePreviewShowsEverySheet() {
         app.container.settings.setSheetPlan(SheetPlan(PhotoPaper.A4, false, mapOf(PhotoSize.TWO to 14)))
         waitFor("No scans yet")
-        tap("Make")
+        tap("ID photos")
         choose(portrait())
         tap("Next")
         waitFor("14 photos on 1 sheet")
@@ -405,7 +411,7 @@ class IdPhotoFlowTest : ScreenTest() {
             RuntimeEnvironment.setFontScale(letters[n])
             ui.activityRule.scenario.recreate()
             home()
-            tap("Make")
+            tap("ID photos")
             ShadowSystemClock.advanceBy(Duration.ofSeconds(2))
             choose(portrait())
             waitFor("Your photo in the frame")
@@ -439,7 +445,7 @@ class IdPhotoFlowTest : ScreenTest() {
     fun nothingToPrintCanNotBeShared() {
         app.container.settings.setSheetPlan(SheetPlan(PhotoPaper.A4, false, mapOf(PhotoSize.ONE to 1)))
         waitFor("No scans yet")
-        tap("Make")
+        tap("ID photos")
         choose(portrait())
         tap("Next")
         waitFor("1 photo on 1 sheet")
@@ -466,7 +472,7 @@ class IdPhotoFlowTest : ScreenTest() {
         val full = SheetPlan(PhotoPaper.R4, true, mapOf(PhotoSize.ONE to 12, PhotoSize.TWO to 9, PhotoSize.WALLET to 3))
         app.container.settings.setSheetPlan(full)
         waitFor("No scans yet")
-        tap("Make")
+        tap("ID photos")
         choose(portrait())
         tap("Next")
         waitFor("24 photos on ${full.sheets().size} sheets")
@@ -514,7 +520,7 @@ class IdPhotoFlowTest : ScreenTest() {
             RuntimeEnvironment.setFontScale(1.5f)
             ui.activityRule.scenario.recreate()
             home()
-            tap("Make")
+            tap("ID photos")
             tap("Take photo")
             waitFor("Outline for the head and shoulders")
             shot("small-${screen.takeLast(4)}-selfie")
@@ -561,7 +567,7 @@ class IdPhotoFlowTest : ScreenTest() {
             return (ui.activity.window.decorView.height - button.boundsInRoot.bottom) / dp
         }
         waitFor("No scans yet")
-        tap("Make")
+        tap("ID photos")
         val usual = gapBelow("Take photo")
         assertTrue("$usual", usual in 48f..70f)
         choose(portrait())
@@ -576,7 +582,7 @@ class IdPhotoFlowTest : ScreenTest() {
     @Test
     fun aPhotoWithoutEnoughPixelsIsExplained() {
         waitFor("No scans yet")
-        tap("Make")
+        tap("ID photos")
         choose(File.createTempFile("tiny", ".jpg").also { ImageProcessor.save(Pictures.portrait(100, 140), it) })
         waitFor("It is too small to print")
         assertTrue(shown("For a good ID photo"))
@@ -586,7 +592,7 @@ class IdPhotoFlowTest : ScreenTest() {
     @Test
     fun aBrokenPhotoIsExplained() {
         waitFor("No scans yet")
-        tap("Make")
+        tap("ID photos")
         choose(File.createTempFile("not-a-photo", ".jpg").apply { writeText("hello") })
         waitFor("The photo could not be opened")
         assertTrue(shown("For a good ID photo"))

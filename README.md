@@ -47,15 +47,15 @@ Everything happens on your own devices, in a navy and yellow pixel-art style.
 
 | Device | File | Install |
 |---|---|---|
-| **Android** 8.0 or newer | [**Scancade-Android-0.50.0.apk**](https://github.com/Peripazine/Scancade/releases/download/v0.50.0/Scancade-Android-0.50.0.apk) | Open it on the phone, allow installing when asked, tap **Install**. |
-| **Windows** 10 or 11 | [**Scancade-Windows-Setup-0.40.0.exe**](https://github.com/Peripazine/Scancade/releases/download/v0.50.0/Scancade-Windows-Setup-0.40.0.exe) | Open it. If Windows warns, choose **More info › Run anyway**. Click through to **Finish**. On first start, allow **Private networks**. |
-| **Windows**, no install | [**Scancade-Windows-Portable-0.40.0.zip**](https://github.com/Peripazine/Scancade/releases/download/v0.50.0/Scancade-Windows-Portable-0.40.0.zip) | Extract it and open `Scancade.exe`. |
+| **Android** 8.0 or newer | [**Scancade-Android-0.81.0.apk**](https://github.com/Peripazine/Scancade/releases/download/v0.81.0/Scancade-Android-0.81.0.apk) | Open it on the phone, allow installing when asked, tap **Install**. |
+| **Windows** 10 or 11 | [**Scancade-Windows-Setup-0.71.0.exe**](https://github.com/Peripazine/Scancade/releases/download/v0.81.0/Scancade-Windows-Setup-0.71.0.exe) | Open it. If Windows warns, choose **More info › Run anyway**. Click through to **Finish**. On first start, allow **Private networks**. |
+| **Windows**, no install | [**Scancade-Windows-Portable-0.71.0.zip**](https://github.com/Peripazine/Scancade/releases/download/v0.81.0/Scancade-Windows-Portable-0.71.0.zip) | Extract it and open `Scancade.exe`. |
 
 > [!NOTE]
-> **Version 0.50 is a major update** (0.40 on the computer). It adds **expense reports** in Excel or PDF, **large
-> sheets** joined from several photos, a zoomed view for placing corners, a much better search for the page, your own
-> order for scans, and document types in the computer's History.
-> [Everything that is new in 0.50.0](https://github.com/Peripazine/Scancade/releases/tag/v0.50.0)
+> **Version 0.81 is a major update** (0.71 on the computer). It adds **books**, hands-free, with the left and the right
+> page saved separately, **removing objects** such as a pen or a finger from a page, **signatures and stamps**, a new
+> **Crop**, a second way to scan **large sheets**, and cameras that turn with your phone.
+> [Everything that is new in 0.81.0](https://github.com/Peripazine/Scancade/releases/tag/v0.81.0)
 >
 > Is your Scancade older than 0.41 (0.31 on the computer)? Its **Update** button can't get this version: install the new
 > file over it, and your scans stay.
@@ -84,7 +84,7 @@ versions and changes are on the [Releases page](https://github.com/Peripazine/Sc
 
 | Receive scans | Edit pages |
 |:---:|:---:|
-| <img src="docs/images/desktop-receive.png" alt="The desktop app with three received files" width="430"> | <img src="docs/images/desktop-edit.png" alt="The desktop editor with a receipt, its pages and the filters" width="430"> |
+| <img src="docs/images/desktop-receive.png" alt="The desktop app with four received files" width="430"> | <img src="docs/images/desktop-edit.png" alt="The desktop editor with a receipt, its pages and the filters" width="430"> |
 
 ### Expense report
 
@@ -102,21 +102,28 @@ Made on the phone or on the computer, as PDF or as an Excel file with the same l
   own camera app? Switch the live view off.
 - **Sharp photos:** focuses on the page before it takes the photo, or on any spot you tap.
 - **Photo quality** to choose from, such as HD, FHD, 4K or more, as far as your phone's camera allows.
-- **Finds the page for you**, including the round corners of IDs and cards. Drag any corner to adjust it: a
-  small window shows that spot larger while you do.
+- **Finds the page for you**, including the round corners of IDs and cards. **Crop** it your way: drag a
+  corner or a whole side, turn the photo, or take all of it. A small window shows the spot larger while you drag.
 - **Flat, true-to-size pages.** Straightens photos taken at an angle and flattens curved paper.
 - **Ten filters** with a live preview: Original, Magic color, No shadows, Lighten, Sharpen, Grayscale, B&W,
   Warm paper, Invert and Pixel art. IDs and cards keep their real colors.
 - **Remove background** hides the table around the page and the fingers that hold it, and keeps headings printed up to the edge.
 - **Blur check** warns you before you save a photo that is out of focus, and sharpens slight blur.
-- **Large sheets:** take several photos of a poster, plan or drawing, and Scancade joins them into one page.
+- **Large sheets:** take several photos of a poster, plan or drawing, and Scancade joins them into one page. Or use the
+  **Guided sweep:** move the phone over the sheet, and it takes the photos by itself and shows what is still missing.
+- **Books:** one photo becomes the left and the right page, flat and upright, with a frame that shows where the book belongs.
+  Switch on **Auto** to go hands-free: turn the pages, and Scancade takes a photo each time new ones lie still.
+- **Upright or sideways:** hold the phone as it suits the page, even when it is locked to portrait. The icons turn with it.
+- **Remove objects:** a pen, a coin or a finger on the page disappears, and lines, tables, colors and pictures go on where it
+  was. Words that were cut off are completed if only one fits, for you to check. Text that was hidden completely comes back
+  from a second photo, never from guessing.
 - **Import photos** you already have, or let the optional auto capture take the picture.
 - **ID photos, ready to print:** turn one photo into a sheet of **1×1**, **2×2**, passport or wallet photos. Scancade
   frames the face, you choose how many of each, and it prints in the real size on photo paper, A4 or bond paper.
   The camera can show an outline for your head and shoulders, for selfies too.
 - **IDs, front and back:** scan both sides and get a PDF in the card's real size, with both in the middle of one page, or on
   two pages that line up when you print back to back.
-- **Edit later:** change the filter, corners, background or flattening of any saved page.
+- **Edit later:** change the filter, crop, background or flattening of any saved page.
 
 ### Organize
 
@@ -137,6 +144,9 @@ Made on the phone or on the computer, as PDF or as an Excel file with the same l
 
 - **See it before you send it:** a preview shows the pages of the file with the layout, paper and hidden info you chose.
 - **Your own layout:** drag, resize and turn the scans on the sheet until the page looks right, for IDs and other documents.
+- **Sign and stamp:** save your signature once, drawn or from a photo, and put it on any page with one tap. Stamps such as PAID or
+  RECEIVED too, with your own words and the date. It works right after cropping a new scan, and later on too. *Signatures and
+  stamps* on the home screen keeps them in one place, and downloads them as PNG (see-through) or JPG for other apps.
 - **PDF, JPG, PNG or text**, in full quality or as a smaller file for email.
 - **Paper sizes for PDFs:** A4, Letter, long bond (8.5 × 13 in), Legal or A5, ready to print, any size you type in
   cm or inches, or fitted to the scan.
@@ -160,8 +170,10 @@ Made on the phone or on the computer, as PDF or as an Excel file with the same l
 - **Choose pictures by looking at them:** large previews, your usual folders at the side, and numbers that show the order
   of the pages.
 - **See it before you save it:** a preview shows every page as it will be in the file.
-- **Full page editor** with the same filters, corners, flattening and background removal, for received scans
+- **Full page editor** with the same crop, filters, flattening and background removal, for received scans
   and for pictures already on the computer.
+- **Books, objects and signatures:** split a photo of an open book into its pages, remove what lies on a page, and sign or stamp
+  it with the mouse.
 - **Scan with a webcam:** the one built into your computer, or any USB camera, with the page's corners shown live.
 - **ID photos, IDs, front and back, and large sheets**, made on the computer too.
 - **Reads the pages** with the text recognition of Windows: searchable PDFs, names from what's on the page, plain text,
@@ -179,6 +191,8 @@ Made on the phone or on the computer, as PDF or as an Excel file with the same l
   Scancade never sees your Google account: the Google Drive app does the uploading.
 - The **camera** is used only while you scan or take a photo. The live view is looked at on that device, and only
   the photos you take are kept.
+- **Signatures** you save stay on that phone or computer, in Scancade's own folder. Only pages you signed and files you download
+  contain them.
 - Transfers are encrypted with **AES-256-GCM**, with a key that exists only in the QR code on your screen, and
   never go through the internet. The [transfer protocol](ScancadeAndroid/docs/TRANSFER_PROTOCOL.md) is documented.
 - The **update check** reads one small public file on GitHub with the newest version and what is new in it. It sends nothing
@@ -199,13 +213,18 @@ Planned for later versions, and the order may change. What is ticked is in the a
 
 - [x] **Large sheets:** scan posters, plans and drawings that are too big for one photo. You take them piece by piece,
   and Scancade joins the pieces into one page.
-- [ ] **Books, hands-free:** leaf through a book with the phone above it. Scancade takes a picture of each new pair of
+- [x] **Books, hands-free:** leaf through a book with the phone above it. Scancade takes a picture of each new pair of
   pages without a tap, and saves the left and the right page separately.
+- [x] **Remove objects:** take a pen, a coin or a finger off a page that is already in the photo.
 
 ### Scans you can edit
 
 - [ ] **To Excel:** turn a scanned table into a spreadsheet, with its rows and columns in place.
 - [ ] **To Word:** turn a scan into a Word document you can edit, with its headings and paragraphs kept.
+
+### Signing
+
+- [x] **Sign and stamp:** put your saved signature or a stamp on any page, while you scan or later, and manage all of them from the home screen.
 
 ### Printing
 
@@ -307,7 +326,7 @@ Both apps list all of them, with their full texts, under **Settings › Licenses
 
 ## Credits
 
-The words Scancade corrects names with come from these open word lists, shortened and combined:
+The words Scancade corrects names and completes cut words with come from these open word lists, shortened and combined:
 
 - [SymSpell](https://github.com/wolfgarbe/SymSpell) by Wolf Garbe (English), MIT License.
 - [wordfreq](https://github.com/LuminosoInsight/wordfreq) by Robyn Speer (Filipino),

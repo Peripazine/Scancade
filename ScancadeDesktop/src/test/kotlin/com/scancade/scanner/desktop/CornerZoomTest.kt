@@ -66,7 +66,7 @@ class CornerZoomTest {
             waitForIdle()
             assertEquals(spot.x, corners.list[corner].x, 0.002f)
             assertEquals(spot.y, corners.list[corner].y, 0.002f)
-            onNodeWithContentDescription("The corner, larger").assertExists()
+            onNodeWithContentDescription("What is moved, larger").assertExists()
             val screen = onAllNodes(isRoot())[0].captureToImage().toAwtImage()
             if (corner == 0) ScreenRender.save(screen, "70-zoom-colours-$sharp")
             val view = enlargedAt(at, 148f, Size(w.toFloat(), h.toFloat()), byMouse = true, gap = 30f)
@@ -77,7 +77,72 @@ class CornerZoomTest {
             }
             onAllNodes(isRoot())[0].performMouseInput { release() }
             waitForIdle()
-            onNodeWithContentDescription("The corner, larger").assertDoesNotExist()
+            onNodeWithContentDescription("What is moved, larger").assertDoesNotExist()
+        }
+    }
+
+    /** Which of the four colours is towards ([x], [y]) from where they meet, on a photo that is shown turned. */
+    private fun colourAt(x: Float, y: Float, turns: Int): Int =
+        Spot(0.5f + x / 100, 0.5f + y / 100).onTurned(-turns).let { names[(if (it.x < 0.5f) 0 else 1) + (if (it.y < 0.5f) 0 else 2)].rgb }
+
+    @OptIn(ExperimentalTestApi::class, ExperimentalComposeUiApi::class)
+    @Test
+    fun aTurnedPhotoIsDraggedAsItIsSeen() {
+        val (w, h) = 1000 to 700
+        val meets = Spot(0.25f, 0.625f) // Exactly between two pixels.
+        val photo = fourColours(800, 600, meets.x, meets.y).toComposeImageBitmap()
+        // Every corner, and then every side, comes to where the colours meet.
+        for (turns in 0..3) for (grip in 0..7) if ((turns + grip) % 2 == 0) runDesktopComposeUiTest(w, h) {
+            val (pw, ph) = if (turns % 2 == 0) h * 4 / 3f to h.toFloat() else h * 3 / 4f to h.toFloat()
+            fun at(spot: Spot) = Offset((w - pw) / 2 + spot.x * pw, spot.y * ph)
+            // All as it is seen on the screen.
+            val seen = meets.onTurned(turns)
+            val before = Corners(Spot(0.1f, 0.1f), Spot(0.9f, 0.1f), Spot(0.9f, 0.9f), Spot(0.1f, 0.9f))
+            var corners by mutableStateOf(before.onTurned(-turns))
+            setContent { ScancadeTheme { CornerEditor(photo, "Photo", corners, { corners = it }, Modifier.fillMaxSize(), turns, byMouse = true) } }
+            val side = grip - 4
+            val from = if (side < 0) at(before.list[grip]) else (at(before.list[side]) + at(before.list[(side + 1) % 4])) / 2f
+            // A side goes only up and down, or only to the left and right, however the mouse moves.
+            val to = if (side < 0) at(seen) else if (side % 2 == 0) Offset(from.x, at(seen).y) else Offset(at(seen).x, from.y)
+            onAllNodes(isRoot())[0].performMouseInput {
+                moveTo(from)
+                press()
+                for (i in 1..10) moveTo(from + (to - from) * (i / 10f) + if (side < 0) Offset.Zero else if (side % 2 == 0) Offset(4f * i, 0f) else Offset(0f, 4f * i))
+            }
+            waitForIdle()
+            val name = "turned $turns times, grip $grip"
+            val now = corners.onTurned(turns)
+            val moved = if (side < 0) listOf(grip) else listOf(side, (side + 1) % 4)
+            for (i in 0..3) {
+                val want = when {
+                    i !in moved -> before.list[i]
+                    side < 0 -> seen
+                    side % 2 == 0 -> Spot(before.list[i].x, seen.y)
+                    else -> Spot(seen.x, before.list[i].y)
+                }
+                assertEquals("$name, corner $i across", want.x, now.list[i].x, 0.002f)
+                assertEquals("$name, corner $i down", want.y, now.list[i].y, 0.002f)
+            }
+            val screen = onAllNodes(isRoot())[0].captureToImage().toAwtImage()
+            if (turns == 1 && grip in listOf(1, 7)) ScreenRender.save(screen, "70-zoom-turned-$grip")
+            val view = enlargedAt(to, 148f, Size(w.toFloat(), h.toFloat()), byMouse = true, gap = 30f)
+            for (way in listOf(Offset(-5f, -5f), Offset(5f, -5f), Offset(-5f, 5f), Offset(5f, 5f))) {
+                // Along the side the colours meet somewhere else; across it they are the ones there.
+                val off = to - at(seen)
+                val expected = colourAt(if (kotlin.math.abs(off.x) > 1) off.x.coerceIn(-9f, 9f) else way.x, if (kotlin.math.abs(off.y) > 1) off.y.coerceIn(-9f, 9f) else way.y, turns)
+                val there = screen.getRGB((view.center.x + way.x).toInt(), (view.center.y + way.y).toInt())
+                assertTrue("$name, $way: ${Integer.toHexString(there)}", near(there, expected))
+                // The photo itself is turned the same way, a little beside the frame.
+                val place = to + way * 4f
+                val plain = screen.getRGB(place.x.toInt(), place.y.toInt())
+                val onFrame = (0..3).any { i ->
+                    val (a, b) = at(now.list[i]) to at(now.list[(i + 1) % 4])
+                    val along = b - a
+                    kotlin.math.abs(along.x * (place.y - a.y) - along.y * (place.x - a.x)) / along.getDistance() < 5
+                }
+                if (!onFrame && !view.inflate(6f).contains(place)) assertTrue("$name, photo at $way: ${Integer.toHexString(plain)}", near(plain, expected))
+            }
+            onAllNodes(isRoot())[0].performMouseInput { release() }
         }
     }
 
@@ -93,7 +158,7 @@ class CornerZoomTest {
             moveTo(Offset(160f, 160f))
         }
         waitForIdle()
-        assertTrue(onAllNodesWithContentDescription("The corner, larger").fetchSemanticsNodes().isEmpty())
+        assertTrue(onAllNodesWithContentDescription("What is moved, larger").fetchSemanticsNodes().isEmpty())
         assertTrue(corners.list[0].x > Corners.DEFAULT.list[0].x + 0.05f)
         onAllNodes(isRoot())[0].performMouseInput { release() }
     }

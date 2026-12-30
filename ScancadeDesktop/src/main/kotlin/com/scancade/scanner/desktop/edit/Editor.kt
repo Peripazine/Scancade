@@ -8,23 +8,31 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import com.scancade.scanner.data.DocCategory
 import com.scancade.scanner.data.PageFilter
+import com.scancade.scanner.desktop.KnownWords
 import com.scancade.scanner.desktop.Memory
 import com.scancade.scanner.desktop.receive.FileNames
 import com.scancade.scanner.desktop.windows.PageReader
 import com.scancade.scanner.export.CardSize
 import com.scancade.scanner.export.JpegPdfWriter
-import com.scancade.scanner.export.JpegPdfWriter.TextRun
 import com.scancade.scanner.export.PageLayout
 import com.scancade.scanner.export.PageLayouts
 import com.scancade.scanner.export.PaperSize
 import com.scancade.scanner.export.Placement
+import com.scancade.scanner.imaging.BookFold
 import com.scancade.scanner.imaging.Corners
+import com.scancade.scanner.imaging.CutWords
 import com.scancade.scanner.imaging.Exif
 import com.scancade.scanner.imaging.ImageProcessor
 import com.scancade.scanner.imaging.PageEdges
+import com.scancade.scanner.imaging.PageRepair
 import com.scancade.scanner.imaging.PageShape
 import com.scancade.scanner.imaging.PictureFiles
+import com.scancade.scanner.imaging.Pixels
 import com.scancade.scanner.imaging.Raster
+import com.scancade.scanner.imaging.SignWork
+import com.scancade.scanner.imaging.Spot
+import com.scancade.scanner.sign.MarkPainter
+import com.scancade.scanner.sign.PlacedMark
 import com.scancade.scanner.smart.Box
 import com.scancade.scanner.smart.DocAnalyzer
 import com.scancade.scanner.smart.OcrLine
@@ -37,6 +45,7 @@ import com.scancade.scanner.smart.TextLayout
 import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.Path
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.ceil
@@ -64,14 +73,25 @@ data class EditPage(
     val hideBackground: Boolean,
     /** False until the page has been looked for in the photo; until then the corners are a guess. */
     val looked: Boolean,
+    /** Where the fold is beside a page of a book, in the picture; null for any other page. */
+    val foldAt: Spot? = null,
+    /** Both pages of the book, as they were before this one was split off. */
+    val both: EditPage? = null,
+    /** Where this page of the book is, and the fold beside it, as it was split off: Auto crop goes back to that. */
+    val half: Pair<Corners, Spot>? = null,
+    /** The picture as it was before objects were removed from it. */
+    val before: Path? = null,
+    /** Signatures and stamps, placed on the page as it was cut out along [signedOn]. */
+    val marks: List<PlacedMark> = emptyList(),
+    val signedOn: Corners? = null,
 ) {
     /** The corners as cut out: turned, so that the cut-out page is upright. */
     val frame: Corners get() = corners.turned(turns)
 
-    internal val lookKey: LookKey get() = LookKey(source, frame, flatten, earlier)
+    internal val lookKey: LookKey get() = LookKey(source, frame, flatten, earlier, foldAt)
 
     /** Nothing has been done to a finished page: it can be saved exactly as it came. */
-    val untouched: Boolean get() = earlier && frame == Corners.WHOLE && filter == PageFilter.ORIGINAL
+    val untouched: Boolean get() = earlier && frame == Corners.WHOLE && filter == PageFilter.ORIGINAL && marks.isEmpty()
 
     companion object {
         private val ids = AtomicLong()
@@ -79,7 +99,7 @@ data class EditPage(
     }
 }
 
-internal data class LookKey(val source: Path, val frame: Corners, val flatten: Boolean, val earlier: Boolean)
+internal data class LookKey(val source: Path, val frame: Corners, val flatten: Boolean, val earlier: Boolean, val foldAt: Spot? = null)
 
 /**
  * What was found out about a page, as on the phone: its [shape] to cut out (flattened if the paper is
@@ -185,6 +205,75 @@ class Editor(
         changed = true
     }
 
+    // ------------------------------------------------------------------ books, objects and signatures
+
+    /**
+     * The two pages of an open book, in the order they are read. The book is looked for in a photo that is still shown as
+     * a whole; otherwise it is what was cut out. (Slow.)
+     */
+    fun halvesOf(page: EditPage): List<EditPage> {
+        val isWhole = !page.earlier && page.corners == Corners.WHOLE
+        val book = if (isWhole) ImageProcessor.findBook(page.source).turned(page.turns) else page.frame
+        val fold = ImageProcessor.foldOf(page.source, book)
+        return fold.pages(book).map { half ->
+            page.copy(
+                id = EditPage.newId(), half = half.turned(-page.turns) to fold.middle, corners = half.turned(-page.turns), flatten = true, hideBackground = page.hideBackground || isWhole, looked = true,
+                foldAt = fold.middle, both = page, marks = marksOn(page.copy(corners = half.turned(-page.turns))), signedOn = half,
+            )
+        }
+    }
+
+    /** Puts [others] in the place of a page. */
+    fun replace(id: Long, others: List<EditPage>) {
+        val i = pages.indexOfFirst { it.id == id }
+        if (i < 0 || others.isEmpty()) return
+        pages.removeAt(i)
+        pages.addAll(i, others)
+        if (selectedId == id) selectedId = others.first().id
+        changed = true
+    }
+
+    /** Makes the two pages of a book one again, as they were before. */
+    fun rejoin(page: EditPage) {
+        val both = page.both ?: return
+        val first = pages.indexOfFirst { it.both?.id == both.id }
+        if (first < 0) return
+        pages.removeAll { it.both?.id == both.id }
+        pages.add(first, both)
+        selectedId = both.id
+        changed = true
+    }
+
+    /** From now on the page is cut out of [cleaned], the same picture without some of what lay on it. */
+    fun removedObjects(id: Long, cleaned: Path) = change(id) { it.copy(source = cleaned, before = it.before ?: it.source) }
+
+    fun putObjectsBack(id: Long) = change(id) { page -> page.before?.let { page.copy(source = it, before = null) } ?: page }
+
+    /** What is signed and stamped on a page, as it is cut out now. */
+    fun marksOn(page: EditPage): List<PlacedMark> {
+        val on = page.signedOn
+        if (page.marks.isEmpty() || on == null) return page.marks
+        // Whatever is off the page now comes back when the corners do.
+        return PlacedMark.moved(page.marks, on, page.frame) { tallOf(page.source, it) }
+    }
+
+    fun sign(id: Long, marks: List<PlacedMark>) {
+        val page = pages.firstOrNull { it.id == id } ?: return
+        if (marks != marksOn(page)) change(id) { it.copy(marks = marks, signedOn = it.frame) }
+    }
+
+    /** How many times as tall as wide a page is. */
+    fun tallOf(page: EditPage): Float = tallOf(page.source, page.frame)
+
+    private fun tallOf(source: Path, frame: Corners) = ImageProcessor.flatSize(source, PageShape(frame, null)).first.let { (w, h) -> h / w.toFloat() }
+
+    /** A place for a new picture that belongs to these pages. It goes when the editor closes. */
+    fun newFile(name: String, extension: String): Path {
+        val folder = work ?: throw IOException("There is no place for this picture.")
+        Files.createDirectories(folder)
+        return folder.resolve("$name ${UUID.randomUUID()}.$extension")
+    }
+
     /** The phone's "Filter all pages". */
     fun filterAll(filter: PageFilter) {
         for (i in pages.indices) if (pages[i].filter != filter) pages[i] = pages[i].copy(filter = filter)
@@ -199,7 +288,10 @@ class Editor(
     /** About a quarter of a megabyte each. */
     private val thumbnails = Kept<RenderKey, Lazy<Raster>>(100)
 
-    private data class RenderKey(val look: LookKey, val filter: PageFilter, val hide: Boolean, val maxDim: Int)
+    private data class RenderKey(val look: LookKey, val filter: PageFilter, val hide: Boolean, val marks: List<PlacedMark>, val signedOn: Corners?, val maxDim: Int)
+
+    private fun keyOf(page: EditPage, look: Look, maxDim: Int) =
+        RenderKey(page.lookKey, page.filter, page.hideBackground && look.edges != null, page.marks, page.signedOn.takeIf { page.marks.isNotEmpty() }, maxDim)
 
     /** The newest [most] of something, by when it was last used. */
     private class Kept<K, V>(private val most: Int) : LinkedHashMap<K, V>(16, 0.75f, true) {
@@ -208,6 +300,9 @@ class Editor(
 
     /** Where the page is in its photo, found as on the phone; the whole picture if it can't be found. */
     fun findCorners(page: EditPage): Corners = runCatching { ImageProcessor.findPage(page.source) }.getOrNull() ?: Corners.WHOLE
+
+    /** The same for Auto crop: null if no page is seen in the picture, or if there is nothing around it to crop. */
+    fun seeCorners(page: EditPage): Corners? = runCatching { ImageProcessor.seePage(page.source) }.getOrNull()?.takeIf { it.area() < 0.97f }
 
     fun cachedLook(page: EditPage): Look? = looks[page.lookKey]?.takeIf { it.isInitialized() }?.value
 
@@ -218,7 +313,10 @@ class Editor(
         return looks.computeIfAbsent(key) {
             lazy {
                 val flat = PageShape(key.frame, null)
-                val found = runCatching { ImageProcessor.shapeOf(key.source, key.frame, key.earlier) }.getOrDefault(flat)
+                val fold = BookFold.sideOf(key.frame, key.foldAt)
+                val found = runCatching {
+                    if (fold != null) ImageProcessor.shapeInBook(key.source, key.frame, fold) else ImageProcessor.shapeOf(key.source, key.frame, key.earlier)
+                }.getOrDefault(flat)
                 val shape = if (key.flatten && found.bend != null) found else flat
                 Look(shape, found.bend != null, runCatching { ImageProcessor.findEdges(key.source, shape, key.earlier) }.getOrNull())
             }
@@ -230,7 +328,7 @@ class Editor(
         val look = look(page)
         if (maxDim > PREVIEW_DIM) return draw(page, look, maxDim)
         val kept = if (maxDim <= THUMB_DIM) thumbnails else previews
-        val key = RenderKey(page.lookKey, page.filter, page.hideBackground && look.edges != null, maxDim)
+        val key = keyOf(page, look, maxDim)
         val made = synchronized(kept) { kept.getOrPut(key) { lazy { draw(page, look, maxDim) } } }
         if (!made.isInitialized()) Memory.freeSoon()
         return try {
@@ -245,7 +343,7 @@ class Editor(
     fun cachedRender(page: EditPage, maxDim: Int): Raster? {
         val look = cachedLook(page) ?: return null
         val kept = if (maxDim <= THUMB_DIM) thumbnails else previews
-        val key = RenderKey(page.lookKey, page.filter, page.hideBackground && look.edges != null, maxDim)
+        val key = keyOf(page, look, maxDim)
         return synchronized(kept) { kept[key] }?.takeIf { it.isInitialized() }?.value
     }
 
@@ -258,7 +356,14 @@ class Editor(
 
     private fun draw(page: EditPage, look: Look, maxDim: Int): Raster {
         val cut = ImageProcessor.flatten(page.source, look.shape, maxDim)
-        return ImageProcessor.applyFilter(cut, page.filter, look.edges.takeIf { page.hideBackground })
+        val done = ImageProcessor.applyFilter(cut, page.filter, look.edges.takeIf { page.hideBackground })
+        val board = Pixels(done.width, done.height, done.pixels)
+        for (mark in marksOn(page)) {
+            // Leaving out a signature without a word would be worse than not saving the page.
+            val picture = SignWork.read(mark.file) ?: throw IOException("A signature on this page could not be read. Take it off the page and add it again.")
+            MarkPainter.paint(board, picture, mark)
+        }
+        return done
     }
 
     // ------------------------------------------------------------------ the text on the pages
@@ -279,6 +384,15 @@ class Editor(
             ReadPage(cut.width, cut.height, reader.read(cut))
         }
     }.value
+
+    /** Completes words that were hidden in part when something was taken off a [page]. If it can't be read, it stays as it is. (Slow.) */
+    internal fun completeWords(repair: PageRepair, page: Pixels): List<CutWords.Completed> {
+        val reader = reader ?: return emptyList()
+        return runCatching {
+            val text = repair.toRead(page)
+            repair.complete(text, reader.read(Raster(text.w, text.h, text.argb)), KnownWords.get())
+        }.getOrDefault(emptyList())
+    }
 
     /** What is written on these pages, without those that can't be read. */
     fun read(pages: List<EditPage>): List<PageText> =
@@ -308,7 +422,7 @@ class Editor(
         val pages = pages.toList()
         if (pages.isEmpty()) throw IOException("There are no pages to save.")
         val wanted = SensitiveDataDetector.withoutPersonalInfo(name.trim().ifEmpty { suggestedName }, options.redact)
-        val stem = FileNames.sanitize("$wanted.${format.extension}", format.mime).substringBeforeLast('.')
+        val stem = FileNames.ofTitle(wanted, format.extension, format.mime).substringBeforeLast('.')
         var hidden = 0
         var done = 0
         fun ready(i: Int, maxDim: Int = ImageProcessor.MAX_DIM, withWords: Boolean = false): Ready {

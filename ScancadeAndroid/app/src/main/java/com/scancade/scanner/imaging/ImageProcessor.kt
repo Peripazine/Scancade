@@ -137,6 +137,14 @@ object ImageProcessor {
         return hypot(w.toFloat(), h.toFloat()) * if (film in 10..300) film / 43.27f else 0.58f
     }
 
+    /** The picture [to] was made out of the photo [from]. How tall its pages are is found from the same camera's note. */
+    fun sameCamera(from: String, to: String) {
+        runCatching {
+            val film = ExifInterface(from).getAttributeInt(ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM, 0)
+            if (film > 0) ExifInterface(to).apply { setAttribute(ExifInterface.TAG_FOCAL_LENGTH_IN_35MM_FILM, "$film") }.saveAttributes()
+        }
+    }
+
     /** The pixels of a photo the right way up, at most [maxDim] a side. */
     internal class Small(val pixels: IntArray, val w: Int, val h: Int)
 
@@ -157,13 +165,22 @@ object ImageProcessor {
         return Small(upright, w, h)
     }
 
+    /** Where the page is in a photo, perhaps where it was [before]; null if it can't be seen. */
+    fun seePage(path: String, before: Corners? = null): Corners? = withMemory {
+        val photo = small(path)
+        PageFinder.find(photo.pixels, photo.w, photo.h, before)
+    }
+
     /**
      * A first guess at where the page is in a photo, perhaps where it was [before]. If it can't be seen, a frame that
      * leans as much as the text does, or the one [around] it.
      */
-    fun findPage(path: String, before: Corners? = null, around: Corners? = null): Corners = withMemory {
+    fun findPage(path: String, before: Corners? = null, around: Corners? = null): Corners = seePage(path, before) ?: around ?: frameFor(path)
+
+    /** A frame for a page that can't be seen: it leans as much as the text does. */
+    fun frameFor(path: String): Corners = withMemory {
         val photo = small(path)
-        PageFinder.find(photo.pixels, photo.w, photo.h, before) ?: around ?: run {
+        run {
             val slopes = textLines(path, Corners.WHOLE).map { line ->
                 Math.toDegrees(atan2((line.last().y - line.first().y) * photo.h, (line.last().x - line.first().x) * photo.w).toDouble()).toFloat()
             }.sorted()
@@ -181,17 +198,38 @@ object ImageProcessor {
      */
     fun shapeOf(path: String, corners: Corners, earlier: Boolean = false): PageShape = withMemory {
         val photo = small(path)
-        // The sides of the paper and the lines of text have nothing to do with each other.
-        val (sides, lines) = listOf<() -> List<List<Spot>?>>(
-            { PageFinder.bentSides(photo.pixels, photo.w, photo.h, corners) },
-            { textLines(path, corners) },
-        ).mapAtOnce { it() }
+        val (sides, lines) = sidesAndLines(path, photo, corners)
         val focal = focalOf(path, photo.w, photo.h)
         val shape = PageBend.find(corners, sides, lines.filterNotNull()) { Perspective(it).heightForWidth(photo.w, photo.h, focal) }
         if (!earlier || shape.bend == null) return@withMemory shape
         val (w, h) = uprightSizeOf(path) ?: return@withMemory shape
         val (flatW, flatH) = corners.flatSize(w, h, focalOf(path, w, h))
         PageShape(shape.corners, shape.bend, flatH / flatW.toFloat())
+    }
+
+    /** The same for a page of an open book, whose [fold] is at its left (0) or right side (1). */
+    internal fun shapeInBook(path: String, corners: Corners, fold: Float): PageShape = withMemory {
+        val photo = small(path)
+        val (sides, lines) = sidesAndLines(path, photo, corners)
+        PageBend.findInBook(corners, fold, sides, lines.filterNotNull())
+    }
+
+    /** What shows how the paper is bent: its sides and the lines of text. They have nothing to do with each other. */
+    private fun sidesAndLines(path: String, photo: Small, corners: Corners) = listOf<() -> List<List<Spot>?>>(
+        { PageFinder.bentSides(photo.pixels, photo.w, photo.h, corners) },
+        { textLines(path, corners) },
+    ).mapAtOnce { it() }
+
+    /** The corners of an open book, which was seen at [before]. If they don't show, all of the photo is the book. */
+    fun findBook(path: String, before: Corners?): Corners = withMemory {
+        val photo = small(path)
+        PageFinder.find(photo.pixels, photo.w, photo.h, before) ?: before ?: Corners.WHOLE
+    }
+
+    /** The fold between the pages of a [book]. If that [isUpright], it is known to run from the upper to the lower side. */
+    internal fun foldOf(path: String, book: Corners, isUpright: Boolean = false): BookFold = withMemory {
+        val photo = small(path)
+        if (isUpright) BookFold.across(photo.pixels, photo.w, photo.h, book) else BookFold.find(photo.pixels, photo.w, photo.h, book)
     }
 
     /** Places along each line of text on the page between [corners], in the photo. */
@@ -230,6 +268,13 @@ object ImageProcessor {
     }
 
     fun flatten(path: String, corners: Corners, maxDim: Int = MAX_DIM): Bitmap = flatten(path, PageShape(corners, null), maxDim)
+
+    /** How many times as tall as wide a page of this photo is, by its corners. The photo is only looked at once. */
+    fun tallOf(path: String): (Corners) -> Float {
+        val (w, h) = uprightSizeOf(path) ?: throw IOException("This photo can't be read.")
+        val focal = focalOf(path, w, h)
+        return { corners -> corners.flatSize(w, h, focal).let { (wide, tall) -> tall / wide.toFloat() } }
+    }
 
     private fun flatSize(path: String, photo: Bitmap, orientation: Int, shape: PageShape): Pair<Int, Int> {
         val (w, h) = if (isSideways(orientation)) photo.height to photo.width else photo.width to photo.height

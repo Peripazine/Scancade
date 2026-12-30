@@ -58,6 +58,9 @@ class TestApp : ScancadeApp() {
     private val release get() =
         TestRelease(newestVersion ?: throw UnknownHostException("github.com"), "Scancade-Android.apk", ByteArray(300_000) { it.toByte() }, news = newsOfNewest)
 
+    /** What the clock shows. */
+    @Volatile var hour = 20
+
     /** Android 8 or 9. */
     @Volatile var olderPhone = false
 
@@ -75,28 +78,32 @@ class TestApp : ScancadeApp() {
         },
         updateKey = { TestRelease.keys.public },
         downloads = PhoneDownloads(this) { olderPhone },
+        hourNow = { hour },
     )
 }
 
 class FakeReader : TextReader {
     /** Lines of text, from top to bottom, on every page. */
     @Volatile var lines: List<String> = emptyList()
+    /** What it reads in a picture that is so wide, instead of those lines. */
+    @Volatile var says: ((Int) -> List<OcrLine>)? = null
     @Volatile var fails = false
     /** How sure it is of every word. */
     @Volatile var sure = 1f
     /** Quarter turns that bring every page upright. */
-    @Volatile var turns = 0
+    @Volatile var turns: Int? = 0
 
     /** How many photos the app has looked at. It asks for this last, after looking for the page. */
     @Volatile var photosSeen = 0
 
-    override suspend fun quarterTurns(bitmap: Bitmap): Int {
+    override suspend fun quarterTurns(bitmap: Bitmap): Int? {
         photosSeen++
         return if (fails) throw IllegalStateException("no text model") else turns
     }
 
     override suspend fun recognize(bitmap: Bitmap): List<OcrLine> {
         if (fails) throw IllegalStateException("no text model")
+        says?.let { return it(bitmap.width) }
         val row = bitmap.height / 20f
         return lines.mapIndexed { i, line ->
             var x = row
@@ -128,8 +135,12 @@ class FakeCamera : CameraOpener {
     var chosen: PhotoChoice? = null
     val focused = mutableListOf<Triple<Float, Float, Float>>()
     var leftFree = 0
+    /** Which way it was told that the phone is held. */
+    var held = 0
     var opened = 0
     var closed = 0
+    /** How many times as wide as tall its picture is. */
+    var shape = 3 / 4f
     private var onPicture: ((CameraPicture) -> Unit)? = null
     private var finish: (() -> Unit)? = null
     private var focus: (() -> Unit)? = null
@@ -157,7 +168,8 @@ class FakeCamera : CameraOpener {
             override val hasLight = mutableStateOf(true)
             override val isLit = lit
             override fun setLight(on: Boolean) { lit.value = on }
-            override val proportion = mutableFloatStateOf(3 / 4f)
+            override fun hold(rotation: Int) { held = rotation }
+            override val proportion = mutableFloatStateOf(shape)
             override val hasOther = mutableStateOf(true)
             override val choices = mutableStateOf(PhotoChoice.from(sizes))
             override val chosen = mutableStateOf<PhotoChoice?>(null)

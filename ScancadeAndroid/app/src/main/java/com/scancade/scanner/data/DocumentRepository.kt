@@ -17,6 +17,8 @@ import com.scancade.scanner.smart.DocAnalyzer
 import com.scancade.scanner.smart.PageText
 import com.scancade.scanner.smart.TitleFixer
 import com.scancade.scanner.smart.WordList
+import com.scancade.scanner.imaging.SignWork
+import com.scancade.scanner.sign.PlacedMark
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -45,7 +47,13 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 /** A page to save, with the filter chosen for it (null for the usual one) and the background to hide around it. */
-data class ScannedPage(val uri: Uri, val filter: PageFilter? = null, val edges: PageEdges? = null)
+data class ScannedPage(
+    val uri: Uri,
+    val filter: PageFilter? = null,
+    val edges: PageEdges? = null,
+    /** What was signed and stamped on it, each with the full path of its picture. */
+    val marks: List<PlacedMark> = emptyList(),
+)
 
 /** Some scanned pages could not be saved. The [saved] ones are in the document. */
 class ImportException(val saved: Int, val total: Int, cause: Exception) : IOException(
@@ -156,10 +164,11 @@ class DocumentRepository(
     private suspend fun importPages(documentId: Long, pages: List<ScannedPage>) {
         val saved = LinkedHashMap<Long, Look>()
         var problem: Exception? = null
+        var unsigned: Exception? = null
         for (page in pages) {
             try {
                 val id = editLock.withLock { storePage(documentId, page.uri) }
-                saved[id] = Look(page.filter ?: settings.defaultFilter.value, page.edges)
+                saved[id] = Look(page.filter ?: settings.defaultFilter.value, page.edges, page.marks)
                 files.discardScannerCopy(page.uri)
             } catch (e: Exception) {
                 Log.w(TAG, "A scanned page could not be saved", e)
@@ -170,11 +179,18 @@ class DocumentRepository(
             dao.touchDocument(documentId, System.currentTimeMillis())
             readTextInBackground(documentId, saved.keys.toList())
             for ((pageId, look) in saved) {
-                // A page that can't be filtered is still a good page; it stays as scanned.
-                runCatching { changeLook(pageId) { look } }.onFailure { Log.w(TAG, "Filter failed for page $pageId", it) }
+                // A page that can't be filtered is still a good page; it stays as scanned. But nobody may think it is signed.
+                try {
+                    withOwn(documentId, look.marks) { own -> changeLook(pageId) { look.copy(marks = own) } }
+                    look.marks.forEach { files.discardCopy(it.file) }
+                } catch (e: Exception) {
+                    Log.w(TAG, "Filter failed for page $pageId", e)
+                    if (look.marks.isNotEmpty()) unsigned = e
+                }
             }
         }
         problem?.let { throw ImportException(saved.size, pages.size, it) }
+        unsigned?.let { throw IOException("The pages are saved, but not every signature is on them: ${it.reason()} Open the scan and tap Sign.", it) }
     }
 
     private suspend fun storePage(documentId: Long, uri: Uri): Long {
@@ -277,7 +293,9 @@ class DocumentRepository(
     // so a crash part-way can leave a stray file but never lose a page.
 
     /** How a page is shown: everything that can be changed back, because the page as scanned is kept. */
-    private data class Look(val filter: PageFilter, val edges: PageEdges?)
+    private data class Look(val filter: PageFilter, val edges: PageEdges?, val marks: List<PlacedMark> = emptyList())
+
+    private val PageEntity.look get() = Look(filterEnum, PageEdges.parse(edges), PlacedMark.read(marks))
 
     suspend fun setFilter(pageId: Long, filter: PageFilter): Unit = toTheEnd { changeFilter(pageId, filter) }
 
@@ -285,32 +303,44 @@ class DocumentRepository(
         dao.getPages(documentId).forEach { changeFilter(it.id, filter) }
     }
 
-    private suspend fun changeFilter(pageId: Long, filter: PageFilter) = changeLook(pageId) { Look(filter, PageEdges.parse(it.edges)) }
+    private suspend fun changeFilter(pageId: Long, filter: PageFilter) = changeLook(pageId) { it.look.copy(filter = filter) }
 
     /**
      * Edits a saved page as if it were scanned again from the page as it was saved: cut along new corners,
      * turned or flattened as [shape] says, with [filter] and the background at [edges] hidden. What is
      * cut off is gone for good; hiding the background can always be undone.
+     *
+     * [marks] are what is signed on the page as it is then, each with the full path of its picture. Without them,
+     * signatures stay where they are on the paper, and one that was cut off is gone with it.
      */
-    suspend fun reshape(pageId: Long, shape: PageShape, filter: PageFilter, edges: PageEdges?): Unit = toTheEnd {
-        if (shape.bend == null && shape.corners == Corners.WHOLE) {
-            changeLook(pageId) { Look(filter, edges) }
-            return@toTheEnd
-        }
+    suspend fun reshape(pageId: Long, shape: PageShape, filter: PageFilter, edges: PageEdges?, cleaned: String? = null, marks: List<PlacedMark>? = null): Unit = toTheEnd {
         editLock.withLock {
             val page = dao.getPage(pageId) ?: return@toTheEnd
-            val newOriginal = files.newPageFile(page.documentId, "orig")
-            ImageProcessor.cutOut(page.originalPath, shape, newOriginal)
-            orDelete(newOriginal.path) {
-                val newOutput = render(page.documentId, newOriginal.path, Look(filter, edges))
-                orDelete(newOutput) { dao.setPageImage(pageId, newOriginal.path, newOutput, filter.name, edges?.asText()) }
-            }
-            if (page.imagePath != page.originalPath) files.delete(page.imagePath)
-            files.delete(page.originalPath)
-            dao.touchDocument(page.documentId, System.currentTimeMillis())
-            // Lines that were bent are easier to read now.
-            readTextInBackground(page.documentId, listOf(pageId))
+            withOwn(page.documentId, marks.orEmpty()) { own -> reshape(page, shape, filter, edges, cleaned, own.takeIf { marks != null }) }
         }
+        marks?.forEach { files.discardCopy(it.file) }
+    }
+
+    /** While the [editLock] is held. The pictures of the [marks] are in the document's folder already. */
+    private suspend fun reshape(page: PageEntity, shape: PageShape, filter: PageFilter, edges: PageEdges?, cleaned: String?, marks: List<PlacedMark>?) {
+        if (cleaned == null && shape.bend == null && shape.corners == Corners.WHOLE) {
+            show(page, Look(filter, edges, marks ?: page.look.marks))
+            return
+        }
+        val newOriginal = files.newPageFile(page.documentId, "orig")
+        ImageProcessor.cutOut(cleaned ?: page.originalPath, shape, newOriginal)
+        orDelete(newOriginal.path) {
+            val (tall, tallNow) = tallOf(page.originalPath) to tallOf(newOriginal.path)
+            val look = Look(filter, edges, marks ?: page.look.marks.mapNotNull { it.cutOut(shape.corners, tall, tallNow) })
+            val newOutput = render(page.documentId, newOriginal.path, look)
+            orDelete(newOutput) { dao.setPageImage(page.id, newOriginal.path, newOutput, filter.name, edges?.asText(), PlacedMark.write(look.marks)) }
+            deleteUnused(page, look.marks)
+        }
+        if (page.imagePath != page.originalPath) files.delete(page.imagePath)
+        files.delete(page.originalPath)
+        dao.touchDocument(page.documentId, System.currentTimeMillis())
+        // Lines that were bent are easier to read now, and what was hidden can be read at all.
+        readTextInBackground(page.documentId, listOf(page.id))
     }
 
     /** How much room the pages of a document take on this phone, in bytes. */
@@ -321,15 +351,60 @@ class DocumentRepository(
     private suspend fun changeLook(pageId: Long, newLook: (PageEntity) -> Look) {
         editLock.withLock {
             val page = dao.getPage(pageId) ?: return
-            val look = newLook(page)
-            val edges = look.edges?.asText()
-            if (page.filterEnum == look.filter && page.edges == edges) return
-            val newPath = render(page.documentId, page.originalPath, look)
-            orDelete(newPath.takeIf { it != page.originalPath }) {
-                dao.setPageImage(pageId, page.originalPath, newPath, look.filter.name, edges)
-            }
-            if (page.imagePath != page.originalPath) files.delete(page.imagePath)
-            dao.touchDocument(page.documentId, System.currentTimeMillis())
+            show(page, newLook(page))
+        }
+    }
+
+    /** While the [editLock] is held. */
+    private suspend fun show(page: PageEntity, look: Look) {
+        if (page.filterEnum == look.filter && page.edges == look.edges?.asText() && page.look.marks == look.marks) return
+        val newPath = render(page.documentId, page.originalPath, look)
+        orDelete(newPath.takeIf { it != page.originalPath }) {
+            dao.setPageImage(page.id, page.originalPath, newPath, look.filter.name, look.edges?.asText(), PlacedMark.write(look.marks))
+        }
+        if (page.imagePath != page.originalPath) files.delete(page.imagePath)
+        deleteUnused(page, look.marks)
+        dao.touchDocument(page.documentId, System.currentTimeMillis())
+    }
+
+    /** The pictures of signatures that were on a [page] and aren't any more. */
+    private fun deleteUnused(page: PageEntity, marks: List<PlacedMark> = emptyList()) {
+        val used = marks.map { it.file }.toSet()
+        for (file in PlacedMark.read(page.marks).map { it.file }.toSet() - used) files.delete(File(files.folderOf(page.documentId), file).path)
+    }
+
+    private fun tallOf(path: String): Float = ImageProcessor.sizeOf(path)?.let { (w, h) -> h / w.toFloat() } ?: 1f
+
+    /** The signatures and stamps on a page, each with the full path of its picture. */
+    fun marksOf(page: PageEntity): List<PlacedMark> =
+        PlacedMark.read(page.marks).map { it.copy(file = File(files.folderOf(page.documentId), it.file).path) }
+
+    /**
+     * Puts these signatures and stamps on a page, in place of those that were there. The page keeps its own copies of
+     * their pictures. As with filters, the page as scanned is kept, so they can be moved or taken off again.
+     */
+    suspend fun sign(pageId: Long, marks: List<PlacedMark>): Unit = toTheEnd {
+        editLock.withLock {
+            val page = dao.getPage(pageId) ?: throw IOException("The page was deleted.")
+            withOwn(page.documentId, marks) { own -> show(page, page.look.copy(marks = own)) }
+        }
+    }
+
+    /** Copies the pictures of these [marks] into the document's folder for the [step] that needs them there. If it fails, the copies are gone. */
+    private inline fun withOwn(documentId: Long, marks: List<PlacedMark>, step: (List<PlacedMark>) -> Unit) {
+        val folder = files.folderOf(documentId)
+        val copies = HashMap<String, File>()
+        try {
+            step(
+                marks.map { mark ->
+                    val picture = File(mark.file)
+                    if (picture.parentFile == folder) mark.copy(file = picture.name)
+                    else mark.copy(file = copies.getOrPut(mark.file) { files.newPageFile(documentId, "mark", "png").also { copies[mark.file] = it; picture.copyTo(it) } }.name)
+                },
+            )
+        } catch (e: Exception) {
+            copies.values.forEach { files.delete(it.path) }
+            throw e
         }
     }
 
@@ -343,10 +418,16 @@ class DocumentRepository(
             ImageProcessor.save(rotated, newOriginal, quality = 96)
             rotated.recycle()
             var edges = PageEdges.parse(page.edges)
-            repeat((degrees / 90).roundToInt().mod(4)) { edges = edges?.turned() }
+            var marks = PlacedMark.read(page.marks)
+            var tall = tallOf(page.originalPath)
+            repeat((degrees / 90).roundToInt().mod(4)) {
+                edges = edges?.turned()
+                marks = marks.map { it.turned(tall) }
+                tall = 1 / tall
+            }
             orDelete(newOriginal.path) {
-                val newOutput = render(page.documentId, newOriginal.path, Look(page.filterEnum, edges))
-                orDelete(newOutput) { dao.setPageImage(pageId, newOriginal.path, newOutput, page.filter, edges?.asText()) }
+                val newOutput = render(page.documentId, newOriginal.path, Look(page.filterEnum, edges, marks))
+                orDelete(newOutput) { dao.setPageImage(pageId, newOriginal.path, newOutput, page.filter, edges?.asText(), PlacedMark.write(marks)) }
             }
             if (page.imagePath != page.originalPath) files.delete(page.imagePath)
             files.delete(page.originalPath)
@@ -359,6 +440,7 @@ class DocumentRepository(
         val documentId = editLock.withLock {
             val page = dao.getPage(pageId) ?: return@toTheEnd
             dao.deletePage(pageId)
+            deleteUnused(page)
             files.delete(page.imagePath)
             files.delete(page.originalPath)
             dao.touchDocument(page.documentId, System.currentTimeMillis())
@@ -475,13 +557,14 @@ class DocumentRepository(
     // ------------------------------------------------------------------ helpers
 
     private fun render(documentId: Long, originalPath: String, look: Look): String {
-        if (look.filter == PageFilter.ORIGINAL && look.edges == null) return originalPath
+        if (look.filter == PageFilter.ORIGINAL && look.edges == null && look.marks.isEmpty()) return originalPath
         val source = ImageProcessor.decode(originalPath)
         val filtered = ImageProcessor.applyFilter(source, look.filter, look.edges)
         if (filtered !== source) source.recycle()
+        val signed = SignWork.signed(filtered, look.marks, files.folderOf(documentId))
         val out = files.newPageFile(documentId, if (look.filter == PageFilter.ORIGINAL) "clean" else look.filter.name.lowercase(Locale.ROOT))
-        ImageProcessor.save(filtered, out)
-        filtered.recycle()
+        ImageProcessor.save(signed, out)
+        signed.recycle()
         return out.path
     }
 

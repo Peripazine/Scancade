@@ -1,5 +1,7 @@
 package com.scancade.scanner.desktop
 
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onAllNodesWithText
@@ -7,6 +9,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.scancade.scanner.desktop.ui.ReceiveActions
@@ -48,9 +51,10 @@ class OpeningSizeTest {
             for (showing in listOf(false, true, false)) {
                 mainClock.advanceTimeBy(500)
                 val deck = onNodeWithText("Open folder").fetchSemanticsNode().boundsInRoot.top
-                val names = listOf("Import", "Camera", "IDs", "Expenses", "Large sheet")
+                val names = listOf("Import", "Camera", "IDs", "Expenses", "Large sheet", "Signatures")
                 val buttons = names.map { onNodeWithText(it).assertIsDisplayed().fetchSemanticsNode() }
                 for ((name, button) in names.zip(buttons)) {
+                    assertWhole(name)
                     val whole = button.positionInRoot.y + button.size.height
                     assertTrue("$height, showing $showing: $name ends at $whole, the bar starts at $deck", whole <= deck && button.size.height >= 48)
                 }
@@ -70,6 +74,15 @@ class OpeningSizeTest {
         }
     }
 
+    /** All its words can be read, on one line. */
+    @OptIn(ExperimentalTestApi::class)
+    private fun ComposeUiTest.assertWhole(words: String) {
+        val found = mutableListOf<TextLayoutResult>()
+        onNodeWithText(words, useUnmergedTree = true).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(found)
+        val text = found.single()
+        assertTrue("$words: ${text.multiParagraph.maxIntrinsicWidth} in ${text.size.width}", text.lineCount == 1 && !text.isLineEllipsized(0) && text.size.width >= text.multiParagraph.maxIntrinsicWidth - 1)
+    }
+
     /** The point of the size: with the code showing, everything on the left is seen without scrolling. */
     @OptIn(ExperimentalTestApi::class)
     @Test
@@ -87,7 +100,11 @@ class OpeningSizeTest {
             // Where it is, not only the part that shows.
             val last = onNodeWithText(hosts.first()).assertIsDisplayed().fetchSemanticsNode().let { it.positionInRoot.y + it.size.height }
             assertTrue("the address ends at $last, the buttons start at ${import.top}", last < import.top)
-            for (button in listOf("Camera", "IDs", "Expenses", "Large sheet", "Open folder")) onNodeWithText(button).assertIsDisplayed()
+            for (button in listOf("Camera", "IDs", "Expenses", "Large sheet", "Signatures", "Open folder")) onNodeWithText(button).assertIsDisplayed()
+            // With the code hidden there is room for a few words about each.
+            onNodeWithContentDescription("Hide the code").performClick()
+            mainClock.advanceTimeBy(1_000)
+            for (hint in listOf("Pictures, PDFs", "Use a webcam", "Cards, photos", "Make a report", "Posters, maps", "And stamps")) assertWhole(hint)
             val folder = onNodeWithText("Open folder").fetchSemanticsNode().boundsInRoot
             assertTrue(onNodeWithText("IDs").fetchSemanticsNode().boundsInRoot.bottom < folder.top)
         }

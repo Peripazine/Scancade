@@ -21,6 +21,8 @@ import com.scancade.scanner.ui.licenses.LicensesScreen
 import com.scancade.scanner.ui.page.PageScreen
 import com.scancade.scanner.ui.reminders.RemindersScreen
 import com.scancade.scanner.ui.settings.SettingsScreen
+import com.scancade.scanner.ui.sign.ManageSignaturesScreen
+import com.scancade.scanner.ui.sign.SignScreen
 
 private object Routes {
     const val LIBRARY = "library"
@@ -31,9 +33,12 @@ private object Routes {
     const val LICENSES = "licenses"
     const val ID_PHOTOS = "id-photos"
     const val EXPENSES = "expenses"
+    const val SIGN = "sign/{docId}/{pageId}"
+    const val SIGNATURES = "signatures"
 
     fun document(id: Long) = "document/$id"
     fun page(docId: Long, pageId: Long) = "page/$docId/$pageId"
+    fun sign(docId: Long, pageId: Long) = "sign/$docId/$pageId"
 }
 
 // A screen stays tappable for a moment while the next one fades in. A second tap then must not
@@ -64,6 +69,7 @@ fun ScancadeNavHost(openDocumentRequest: Long?, onOpenDocumentHandled: () -> Uni
                 onOpenReminders = { nav.openFrom(entry, Routes.REMINDERS) },
                 onOpenSettings = { nav.openFrom(entry, Routes.SETTINGS) },
                 onOpenIdPhotos = { nav.openFrom(entry, Routes.ID_PHOTOS) },
+                onOpenSignatures = { nav.openFrom(entry, Routes.SIGNATURES) },
                 onOpenExpenses = { nav.openFrom(entry, Routes.EXPENSES) },
             )
         }
@@ -78,6 +84,7 @@ fun ScancadeNavHost(openDocumentRequest: Long?, onOpenDocumentHandled: () -> Uni
                     documentId = docId,
                     onBack = { nav.backFrom(entry) },
                     onOpenPage = { pageId -> nav.openFrom(entry, Routes.page(docId, pageId)) },
+                    onSign = { pageId -> nav.openFrom(entry, Routes.sign(docId, pageId)) },
                 )
             }
         }
@@ -90,7 +97,24 @@ fun ScancadeNavHost(openDocumentRequest: Long?, onOpenDocumentHandled: () -> Uni
         ) { entry ->
             val docId = entry.arguments?.getLong("docId") ?: return@composable
             val pageId = entry.arguments?.getLong("pageId") ?: return@composable
-            PageScreen(documentId = docId, initialPageId = pageId, onBack = { nav.backFrom(entry) })
+            PageScreen(
+                documentId = docId, initialPageId = pageId, onBack = { nav.backFrom(entry) },
+                onSign = { nav.openFrom(entry, Routes.sign(docId, it)) },
+            )
+        }
+        composable(
+            Routes.SIGN,
+            arguments = listOf(
+                navArgument("docId") { type = NavType.LongType },
+                navArgument("pageId") { type = NavType.LongType },
+            ),
+        ) { entry ->
+            val docId = entry.arguments?.getLong("docId") ?: return@composable
+            val pageId = entry.arguments?.getLong("pageId") ?: return@composable
+            SignScreen(documentId = docId, initialPageId = pageId, onBack = { nav.backFrom(entry) })
+        }
+        composable(Routes.SIGNATURES) { entry ->
+            ManageSignaturesScreen(onBack = { nav.backFrom(entry) })
         }
         composable(Routes.REMINDERS) { entry ->
             RemindersScreen(
@@ -99,7 +123,7 @@ fun ScancadeNavHost(openDocumentRequest: Long?, onOpenDocumentHandled: () -> Uni
             )
         }
         composable(Routes.SETTINGS) { entry ->
-            SettingsScreen(onBack = { nav.backFrom(entry) }, onOpenLicenses = { nav.openFrom(entry, Routes.LICENSES) })
+            SettingsScreen(onBack = { nav.backFrom(entry) }, onOpenLicenses = { nav.openFrom(entry, Routes.LICENSES) }, onOpenSignatures = { nav.openFrom(entry, Routes.SIGNATURES) })
         }
         composable(Routes.LICENSES) { entry ->
             LicensesScreen(onBack = { nav.backFrom(entry) })

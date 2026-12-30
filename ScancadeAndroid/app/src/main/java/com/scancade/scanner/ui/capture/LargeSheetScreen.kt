@@ -50,6 +50,8 @@ internal fun LargeSheetScreen(
     joining: Boolean,
     problem: String?,
     onTake: () -> Unit,
+    /** Goes over the sheet with the camera, which takes the photos by itself. */
+    onSweep: () -> Unit,
     onChoose: () -> Unit,
     onRemove: (String) -> Unit,
     onUnreadable: (List<String>) -> Unit,
@@ -92,6 +94,7 @@ internal fun LargeSheetScreen(
             PixelButton("Gallery", onChoose, icon = PixelIcons.Photos, kind = ButtonKind.SECONDARY, enabled = !joining && !full)
             PixelButton("Take photo", onTake, icon = PixelIcons.Camera, kind = if (canJoin) ButtonKind.SECONDARY else ButtonKind.PRIMARY, enabled = !joining && !full)
         }
+        PixelButton("Guided sweep", onSweep, Modifier.fillMaxWidth(), icon = PixelIcons.Sparkle, kind = ButtonKind.SECONDARY, enabled = !joining && !full)
         if (photos.isNotEmpty()) EvenRows(Modifier.fillMaxWidth(), gap = 10.dp) {
             PixelButton("Remove", { selected?.let(onRemove) }, icon = PixelIcons.Trash, kind = ButtonKind.SECONDARY, enabled = !joining && selected != null)
             PixelButton(if (canJoin) "Join $fitting" else "Join", onJoin, icon = PixelIcons.Check, enabled = canJoin && !joining)
@@ -163,6 +166,10 @@ private fun HowTo() {
                 PixelIcon(PixelIcons.Check, contentDescription = null, tint = Px.Teal, size = 20.dp)
                 Text(tip, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
             }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            PixelIcon(PixelIcons.Sparkle, contentDescription = null, tint = Px.Cyan, size = 20.dp)
+            Text("Or use Guided sweep: you only move the phone over the sheet, and it takes the photos by itself.", Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

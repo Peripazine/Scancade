@@ -164,13 +164,13 @@ object TextLayout {
 
     /**
      * How many quarter turns to the right bring a page upright, from its lines of text and the angle each
-     * was read at (in degrees, to the right). 0 if there are only a few letters, or they disagree.
+     * was read at (in degrees, to the right). Null if there are only a few letters, or they disagree.
      */
-    fun quarterTurns(lines: List<Pair<String, Float>>): Int {
+    fun quarterTurns(lines: List<Pair<String, Float>>): Int? {
         val letters = IntArray(4)
         for ((text, angle) in lines) letters[(-(angle / 90).roundToInt()).mod(4)] += text.count(Char::isLetterOrDigit)
         val best = letters.indices.maxBy { letters[it] }
-        return if (letters[best] >= 10 && letters[best] > letters.sum() * 0.7f) best else 0
+        return if (letters[best] >= 10 && letters[best] > letters.sum() * 0.7f) best else null
     }
 
     private fun isDate(text: String): Boolean = text.length <= 22 && DocAnalyzer.parseDates(text).isNotEmpty() && !DocAnalyzer.labelsADate(text)
